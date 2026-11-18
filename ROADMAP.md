@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=367 -->
+<!-- ants-roadmap-id-high-water: DEMO=368 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -1269,6 +1269,19 @@ simplest case, and a gate proves it still records.
   **Layman:** A test that checks sound lines up with the picture fails when other programs are busy, so a correct change can be blocked from going out.
   Kind: test.
   Source: gate-failure-2026-11-15.
+
+- 📋 [DEMO-0368] **GitHub's packages job fails while openSUSE's Tumbleweed mirror is part-way through an update.**
+  Run 44383344269 (dbf27a8, 2026-11-18), both attempts, about 20
+  minutes apart: the opensuse-test container stopped at "Repository
+  'openSUSE-Tumbleweed-Oss' is invalid", a repodata file "not found on
+  medium" (primary.xml.zst, then appdata.xml.gz). Debian, Fedora,
+  Arch and Ubuntu passed; the local gate's packages step had passed
+  the same tree. Options to measure, one at a time: retry the refresh
+  with a wait, or point the container at a fixed Tumbleweed snapshot
+  repository. Re-run the job once the mirror settles.
+  **Layman:** When openSUSE's download server is half-updated, the openSUSE package test cannot install anything, and the run shows as failed though nothing is wrong.
+  Kind: fix.
+  Source: found-2026-11-18 DEMO-0092.
 
 ## Standing chores
 
