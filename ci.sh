@@ -8300,7 +8300,7 @@ ffmpeg -v error -f lavfi -i "sine=frequency=880:duration=1" -ar 48000 -ac 2 \
     -y "$tmp/tone.wav"
 # It plays only on the run's own output. A run without --audio goes on when none
 # can be made, and then these tones would reach the speakers, with the watcher below
-# only finding out afterwards. Both variables, for the reason in CLAUDE.md's trap.
+# only finding out afterwards. Both variables, for the reason in .claude/rules/traps.md.
 cat >"$tmp/tones.sh" <<'SH'
 #!/bin/sh
 for out in "$PULSE_SINK" "$PIPEWIRE_NODE"; do

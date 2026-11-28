@@ -6,7 +6,7 @@ rule replaced, and the argument that settled a rule. Nothing is built from this
 file and nobody conforms to it. It exists so a rule can be questioned without
 re-deriving the case for it.
 
-Traps are not here. A trap is what is true now, and it stays in `CLAUDE.md`.
+Traps are not here. A trap is what is true now, and it stays in `CLAUDE.md` or `.claude/rules/traps.md`.
 
 Review history is separate again, and stays where it is:
 `docs/reviews/claude-md-loop-log.md` for this file's subject,
