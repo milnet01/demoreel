@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=368 -->
+<!-- ants-roadmap-id-high-water: DEMO=369 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -6608,6 +6608,14 @@ is a front-end to the same recording engine, not a second one.
   **Layman:** A button lets the user send us an idea or a problem, through their own email or GitHub, with the details already filled in.
   Kind: feature.
   Source: user-request-2026-10-16.
+
+- 📋 [DEMO-0369] **ci.sh refuses an option it does not know, instead of running the full gate.**
+  `./ci.sh --help` (measured 2026-11-28) printed no help and started
+  the full gate, recordings included. An unknown or mistyped mode
+  should name the modes and exit non-zero, so a slip costs nothing.
+  **Layman:** Mistyping a check command no longer starts the whole slow check by accident.
+  Kind: fix.
+  Source: found-2026-11-28.
 
 ## 1.2.0 — Point at it, or hide it
 
