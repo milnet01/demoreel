@@ -1639,8 +1639,10 @@ CASES = [
     ("poster", ["poster", "rec.mp4", "-o", "out.png", "-t", "5"]),
     ("thumbnail", ["thumbnail", "rec.mp4", "-o", "out.png", "-t", "5", "--text", "A title"]),
     ("sheet", ["sheet", "rec.mp4", "-o", "out.png", "--every", "2"]),
+    ("window", ["window"]),
 ]
 GPU_TOOLS = ("cage", "Xwayland", "wlr-randr", "wf-recorder")
+WINDOW_IDLE = 10
 
 def once(name, args):
     """One run: wall s, CPU s (user + system, children included) and peak MB.
@@ -1664,6 +1666,48 @@ def once(name, args):
         sys.exit(f"{name} failed with exit status {proc.returncode}:\n{tail}")
     return wall, used.ru_utime + used.ru_stime, used.ru_maxrss / 1024
 
+def window_once():
+    """The window, on an Xvfb of its own: wall s is the seconds until it is
+    shown, its start-up time. CPU s and peak MB take in WINDOW_IDLE seconds
+    left alone after that, so a window that works while idle costs CPU here.
+    It is then ended by SIGTERM; TMPDIR keeps the folder it would have
+    removed inside the work folder."""
+    r, w = os.pipe()
+    xvfb = subprocess.Popen(["Xvfb", "-displayfd", str(w), "-screen", "0", "1280x800x24",
+                             "-nolisten", "tcp"], pass_fds=(w,), stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    os.close(w)
+    with os.fdopen(r) as told:
+        number = told.readline().strip()
+    env = {**os.environ, "DISPLAY": f":{number}", "WAYLAND_DISPLAY": "",
+           "XDG_SESSION_TYPE": "x11", "TMPDIR": work}
+    env.pop("WAYLAND_SOCKET", None)
+    try:
+        with open("stderr", "w") as err:
+            begun = time.monotonic()
+            proc = subprocess.Popen([DR, "window"], env=env, stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.DEVNULL, stderr=err)
+            shown = None
+            while shown is None and proc.poll() is None and time.monotonic() - begun < 30:
+                found = subprocess.run(["xdotool", "search", "--onlyvisible", "--name",
+                                        "^demoreel$"], env=env, capture_output=True)
+                if found.stdout.strip():
+                    shown = time.monotonic() - begun
+                else:
+                    time.sleep(0.05)
+            if shown is not None:
+                time.sleep(WINDOW_IDLE)
+            proc.terminate()
+            _, _, used = os.wait4(proc.pid, 0)
+    finally:
+        xvfb.terminate()
+        xvfb.wait()
+    if shown is None:
+        with open("stderr") as err:
+            tail = err.read()[-1000:]
+        sys.exit(f"window did not show within 30 s:\n{tail}")
+    return shown, used.ru_utime + used.ru_stime, used.ru_maxrss / 1024
+
 def first_line(*argv):
     done = subprocess.run(argv, cwd=checkout, capture_output=True, text=True,
                           stdin=subprocess.DEVNULL)
@@ -1674,11 +1718,14 @@ model = next((line.split(":", 1)[1].strip() for line in open("/proc/cpuinfo")
 rows = []
 for name, args in CASES:
     missing = [t for t in GPU_TOOLS if name == "record-gpu" and not shutil.which(t)]
+    if name == "window" and subprocess.run(["python3", "-c", "import PySide6"],
+                                           capture_output=True).returncode:
+        missing = ["PySide6"]
     if missing:
         print(f"skipped {name}: missing {', '.join(missing)}", flush=True)
         continue
     print(f"measuring {name}, {RUNS} runs", flush=True)
-    runs = [once(name, args) for _ in range(RUNS)]
+    runs = [window_once() if name == "window" else once(name, args) for _ in range(RUNS)]
     rows.append((name, *(statistics.median(column) for column in zip(*runs))))
 
 with open(results, "w", encoding="utf-8") as f:
@@ -1690,6 +1737,7 @@ with open(results, "w", encoding="utf-8") as f:
             f"# ffmpeg: {first_line('ffmpeg', '-version')}\n"
             "# wall_s and cpu_s are seconds, cpu_s user + system with children. "
             "peak_mb is the largest single process.\n"
+            f"# window's wall_s is its start-up; its cpu_s adds {WINDOW_IDLE} s idle.\n"
             "case\twall_s\tcpu_s\tpeak_mb\n")
     for name, wall, cpu, peak in rows:
         f.write(f"{name}\t{wall:.2f}\t{cpu:.2f}\t{peak:.0f}\n")
@@ -7669,17 +7717,16 @@ done
 echo "--perf passed at the limit and failed just over it, on each of the two figures"
 
 step "--perf's baseline has a figure for every command that does work"
-# stop only signals a run that is already going. window's figures, start-up,
-# idle CPU and memory, are DEMO-0253's, which adds its case.
+# stop only signals a run that is already going.
 # From a here-string: piped, sed's q left --help writing to a closed pipe.
 perf_cmds=$(sed -n 's/.*{\(record,.*\)}.*/\1/p;T;q' <<<"$(./demoreel --help)")
 [ -n "$perf_cmds" ] || { echo "could not read the commands from --help" >&2; exit 1; }
 for perf_cmd in ${perf_cmds//,/ }; do
-    [ "$perf_cmd" = stop ] || [ "$perf_cmd" = window ] || grep -q "^$perf_cmd"$'\t' "$PERF_BASELINE" || {
+    [ "$perf_cmd" = stop ] || grep -q "^$perf_cmd"$'\t' "$PERF_BASELINE" || {
         echo "$PERF_BASELINE has no row for $perf_cmd: add a case to perf_measure," >&2
         echo "then run ./ci.sh --perf-baseline" >&2; exit 1; }
 done
-echo "every command but stop and window has a row: $perf_cmds"
+echo "every command but stop has a row: $perf_cmds"
 
 step "--summary names the step that failed, not the last one"
 # The finishing checks print every step, so a failed one sits mid-log with a

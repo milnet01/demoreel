@@ -6527,13 +6527,20 @@ is a front-end to the same recording engine, not a second one.
   Kind: package.
   Source: user-request-2026-10-13.
 
-- 📋 [DEMO-0253] **The recording window opens fast, never freezes while ffmpeg works, and uses almost no CPU when idle.**
+- ✅ [DEMO-0253] **The recording window opens fast, never freezes while ffmpeg works, and uses almost no CPU when idle.**
   Long work runs outside the window's own thread. Measure start-up
   time, idle CPU and memory against 1.0.0's baselines.
   2026-11-18, from DEMO-0087's build: ci.sh's step "--perf's baseline
   has a figure for every command that does work" exempts `window` until
   this item adds its case to perf_measure and a row to
   docs/perf-baseline.tsv. Remove the exemption then.
+  2026-12-02: perf_measure has a window case (its own Xvfb; wall is
+  start-up, CPU and peak take in 10 s idle), and the baseline step no
+  longer exempts window. Quiet machine, ffmpeg 9.1: start-up 0.27 s,
+  CPU 0.33 s, peak 92 MB. A recording runs as a QProcess and the app
+  list is read on its own thread, so ffmpeg's work never holds the
+  window. Every other --perf row held within a few percent of the
+  9.0.2 baseline.
   **Layman:** The window always answers a click straight away, even while a recording or a film is being made.
   Kind: perf.
   Source: user-request-2026-10-16.

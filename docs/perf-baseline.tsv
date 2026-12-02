@@ -4,6 +4,7 @@
 # machine: AMD Ryzen 5 5600 6-Core Processor, 12 threads
 # ffmpeg: ffmpeg version 9.0.2 Copyright (c) 2000-2026 the FFmpeg developers
 # wall_s and cpu_s are seconds, cpu_s user + system with children. peak_mb is the largest single process.
+# window's wall_s is its start-up; its cpu_s adds 10 s idle.
 case	wall_s	cpu_s	peak_mb
 check	0.84	0.82	60
 record	11.00	5.31	248
@@ -20,3 +21,4 @@ motion	0.97	3.09	149
 poster	0.64	1.25	157
 thumbnail	0.78	1.35	157
 sheet	3.05	7.95	152
+window	0.27	0.33	92
