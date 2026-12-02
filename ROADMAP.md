@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=369 -->
+<!-- ants-roadmap-id-high-water: DEMO=370 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -6609,13 +6609,33 @@ is a front-end to the same recording engine, not a second one.
   Kind: feature.
   Source: user-request-2026-10-16.
 
-- 📋 [DEMO-0369] **ci.sh refuses an option it does not know, instead of running the full gate.**
+- ✅ [DEMO-0369] **ci.sh refuses an option it does not know, instead of running the full gate.**
   `./ci.sh --help` (measured 2026-11-28) printed no help and started
   the full gate, recordings included. An unknown or mistyped mode
   should name the modes and exit non-zero, so a slip costs nothing.
+  An unknown first argument now names the modes and exits 2 before
+  any step. The list is read from ci.sh's own dispatch lines. Gate
+  step "an unknown mode is refused, naming the modes, before any step
+  runs" holds it.
   **Layman:** Mistyping a check command no longer starts the whole slow check by accident.
   Kind: fix.
   Source: found-2026-11-28.
+
+- 🚧 [DEMO-0370] **demoreel works on ffmpeg 9.1: record --audio starts, and a card's reveal makes its film.**
+  ffmpeg 9.1 (Packman, installed 2026-12-01) made -thread_queue_size
+  an output option alone. Every record --audio run failed before
+  recording: "cannot be applied to input url". The gate's --audio step
+  caught it. input_queue passes the option only where ffmpeg's help
+  says it applies to the demuxer, as 6.1.1's does.
+  Also on 9.1: fade fails a film on a frame whose size changed, so
+  every card with reveal failed; reveal_filters now fades before it
+  scales. And the ring under a zoom reads 14.1 below the grey in blue
+  (26.8 on 6.1.1, same place and shape), so INV-5's threshold in
+  DEMO-0286 went from 15 to 10; with no ring the probe reads the grey
+  exactly.
+  **Layman:** Recording an app with its sound works again after this week's ffmpeg update.
+  Kind: fix.
+  Source: gate-failure-2026-12-02.
 
 ## 1.2.0 — Point at it, or hide it
 

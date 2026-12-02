@@ -41,6 +41,19 @@ if [ "$(id -u)" -eq 0 ]; then
     exit 2
 fi
 
+# A mode this script does not dispatch on would fall through to the full gate,
+# recordings included (DEMO-0369). The list is read from the dispatch lines
+# themselves, so a new mode needs no second place.
+if [ -n "${1:-}" ]; then
+    # shellcheck disable=SC2016  # the pattern matches the text ${1:-}, unexpanded
+    mapfile -t modes < <(grep -o '"\${1:-}" = "--[a-z-]*"' "$0" | grep -o -- '--[a-z-]*' | sort -u)
+    if ! printf '%s\n' "${modes[@]}" | grep -qxF -- "$1"; then
+        { echo "ci.sh has no mode \"$1\". Run ./ci.sh alone for the full gate, or one of:"
+          printf '  %s\n' "${modes[@]}"; } >&2
+        exit 2
+    fi
+fi
+
 # Every step below matches demoreel's English messages, so every step runs in
 # English whatever the developer's locale (docs/specs/DEMO-0060 § 4.8). A step
 # that tests a translation removes this for its own runs, with `env -u LC_ALL`.
@@ -7613,6 +7626,16 @@ if [ -n "$configured" ] && [ "$configured" != "$DOCS_GLOB" ]; then
     exit 1
 fi
 echo "docs glob: $DOCS_GLOB"
+
+step "an unknown mode is refused, naming the modes, before any step runs"
+# Before DEMO-0369, ./ci.sh --help ran the full gate.
+for bad in --help --doc docs; do
+    rc=0; out=$("$0" "$bad" 2>"$tmp/mode.err") || rc=$?
+    [ "$rc" = 2 ] && [ -z "$out" ] && grep -qx -- '  --finishing' "$tmp/mode.err" || {
+        echo "FAIL: ./ci.sh $bad: expected exit 2, no step and the list of modes; got exit $rc:" >&2
+        cat "$tmp/mode.err" >&2; exit 1; }
+done
+echo "--help, --doc and docs are each refused with the list of modes"
 
 step "--perf judges CPU and memory at 1.5 times the baseline, and never wall time"
 perf_t="$tmp/perf"
