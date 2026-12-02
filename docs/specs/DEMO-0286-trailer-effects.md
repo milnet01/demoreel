@@ -220,7 +220,7 @@ that came from ffmpeg.
   *Test:* ci.sh finishing: `F.mp4` is flat `#808080`, 640x480 at 10 a second for 3 s,
   `clip F.mp4` with `ring 320 240 at 1`. At frame 12, `p` 0.4 and 0.64 eased, the diameter
   is `(0.03 + 0.155*0.64) * 480`, 62 px: `px` at (351, 240), on the line, has blue at least
-  15 below its grey (27 measured on a prototype, 2026-11-02, and 23 at `window 50`'s scale). Frame 9, before the moment, and frame 16, after the half second:
+  10 below its grey (27 measured on a prototype, 2026-11-02, and 23 at `window 50`'s scale; under INV-6's zoom, 14.1 on ffmpeg 9.1 against 26.8 on 6.1.1, 2026-12-02). With no ring the probe reads the grey exactly. Frame 9, before the moment, and frame 16, after the half second:
   within 10 of `#808080` there. The fixture is flat, so only a ring can move the probe.
   *Breaks when:* the moment or point is wrong.
 

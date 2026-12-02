@@ -6383,12 +6383,14 @@ CASES
     # a probe on it.
     flat_grey() { ff -f lavfi -i 'color=0x808080:s=640x480:r=10:d=3' "${x264[@]}" "$ft/F.mp4"; }
     blue_at() { px px "$@" | awk '{ print $3 }'; }  # file frame fx fy
-    # A ring's line at frame 12 of a ring at 1 s: blue at least 15 below the grey
-    # the same probe reads at frame 9, before the moment.
+    # A ring's line at frame 12 of a ring at 1 s: blue at least 10 below the grey
+    # the same probe reads at frame 9, before the moment. With no ring the probe
+    # reads the grey exactly. Under a zoom the line read 26.8 below on ffmpeg
+    # 6.1.1 and 14.1 below on 9.1, whose colour rounding differs (2026-12-02).
     ring_seen() {  # what file fx fy
         local grey; grey=$(blue_at "$2" 9 "$3" "$4")
-        assert_cmp "$1: the ring's line, 15 below the grey ($grey) in blue" \
-            "$(blue_at "$2" 12 "$3" "$4")" "<=" "$grey - 15"
+        assert_cmp "$1: the ring's line, 10 below the grey ($grey) in blue" \
+            "$(blue_at "$2" 12 "$3" "$4")" "<=" "$grey - 10"
     }
     fin_s97() {
     # DEMO-0286 INV-1. Z4.mp4 is four flat quarters: red, green over blue, white.

@@ -6621,7 +6621,7 @@ is a front-end to the same recording engine, not a second one.
   Kind: fix.
   Source: found-2026-11-28.
 
-- 🚧 [DEMO-0370] **demoreel works on ffmpeg 9.1: record --audio starts, and a card's reveal makes its film.**
+- ✅ [DEMO-0370] **demoreel works on ffmpeg 9.1: record --audio starts, and a card's reveal makes its film.**
   ffmpeg 9.1 (Packman, installed 2026-12-01) made -thread_queue_size
   an output option alone. Every record --audio run failed before
   recording: "cannot be applied to input url". The gate's --audio step

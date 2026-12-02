@@ -25,6 +25,11 @@ The `[Unreleased]` block stays at the top, always, even when empty.
 - **A translation can be marked reviewed, between draft and confirmed** (DEMO-0362)
   A language that has had a thorough machine review says so on the last line of `--help`. Editing any of its translations afterwards fails the checks until it is reviewed again or goes back to draft. All 16 languages are reviewed (DEMO-0096).
 
+### Fixed
+
+- **`record --audio` and a card's `reveal` work with ffmpeg 9.1** (DEMO-0370)
+  ffmpeg 9.1 refuses an option demoreel gave it when recording sound, so every `--audio` run failed before it started. demoreel now gives that option only to an ffmpeg that takes it. On 9.1 every film with a card using `reveal` also failed; it is made again.
+
 ## [1.0.0] - 2026-11-11
 
 **Theme:** Every documented path tested.
