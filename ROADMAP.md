@@ -1279,6 +1279,9 @@ simplest case, and a gate proves it still records.
   the same tree. Options to measure, one at a time: retry the refresh
   with a wait, or point the container at a fixed Tumbleweed snapshot
   repository. Re-run the job once the mirror settles.
+  2026-12-02: again on run 46970640436 (1b7432a), both attempts three
+  minutes apart: appdata.xml.gz "not found on medium". The ci job
+  passed; the local gate's packages step passed the same tree.
   **Layman:** When openSUSE's download server is half-updated, the openSUSE package test cannot install anything, and the run shows as failed though nothing is wrong.
   Kind: fix.
   Source: found-2026-11-18 DEMO-0092.
