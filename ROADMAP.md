@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=370 -->
+<!-- ants-roadmap-id-high-water: DEMO=475 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -74,6 +74,1624 @@ simplest case, and a gate proves it still records.
   **Layman:** It is now written down what each version number means for this tool.
   Kind: doc.
   Source: user-request-2026-09-07.
+
+## Full review 2026-12-06 — fixes
+
+Every valid finding of the 2026-12-06 full review, security first, then bugs,
+then the rest. Fixed before any other roadmap work, one batch per session. The
+batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
+
+- 📋 [DEMO-0373] **Tab completion in fish can run a planted demoreel file from the current folder.**
+  Review type: Codebase. Severity: security. Batch: S1.
+  completions/demoreel.fish:25 - "set -l exe (command -v -- $typed); or
+  return". fish answers "./demoreel" for a relative PATH entry, and the
+  script then loads it as Python. bash (demoreel.bash:31) and zsh
+  (_demoreel:30) refuse a path that does not start with "/". Breaks
+  SECURITY.md § Tab completion.
+  Fix: add the same absolute-path test, with the comment bash has.
+  Raised by: review-code (2-review-code.md) #1 (security),
+  review-readability (4-review-readability.md) MEDIUM fish:25 and
+  correctness lead fish:25.
+  Verified: proven. In a scratch folder with PATH=".:/usr/bin:/bin",
+  fish -c 'source completions/demoreel.fish; complete -C "demoreel stop
+  "' ran the folder's fake demoreel (marker written); the bash function
+  did not.
+  **Layman:** Pressing Tab after "demoreel stop" in the fish shell can run a stranger's file if your search path has a relative folder in it.
+  Kind: security.
+  Source: full-review-2026-12-06 (Codebase; batch S1).
+  Lanes: completions.
+
+- 📋 [DEMO-0374] **A video path holding hidden terminal or text-direction characters is accepted and printed as it is.**
+  Review type: Codebase. Severity: security. Batch: S3.
+  demoreel:2662 - CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f]").
+  The -o check refuses only C0 and DEL; C1 (NEL, CSI), U+2028/2029, bidi
+  overrides and surrogate bytes pass, and the path is printed raw at
+  demoreel:3289 "print(output)". UNSAFE_IN_VALUE (demoreel:208) already
+  lists the wider set.
+  Fix: refuse with the wider class (one shared class, see the
+  readability item on the four unsafe-character classes).
+  Raised by: review-code (2-review-code.md) #2.
+  Verified: code read at 2662, 2754, 3289 and 208-211.
+  **Layman:** An output file name can contain invisible characters that change how the terminal shows the line, and demoreel prints it unchanged.
+  Kind: security.
+  Source: full-review-2026-12-06 (Codebase; batch S3).
+  Lanes: output paths.
+
+- 📋 [DEMO-0375] **Measuring a script's text runs ffmpeg with no memory cap, against the rule for untrusted input.**
+  Review type: Codebase. Severity: security. Batch: S2.
+  demoreel:5220 - "drawn = subprocess.run(" in _drawn_size, outside
+  run_capped/memory_cap. The first strip is unclamped: demoreel:5201
+  "strip = max(fontsize * 80, room * 2)" (only the doubling is clamped
+  to TEXT_STRIP_MOST at 5210). finishing-commands.md: "A run of a file
+  someone else made goes through run_capped"; SECURITY.md promises the
+  half-memory read limit.
+  Fix: run it through run_capped with memory_cap, and clamp the first
+  strip.
+  Raised by: review-code (2-review-code.md) #3 (and its dismissed 5201
+  premise, kept inside this one).
+  Verified: code read at 5195-5235.
+  **Layman:** When a film script asks for very large text, the program that measures it is not held to the memory limit every other untrusted job is.
+  Kind: security.
+  Source: full-review-2026-12-06 (Codebase; batch S2).
+  Lanes: finishing/film.
+
+- 📋 [DEMO-0376] **The edit command reads its script whole, with no size limit, from any file or from standard input.**
+  Review type: Codebase. Severity: security. Batch: S2.
+  demoreel:7124 - "text = sys.stdin.read() if a.script == "-" else
+  Path(a.script).expanduser().read_text(encoding="utf-8")". A FIFO,
+  /dev/zero or a huge file is read whole. SECURITY.md treats scripts as
+  untrusted and promises a read limit.
+  Fix: read at most a fixed number of bytes (plus one, to refuse), as
+  desktop_entry does with DESKTOP_FILE_LIMIT.
+  Raised by: review-code (2-review-code.md) #4.
+  Verified: code read at 7121-7130.
+  **Layman:** Giving "demoreel edit" an endless or huge file makes it try to load all of it into memory.
+  Kind: security.
+  Source: full-review-2026-12-06 (Codebase; batch S2).
+  Lanes: finishing/film.
+
+- 📋 [DEMO-0377] **The secret scan before a push reads its settings from the working folder, not from the commits being pushed.**
+  Review type: Codebase. Severity: security. Batch: S4.
+  .githooks/pre-push:67 - gitleaks git --no-banner --redact
+  --log-opts="$range" . . gitleaks loads .gitleaks.toml and
+  .gitleaksignore from the source folder, which is the working tree;
+  none is tracked today. The hook says it "answers for the pushed
+  commits, not the working tree".
+  Fix: pass --config and --gitleaks-ignore-path from the tip (or an
+  empty default), or run it inside the gate's worktree.
+  Raised by: review-code (2-review-code.md) #5 (LOW).
+  Verified: code read at 63-74; gitleaks' config lookup is argued, not
+  run.
+  **Layman:** An uncommitted settings file could change what the secret check looks for when you push.
+  Kind: security.
+  Source: full-review-2026-12-06 (Codebase; batch S4).
+  Lanes: packaging/release chain.
+
+- 📋 [DEMO-0378] **In bash, Tab after "demoreel stop" inserts a run name as typed text, so odd characters in it become shell code.**
+  Review type: Codebase. Severity: security. Batch: S1.
+  completions/demoreel.bash:131 - [[ $name == "$cur"* ]] &&
+  COMPREPLY+=("$name"). The completion is registered as "complete -F
+  _demoreel demoreel" (line 145) with no -o filenames, so bash inserts
+  the word unquoted. A state file is same-user only, which SECURITY.md
+  says is no boundary, hence LOW.
+  Fix: insert printf %q of each name.
+  Raised by: review-code (2-review-code.md) #6.
+  Verified: code read at 122-134 and 145.
+  **Layman:** A recording name with symbols like ; or $( ) would be pasted into your command line as commands when you press Enter.
+  Kind: security.
+  Source: full-review-2026-12-06 (Codebase; batch S1).
+  Lanes: completions.
+
+- 📋 [DEMO-0379] **The recording window shows run messages as rich text, so a message holding HTML is drawn as HTML.**
+  Review type: Codebase. Severity: security. Batch: S3.
+  demoreel:4255 - self.status.setText(event.get("text", "")). QLabel's
+  default AutoText format renders text that looks like HTML; the file
+  has no setTextFormat call (grep finds none). Message text can carry an
+  app's or a file's name.
+  Fix: setTextFormat(Qt.PlainText) on every label that shows run text.
+  Raised by: review-code (2-review-code.md) #7 (LOW).
+  Verified: code read at 4253-4258; grep setTextFormat: no match.
+  **Layman:** If a message contains web-page markup, the window draws it as formatting or links instead of showing the plain text.
+  Kind: security.
+  Source: full-review-2026-12-06 (Codebase; batch S3).
+  Lanes: window.
+
+- 📋 [DEMO-0380] **No test checks that typed text stays out of the process list, so that guard could be undone unnoticed.**
+  Review type: Test. Severity: security. Batch: S4.
+  ci.sh:8889 - d.run_action("type " + "x" * 5000, {}). The spy keeps
+  xdotool's argv (8890) but checks only the timeout. The guard is
+  demoreel:1502 act("type", ..., "--file", "-", stdin_text=...)
+  (DEMO-0018). Reverting 1502 to pass the text as an argument leaves the
+  gate green.
+  Fix: assert the typed text is not in argv and is on stdin.
+  Raised by: review-tests (1-review-tests.md) #9.
+  Verified: read ci.sh 8885-8895 and demoreel 1498-1502.
+  **Layman:** The safeguard that hides typed passwords from other users has no check, so a later change could remove it and every check would still pass.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch S4).
+  Lanes: gate: recording checks.
+
+- 📋 [DEMO-0381] **A failed take can overwrite a good one when two runs write to the same file at once.**
+  Review type: Codebase. Severity: bug. Batch: B1.
+  demoreel:2647 - "elif os.path.lexists(output):" then move_into_place,
+  which fsyncs and os.replace()s (2627). Check-then-replace: a good run
+  can land between the check and the replace.
+  Fix: move a failed take only if nothing is there, atomically (os.link
+  then unlink, which fails on an existing name), and keep it beside -o
+  otherwise.
+  Raised by: review-code (2-review-code.md) #8.
+  Verified: code read at 2641-2657 and 2606-2632.
+  **Layman:** If two recordings save to the same file name together, the failed one can replace the good one.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B1).
+  Lanes: output paths.
+
+- 📋 [DEMO-0382] **After a Flatpak app's recording, its leftover processes may not be cleaned up when no private sound output exists.**
+  Review type: Codebase. Severity: bug. Batch: B2.
+  demoreel:2082 - marks = {f"XAUTHORITY={auth}".encode()}. Inside the
+  sandbox Flatpak sets XAUTHORITY=/run/flatpak/Xauthority, so only the
+  PULSE_SINK mark can match, and it is absent when private_sound returns
+  None.
+  Fix: add a mark that survives the sandbox (DISPLAY plus the run's own
+  variable, e.g. a DEMOREEL_RUN token set in the app env), and test with
+  a Flatpak.
+  Raised by: review-code (2-review-code.md) #9.
+  Verified: code read at 2076-2110; the Flatpak XAUTHORITY path is
+  argued (libflatpak strings), not run.
+  **Layman:** Bits of a Flatpak app can keep running after the recording when demoreel could not make its private sound output.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B2).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0383] **A relative XDG_RUNTIME_DIR puts the run's lock and state files under the current folder.**
+  Review type: Codebase. Severity: bug. Batch: B3.
+  demoreel:762 - named = os.environ.get("XDG_RUNTIME_DIR") / if named:
+  return Path(named). Breaks the absolute-path and one-lock-per-name
+  rules; needs a misconfigured environment.
+  Fix: ignore a value that is not absolute, as the XDG spec says, and
+  fall through to logind.
+  Raised by: review-code (2-review-code.md) #10 and its synthesis theme
+  (a).
+  Verified: code read at 755-770.
+  **Layman:** If a setting is written as a relative folder, demoreel keeps its private files in whatever folder you happen to be in.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B3).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0384] **In the window, a Stop that fails to start leaves Stop and closing the window dead.**
+  Review type: Codebase. Severity: bug. Batch: B5.
+  demoreel:4225 - self.stop_child.finished.connect(self.stop_ended);
+  only the record child connects errorOccurred (4200). A start failure
+  never emits finished, so stop_child stays set and stop_run returns
+  early.
+  Fix: connect errorOccurred on the stop child to a handler that clears
+  it and reports.
+  Raised by: review-code (2-review-code.md) #11.
+  Verified: code read at 4195-4235.
+  **Layman:** If the helper that stops a recording cannot start, the window's Stop button and close button stop working.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B5).
+  Lanes: window.
+
+- 📋 [DEMO-0385] **Stacked texts and split labels with spaces at their edges are measured too narrow and can be cut off.**
+  Review type: Codebase. Severity: bug. Batch: B6.
+  demoreel:5515 - "if placed and words != words.strip():" adds
+  advance_width only for placed texts; stacked texts and slice labels
+  are centred by advance at 5961 and 6417 ("x=(w-text_w)/2").
+  Fix: apply the advance-width measure to every text that is centred,
+  not only placed ones (extend the DEMO-0354 fix).
+  Raised by: review-code (2-review-code.md) #12.
+  Verified: code read at 5510-5520, 5955-5964, 6412-6418.
+  **Layman:** A caption that starts or ends with spaces can be sized wrongly and get clipped at the frame edge.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B6).
+  Lanes: finishing/film.
+
+- 📋 [DEMO-0386] **A very long film piece at 29.97 frames a second can lose its last frame to rounding.**
+  Review type: Codebase. Severity: bug. Batch: B6.
+  demoreel:5907 - rate = first["rate"] if first and first["rate"] else
+  30; -t at 7086 divides by the float while ffmpeg gets rate_text's
+  three decimals. At 30000/1001 the gap is about 3.3e-8 s a frame, so a
+  piece over about 1.5 M frames loses its last frame, inside the 24 h
+  limit.
+  Fix: compute -t from the same rational ffmpeg is given
+  (fractions.Fraction).
+  Raised by: review-code (2-review-code.md) #13.
+  Verified: arithmetic checked by review-code; quote read; not run.
+  **Layman:** In a film longer than about 14 hours at the common TV frame rate, the last frame of a piece can go missing.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B6).
+  Lanes: finishing/film.
+
+- 📋 [DEMO-0387] **If saving the run's state fails at the very end, the run crashes and prints no path although the video is saved.**
+  Review type: Codebase. Severity: bug. Batch: B1.
+  demoreel:859 - tmp.write_text(json.dumps(entry)) in write_state,
+  unhandled; the last call (3285) runs after the take is at -o, before
+  print(output) (3289).
+  Fix: catch OSError in write_state's last call: note it and still print
+  the path.
+  Raised by: review-code (2-review-code.md) #14 (two lanes
+  independently).
+  Verified: code read at 852-860 and 3283-3289.
+  **Layman:** A full or broken disk at the last moment makes demoreel crash without telling you where your finished video is.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B1).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0388] **The wait, move and hold steps silently ignore extra words.**
+  Review type: Codebase. Severity: bug. Batch: B3.
+  demoreel:1421 - return verb, {"seconds": step_seconds(args[0])}; no
+  argument count is checked for wait, move or hold.
+  Fix: refuse a step with more arguments than its verb takes, naming the
+  step.
+  Raised by: review-code (2-review-code.md) #15.
+  Verified: code read at 1395-1425.
+  **Layman:** A typo like "wait 2 3" runs as "wait 2" instead of being refused.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B3).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0389] **Releasing a held key or mouse button after the display has gone adds a timeout and hides the real error.**
+  Review type: Codebase. Severity: bug. Batch: B3.
+  demoreel:1512 - xdotool(env, "keyup", v["key"]) in a finally (also
+  mouseup at 1532), called even when the display is gone.
+  Fix: skip the release (or suppress its error) when the display has
+  ended, so the first error stands.
+  Raised by: review-code (2-review-code.md) #16.
+  Verified: code read at 1505-1532.
+  **Layman:** If the screen has already closed, demoreel still tries to let go of a held key, waits, and then reports the wrong problem.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B3).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0390] **Recording with --gpu from cron or SSH fails because the compositor is not told where the runtime folder is.**
+  Review type: Codebase. Severity: bug. Batch: B3.
+  demoreel:1107 - env=dict(os.environ, WLR_BACKENDS="headless"). When
+  runtime_dir() found /run/user/<uid> itself, cage gets no
+  XDG_RUNTIME_DIR, and wlroots cannot make its socket.
+  Fix: pass XDG_RUNTIME_DIR=str(runtime_dir()) in cage's env.
+  Raised by: review-code (2-review-code.md) #17.
+  Verified: code read at 1100-1109 and 755-770; libwayland's refusal
+  argued.
+  **Layman:** Starting a graphics-card recording from a scheduled job or remote login fails even though demoreel found the right folder.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B3).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0391] **The leftover-process sweep can crash when a file handle number is above 1023.**
+  Review type: Codebase. Severity: bug. Batch: B2.
+  demoreel:2106 - return len(select.select(held, [], [], 0)[0]) ==
+  len(held); select() raises ValueError for descriptors past 1023.
+  Fix: use select.poll() (or os.waitid on pidfds).
+  Raised by: review-code (2-review-code.md) #18.
+  Verified: code read at 2104-2110.
+  **Layman:** In a process with very many open files, the cleanup step can fail with an error.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B2).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0392] **Cleanup crashes when the state folder's path is not valid UTF-8.**
+  Review type: Codebase. Severity: bug. Batch: B2.
+  demoreel:2082 - f"XAUTHORITY={auth}".encode() is strict UTF-8; a
+  surrogate-escaped path raises in teardown.
+  Fix: use os.fsencode(auth).
+  Raised by: review-code (2-review-code.md) #19.
+  Verified: code read at 2082.
+  **Layman:** If the private folder's name has unusual bytes, the end-of-run cleanup fails with an error.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B2).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0393] **The final copy for --gpu and --audio recordings has a fixed 60-second limit whatever the length.**
+  Review type: Codebase. Severity: bug. Batch: B4.
+  demoreel:1841 - capture_output=True, timeout=6 * CALL_TIMEOUT); the
+  comment at 1844 says a long recording's copy can outlast the bound.
+  Fix: scale the bound with the recording's size or length, or drop it
+  for a stream copy.
+  Raised by: review-code (2-review-code.md) #20.
+  Verified: code read at 1835-1848.
+  **Layman:** A long recording with sound or on the graphics card can fail at the very end because the last copy step runs out of time.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B4).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0394] **Replacing an old file with no read permission for its owner leaves the new take stranded.**
+  Review type: Codebase. Severity: bug. Batch: B1.
+  demoreel:2619 - os.chmod(part, stat.S_IMODE(old.st_mode)) runs before
+  os.open(part, os.O_RDONLY) for fsync (2622); a 0200 or 0000 mode makes
+  that open fail.
+  Fix: fsync before copying the mode, or open read-write before the
+  chmod.
+  Raised by: review-code (2-review-code.md) #21.
+  Verified: code read at 2606-2627.
+  **Layman:** If the old video at the output path was set to unreadable, the new one cannot be put in its place.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B1).
+  Lanes: output paths.
+
+- 📋 [DEMO-0395] **A stop signal during the last step of shot fails the run after the picture is already saved.**
+  Review type: Codebase. Severity: bug. Batch: B1.
+  demoreel:2602 - with signals_held(): return _move_into_place(...); on
+  leaving, a held signal runs _exit_on_signal (165-166), which dies
+  after the picture is at -o (cmd_shot 3441), with no path printed.
+  Fix: in shot, act on the held signal before the rename, or treat the
+  picture as delivered and print it.
+  Raised by: review-code (2-review-code.md) #22.
+  Verified: code read at 150-166, 2595-2603 and 3436-3466.
+  **Layman:** Pressing Ctrl+C at the wrong moment can make shot say it failed even though the picture file was written.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B1).
+  Lanes: output paths.
+
+- 📋 [DEMO-0396] **With --events and standard output closed, the first event crashes the run.**
+  Review type: Codebase. Severity: bug. Batch: B4.
+  demoreel:7998 - if sys.stdout is not None: (only reconfigure is
+  guarded); start_events (283) turns events on regardless and emit (298)
+  writes to None, raising AttributeError, while emit catches only
+  OSError (300).
+  Fix: in emit, treat sys.stdout None like a gone reader.
+  Raised by: review-code (2-review-code.md) #23.
+  Verified: code read at 278-303 and 7992-7999.
+  **Layman:** If the output channel is closed when demoreel starts with --events, it crashes on its first message.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B4).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0397] **demoreel check reports a broken ffmpeg as one without libx264.**
+  Review type: Codebase. Severity: bug. Batch: B4.
+  demoreel:2403 - return " libx264 " in encoders; the exit status of
+  "ffmpeg -encoders" (2398) is not read.
+  Fix: return None (could not tell) when ffmpeg exits non-zero.
+  Raised by: review-code (2-review-code.md) #24.
+  Verified: code read at 2395-2403.
+  **Layman:** If ffmpeg itself is broken, check says the wrong thing is missing.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B4).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0398] **An -o path through a link and ".." lands in a different folder than the system would pick.**
+  Review type: Codebase. Severity: bug. Batch: B1.
+  demoreel:2753 - path = Path(os.path.abspath(Path(raw).expanduser()));
+  abspath folds ".." lexically before the link is resolved.
+  Fix: resolve the parent with os.path.realpath (strict) before joining
+  the name, or refuse ".." after a link.
+  Raised by: review-code (2-review-code.md) #25.
+  Verified: code read at 2748-2756.
+  **Layman:** A save path like "link/../video.mp4" can put the video somewhere other than where the system would put it.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B1).
+  Lanes: output paths.
+
+- 📋 [DEMO-0399] **Reading the distro name ignores single quotes and the /usr/lib/os-release fallback.**
+  Review type: Codebase. Severity: bug. Batch: B3.
+  demoreel:2361 - return [i.strip('"') for i in ids] (single quotes
+  kept); 2356 reads only /etc/os-release.
+  Fix: strip both quote kinds and fall back to /usr/lib/os-release, as
+  os-release(5) says.
+  Raised by: review-code (2-review-code.md) #26.
+  Verified: code read at 2353-2361.
+  **Layman:** On some Linux systems, check cannot tell which distro it is on, so its install advice is missing.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B3).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0400] **--framerate 0 and --size 0x0 are accepted at first and only fail after the display and app have started.**
+  Review type: Codebase. Severity: bug. Batch: B3.
+  demoreel:7687 and 2499 - rec.add_argument("-r", "--framerate",
+  type=int, default=30, ...); SIZE_RE ^(\d+)x(\d+)$ (36) accepts 0, and
+  prepare (2499-2507) checks only evenness.
+  Fix: refuse a zero or negative rate and size in prepare, before
+  anything starts.
+  Raised by: review-code (2-review-code.md) #27.
+  Verified: code read at 2495-2507, 7684-7688 and grep for framerate
+  checks (only films check, at 5909).
+  **Layman:** Asking for zero frames a second or a zero-size screen is not refused straight away; it fails later and more slowly.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B3).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0401] **A .desktop entry that is a pipe makes the window's app list hang forever.**
+  Review type: Codebase. Severity: bug. Batch: B5.
+  demoreel:3779 - with open(path, "rb") as file:; os.walk (3809) lists
+  FIFOs, and nothing checks for a regular file before open.
+  Fix: open with O_NONBLOCK and fstat for a regular file, or skip
+  non-regular entries.
+  Raised by: review-code (2-review-code.md) #28.
+  Verified: code read at 3775-3782 and 3808-3820.
+  **Layman:** A special file in the applications folder can freeze the recording window when it lists apps.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B5).
+  Lanes: window.
+
+- 📋 [DEMO-0402] **Relative entries in XDG_DATA_HOME or XDG_DATA_DIRS are read from the current folder.**
+  Review type: Codebase. Severity: bug. Batch: B5.
+  demoreel:3804 - dirs = [home, *(d for d in (env.get("XDG_DATA_DIRS")
+  or ...).split(":") if d)]; no absolute-path filter.
+  Fix: drop non-absolute entries, as the XDG base-directory spec says.
+  Raised by: review-code (2-review-code.md) #29 and synthesis theme (a).
+  Verified: code read at 3800-3808.
+  **Layman:** The window can list apps from whatever folder you started it in if a setting holds a relative folder.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B5).
+  Lanes: window.
+
+- 📋 [DEMO-0403] **The window checks the folder on disk at every form change, on its own screen thread.**
+  Review type: Codebase. Severity: bug. Batch: B5.
+  demoreel:4114 - None if os.path.isdir(folder) else tr("This is not a
+  folder.")); runs on the GUI thread at every change, against DEMO-0086
+  INV-13.
+  Fix: check the folder only on Record, or off the GUI thread.
+  Raised by: review-code (2-review-code.md) #30 (bug and performance
+  lanes).
+  Verified: code read at 4110-4116; INV-13 wording taken from the
+  report.
+  **Layman:** Typing in the window can stutter when the chosen folder is on a slow or sleeping drive.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B5).
+  Lanes: window.
+
+- 📋 [DEMO-0404] **The window's app list sorts by code point and picks translated names in the wrong order.**
+  Review type: Codebase. Severity: bug. Batch: B5.
+  demoreel:3827 and 3824 - sorted(apps, key=lambda app:
+  app[0].casefold()); Name[{c}] for c in languages follows gettext's
+  list, not the Desktop Entry spec's lang_COUNTRY@MODIFIER order.
+  Fix: sort with locale.strxfrm and follow the spec's lookup order.
+  Raised by: review-code (2-review-code.md) #31.
+  Verified: code read at 3820-3827.
+  **Layman:** App names in other languages can be listed in a strange order or shown in the wrong language variant.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B5).
+  Lanes: window.
+
+- 📋 [DEMO-0405] **A script line "font" with an empty name silently uses the default font.**
+  Review type: Codebase. Severity: bug. Batch: B6.
+  demoreel:4444 - family, colon, rest = (name or
+  "sans:bold").partition(":"); "" falls to the default.
+  Fix: refuse an empty font name at parse time, naming the line.
+  Raised by: review-code (2-review-code.md) #32.
+  Verified: code read at 4440-4447.
+  **Layman:** Writing an empty font name in a film script is not refused; the default font is used without saying so.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B6).
+  Lanes: finishing/film.
+
+- 📋 [DEMO-0406] **The final sound step opens every clip at once, so a very long list fails only after the picture is made.**
+  Review type: Codebase. Severity: bug. Batch: B6.
+  demoreel:7008 - inputs += ["-vn", *clip_input(scene)] for every
+  sound-keeping clip into one ffmpeg.
+  Fix: check the input count before the picture is encoded, or mix the
+  sound in groups.
+  Raised by: review-code (2-review-code.md) #33.
+  Verified: code read at 7001-7015; ffmpeg's input limit argued.
+  **Layman:** A film with very many clips that keep their sound can fail at the last step, after all the slow work is done.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B6).
+  Lanes: finishing/film.
+
+- 📋 [DEMO-0407] **Long looping music is held whole in memory without a size check before encoding.**
+  Review type: Codebase. Severity: bug. Batch: B6.
+  demoreel:6205 -
+  chain.append(f"aloop=loop=-1:size={math.ceil(music.length *
+  SOUND_RATE)}")
+  Fix: check the loop size against aloop's cap and memory before
+  encoding, and refuse with a reason.
+  Raised by: review-code (2-review-code.md) #34.
+  Verified: code read at 6200-6206; ffmpeg's size cap argued.
+  **Layman:** A long piece of background music can use a lot of memory, and this is not checked before the film is made.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B6).
+  Lanes: finishing/film.
+
+- 📋 [DEMO-0408] **sheet never checks that text can be drawn, and reports a timeout as a general failure.**
+  Review type: Codebase. Severity: bug. Batch: B6.
+  demoreel:7548 and 7560 - drawtext is used with no text_font/drawtext
+  check; on TimeoutExpired, made = subprocess.CompletedProcess([], 1,
+  "", "") so the message gives no reason.
+  Fix: check drawtext first as card does, and say the step timed out.
+  Raised by: review-code (2-review-code.md) #35.
+  Verified: code read at 7540-7565.
+  **Layman:** The frame-sheet command can fail with an unclear message when text drawing is missing or the last step is too slow.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B6).
+  Lanes: finishing/film.
+
+- 📋 [DEMO-0409] **The OBS submit script uses gh before checking it is installed, so any gh failure reads as missing release files.**
+  Review type: Codebase. Severity: bug. Batch: B7.
+  packaging/obs/obs-submit.sh:68 - gh release download "$tag" ... || die
+  "release $tag has no $tarball and PKGBUILD attached yet"; the gh check
+  is at 85.
+  Fix: check for gh before line 68 and keep gh's own error text.
+  Raised by: review-code (2-review-code.md) #36.
+  Verified: code read at 60-93.
+  **Layman:** If the GitHub tool is missing, the release script says the release files are missing instead.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B7).
+  Lanes: packaging/release chain.
+
+- 📋 [DEMO-0410] **install.sh writes its list of installed files only at the end, so a failed install leaves folders nothing removes.**
+  Review type: Codebase. Severity: bug. Batch: B7.
+  packaging/install.sh:105 - the manifest is written at 105-110, after
+  every file is placed.
+  Fix: write the manifest as files and folders are made, or on an EXIT
+  trap.
+  Raised by: review-code (2-review-code.md) #37.
+  Verified: code read at 90-110.
+  **Layman:** If installing from source fails part way, the folders it made are never cleaned up by uninstall.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B7).
+  Lanes: packaging/release chain.
+
+- 📋 [DEMO-0411] **The leftover sound-output sweep judges process ids from its own namespace.**
+  Review type: Codebase. Severity: bug. Batch: B2.
+  demoreel:2191 - if found and not alive(int(found[1])): pids in a sink
+  name from another pid namespace are judged here.
+  Fix: also key the sink by a namespace-stable token, or skip sinks it
+  cannot prove are its own.
+  Raised by: review-code (2-review-code.md) #38 (exotic).
+  Verified: code read at 2185-2193.
+  **Layman:** Inside some containers, demoreel can mistake whose leftover sound outputs are still in use.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B2).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0412] **demoreel check says --audio is ready when ffmpeg is missing.**
+  Review type: Debt. Severity: bug. Batch: B4.
+  demoreel:2251 - except OSError: return True in has_pulse_input;
+  audio_problems (3537) then lists nothing.
+  Fix: return False (or report ffmpeg missing) on OSError, and say so on
+  the --audio line.
+  Raised by: review-readability (4-review-readability.md) correctness
+  lead demoreel:2251.
+  Verified: proven: with PATH lacking ffmpeg, ./demoreel check printed
+  "record and shot: NOT READY - missing ffmpeg" and "--audio: ready".
+  **Layman:** The readiness check tells you sound recording works even when the video tool it needs is not installed.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Debt; batch B4).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0413] **shot samples the screen even at --settle 0, unlike record, and can fail on that sample.**
+  Review type: Debt. Severity: bug. Batch: B4.
+  demoreel:3418-3426 (vs settle() at 2970) - cmd_shot calls
+  wait_until_drawn(env, display, width, height, a.settle)
+  unconditionally; settle() skips it with "drawn = not a.settle or
+  wait_until_drawn(...)". A SampleError then dies with "--settle could
+  not sample".
+  Fix: have shot call settle() (one copy), which also removes the
+  duplicated message.
+  Raised by: review-readability (4-review-readability.md) MEDIUM
+  demoreel:2970 and correctness lead demoreel:3418.
+  Verified: code read at 2970-2981 and 3410-3426.
+  **Layman:** Taking a picture with no waiting still checks the screen once, and can fail for a check you asked to skip.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Debt; batch B4).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0414] **After the recording crashes, the window shows a meaningless exit status.**
+  Review type: Debt. Severity: bug. Batch: B5.
+  demoreel:4292 - tr("The recording ended without saying how, with exit
+  status {status}. ...", status=status); run_ended(self, status,
+  _exit_status, ...) ignores Qt's crash flag, and exitCode() is not
+  meaningful after a CrashExit.
+  Fix: when exit_status is CrashExit, say the recording crashed instead
+  of quoting a status.
+  Raised by: review-readability (4-review-readability.md) correctness
+  lead demoreel:4292.
+  Verified: code read at 4274-4298.
+  **Layman:** If the recording process crashes, the window reports a made-up exit number rather than saying it crashed.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Debt; batch B5).
+  Lanes: window.
+
+- 📋 [DEMO-0415] **A font file that does not exist is reported as having a bad character in its path.**
+  Review type: Debt. Severity: bug. Batch: B6.
+  demoreel:4465 - usable = bool(found) and Path(found).is_file() and not
+  set(found) & FILTER_CANNOT_CARRY; one die (4468) says "has a character
+  in its path that ffmpeg's filters cannot carry" for both causes.
+  Fix: split the two tests and give the missing-file case its own
+  message (a new message needs ./ci.sh --pot).
+  Raised by: review-readability (4-review-readability.md) correctness
+  lead demoreel:4465.
+  Verified: code read at 4455-4470.
+  **Layman:** When the font demoreel finds is not actually a file, the error blames the file name instead.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Debt; batch B6).
+  Lanes: finishing/film.
+
+- 📋 [DEMO-0416] **An error that ends a run does not clear the progress line first, so the message runs into it.**
+  Review type: Debt. Severity: bug. Batch: B4.
+  demoreel:250 - def die(msg): sys.exit(f"demoreel:
+  {to_terminal(msg)}"); note() calls progress(None) first (260), die
+  does not.
+  Fix: call progress(None) in die before exiting.
+  Raised by: review-readability (4-review-readability.md) correctness
+  lead demoreel:250.
+  Verified: code read at 245-262; only on a terminal with a progress
+  line shown.
+  **Layman:** When demoreel stops with an error during a countdown, the error is printed on the same line as the countdown text.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Debt; batch B4).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0417] **The check for the finishing-commands line passes on another line, so that line could vanish unnoticed.**
+  Review type: Test. Severity: bug. Batch: B8.
+  ci.sh:3639 - finl=$(grep -iE
+  'edit|trim|caption|join|card|motion|poster|finishing' ...) also
+  matches "text on a card or a caption" (demoreel:3524), so removing the
+  finishing line (3520) still passes.
+  Fix: match the finishing line's own words (e.g. "thumbnail and sheet:
+  ").
+  Raised by: review-tests (1-review-tests.md) #1.
+  Verified: read ci.sh 3637-3641; check output in this session shows the
+  card/caption line.
+  **Layman:** A test meant to confirm one line of "demoreel check" output is fooled by a different line.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B8).
+  Lanes: gate: finishing checks.
+
+- 📋 [DEMO-0418] **The planted-link test plants links at names demoreel no longer uses, so two of its checks cannot fail.**
+  Review type: Test. Severity: bug. Batch: B8.
+  ci.sh:5323 - for cmd in "poster A.mp4 -t 0.1 -o
+  $dir/po.png:.po.demoreel-part.png" ...; new_part now names parts
+  ".demoreel-{kind}-{secrets.token_hex(8)}" (demoreel:1657), so 5333 and
+  5337 cannot fail.
+  Fix: drop the planting or plant at a stubbed name; CLAIMPY (about
+  5451) is the real guard.
+  Raised by: review-tests (1-review-tests.md) #2.
+  Verified: read ci.sh 5321-5338 and demoreel 1655-1662.
+  **Layman:** A safety test puts traps where the program never looks any more, so it proves nothing.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B8).
+  Lanes: gate: finishing checks.
+
+- 📋 [DEMO-0419] **The catalog-name check passes for the wrong reason: the copied catalog is refused for its header.**
+  Review type: Test. Severity: bug. Batch: B10.
+  ci.sh:12493 - if catalog_check reads "$tmp/tr/cat/name/z-z.po"
+  2>/dev/null; then - the copy of zz.po keeps "Language: zz", so
+  load_catalog refuses it on the header even without the name check
+  (CATALOG_PY 255-257); stderr is discarded.
+  Fix: set Language to z-z in the copy and require "not a language
+  code".
+  Raised by: review-tests (1-review-tests.md) #3.
+  Verified: read ci.sh 12371 and 12490-12495; the header refusal is from
+  the review, not re-run.
+  **Layman:** A translation test is refused for a different reason than the one it claims to test.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B10).
+  Lanes: gate: translation.
+
+- 📋 [DEMO-0420] **The Tab-completion case for a demoreel run off the search path can pass having run nothing.**
+  Review type: Test. Severity: bug. Batch: S1.
+  ci.sh:7529 - offered "$shell" "demoreel stop " </dev/null) >/dev/null
+  2>&1 || true - no control, unlike 7503 and 7518; path_without_demoreel
+  (7495) drops any PATH folder holding demoreel, which with /usr/bin
+  also drops the shells and python3.
+  Fix: keep the status and add a positive control.
+  Raised by: review-tests (1-review-tests.md) #4.
+  Verified: read ci.sh 7526-7530.
+  **Layman:** One completion safety test swallows every failure, so on some machines it checks nothing.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch S1).
+  Lanes: gate: release chain.
+
+- 📋 [DEMO-0421] **The stop-after-blank test can pass when stop misses a slow-starting run.**
+  Review type: Test. Severity: bug. Batch: B9.
+  ci.sh:11303 - if blankpath=$(./demoreel stop "${GATE_RUN}blankstop"
+  2>/dev/null); then - fired straight after the background start;
+  cmd_stop waits only STOP_GRACE (1.0 s). A "no recording named" refusal
+  satisfies 11303-11308, and the run still fails blank later.
+  Fix: wait for the run's state file, and require the "failed after it
+  was stopped" words.
+  Raised by: review-tests (1-review-tests.md) #5.
+  Verified: read ci.sh 11300-11310 and demoreel 3598-3601.
+  **Layman:** A test of stopping a failed recording can pass for the wrong reason when the machine is slow.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B9).
+  Lanes: gate: recording checks.
+
+- 📋 [DEMO-0422] **The window's quoting test checks Python's own quoting, not demoreel's.**
+  Review type: Test. Severity: bug. Batch: B9.
+  ci.sh:9517 - bad = [argv for argv in argvs if
+  shlex.split(shlex.join(argv)) != argv] - no demoreel code runs; the
+  AST walk forbids only posix= and " ".join, so an f-string join in
+  use_app/app_argv would pass.
+  Fix: drive use_app then app_argv with these argvs.
+  Raised by: review-tests (1-review-tests.md) #6.
+  Verified: read ci.sh 9513-9518.
+  **Layman:** A test of how the window passes app commands never runs demoreel's own code.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B9).
+  Lanes: gate: recording checks.
+
+- 📋 [DEMO-0423] **The teardown test may kill before the held ffmpeg exists, so it can pass without testing teardown.**
+  Review type: Test. Severity: bug. Batch: B9.
+  ci.sh:12338 - sleep 2 then kill "$nested" - nothing shows the shim's
+  held process (exec sleep 303, 12323) existed before the TERM; if not,
+  "left" is empty however teardown behaves.
+  Fix: poll for the held process with that TMPDIR before killing.
+  Raised by: review-tests (1-review-tests.md) #7.
+  Verified: read ci.sh 12336-12340.
+  **Layman:** A cleanup test can finish before the thing it means to clean up has even started.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B9).
+  Lanes: gate: recording checks.
+
+- 📋 [DEMO-0424] **Odd file names are tested on only some finishing commands.**
+  Review type: Test. Severity: bug. Batch: B8.
+  ci.sh:5033 (with 5051-5052, 5105-5106) - for name in '12:30:05.mp4'
+  '-report.mp4' 'a%d.mp4'; do - protocol-shaped names reach only edit
+  and motion, and the protocol-whitelist watch covers edit, poster,
+  thumbnail, sheet, motion; trim, caption, join and card --like get
+  neither.
+  Fix: add those commands to the watch, or the names to the loop.
+  Raised by: review-tests (1-review-tests.md) #8.
+  Verified: read ci.sh 5033-5034; coverage claim from the review.
+  **Layman:** The test that file names are never treated as special instructions skips four commands.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B8).
+  Lanes: gate: finishing checks.
+
+- 📋 [DEMO-0425] **Two runs started together do not reliably overlap, so the name-lock test can pass without the lock.**
+  Review type: Test. Severity: bug. Batch: B9.
+  ci.sh:11319-11334 - two runs started back to back; nothing forces the
+  second check into the first's window.
+  Fix: hold the first run inside the window, or test the lock
+  in-process.
+  Raised by: review-tests (1-review-tests.md) #10.
+  Verified: read ci.sh 11319-11334.
+  **Layman:** The test for two recordings with the same name may not actually make them clash.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B9).
+  Lanes: gate: recording checks.
+
+- 📋 [DEMO-0426] **The bad --region test accepts any error that mentions --region.**
+  Review type: Test. Severity: bug. Batch: B9.
+  ci.sh:12206 - grep -q -- '--region' "$tmp/bad.err" matches any usage
+  error.
+  Fix: match "takes x,y,w,h" and "does not fit inside" (demoreel:3331,
+  3334).
+  Raised by: review-tests (1-review-tests.md) #11.
+  Verified: read ci.sh 12205-12207.
+  **Layman:** A test of the region option passes on any error, not the one it is about.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B9).
+  Lanes: gate: recording checks.
+
+- 📋 [DEMO-0427] **Four "-o is an input" refusals do not check why they were refused.**
+  Review type: Test. Severity: bug. Batch: B8.
+  ci.sh:2589-2595 - expect_refused "caption with -o the input" (and
+  join, card, edit) carry no expected words; only trim has them (2586).
+  Fix: pass "also a file this command reads" to each.
+  Raised by: review-tests (1-review-tests.md) #12.
+  Verified: read ci.sh 2585-2596.
+  **Layman:** Some refusal tests pass on any refusal, not the specific reason.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B8).
+  Lanes: gate: finishing checks.
+
+- 📋 [DEMO-0428] **The "encodes once" count has no control showing its pattern matches anything.**
+  Review type: Test. Severity: bug. Batch: B8.
+  ci.sh:3440-3442 - grep -cE -- '-i [^ ]*(demoreel-piece|pieces\.txt)'
+  with no positive control.
+  Fix: assert the pattern matches the piece-making calls first.
+  Raised by: review-tests (1-review-tests.md) #13.
+  Verified: read ci.sh 3440-3442.
+  **Layman:** A test that counts re-encoding would read zero forever if a file name changed.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B8).
+  Lanes: gate: finishing checks.
+
+- 📋 [DEMO-0429] **The no-text check only checks the line changed, not that it says NOT READY.**
+  Review type: Test. Severity: bug. Batch: B8.
+  ci.sh:3648 - [ "$txtl2" != "$txtl" ] only.
+  Fix: require NOT READY in the line.
+  Raised by: review-tests (1-review-tests.md) #14.
+  Verified: read ci.sh 3647-3649.
+  **Layman:** A test passes if a line just changes, even if it does not say text is unavailable.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B8).
+  Lanes: gate: finishing checks.
+
+- 📋 [DEMO-0430] **The film-length check matches 10.4 anywhere, so 10.45 or 110.4 pass.**
+  Review type: Test. Severity: bug. Batch: B8.
+  ci.sh:3450 - grep -q '10\.4' "$fe" unanchored.
+  Fix: anchor the number in the plan line.
+  Raised by: review-tests (1-review-tests.md) #15.
+  Verified: read ci.sh 3449-3451.
+  **Layman:** A length check is loose enough to accept wrong numbers.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B8).
+  Lanes: gate: finishing checks.
+
+- 📋 [DEMO-0431] **Each --framerate refusal passes with either of two messages.**
+  Review type: Test. Severity: bug. Batch: B8.
+  ci.sh:5218 - grep -qE 'frame rate is at most 1000|--framerate takes a
+  number above zero' for every value.
+  Fix: expect the message that fits each value.
+  Raised by: review-tests (1-review-tests.md) #16.
+  Verified: read ci.sh 5217-5219.
+  **Layman:** A test accepts the wrong reason for refusing a frame rate.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B8).
+  Lanes: gate: finishing checks.
+
+- 📋 [DEMO-0432] **The finished-path check tests that a file exists, not that it is the one asked for.**
+  Review type: Test. Severity: bug. Batch: B8.
+  ci.sh:5335 - [ -s "$written" ] only.
+  Fix: compare $written with the -o given.
+  Raised by: review-tests (1-review-tests.md) #17.
+  Verified: read ci.sh 5334-5336.
+  **Layman:** A test confirms some file was named, not the right one.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B8).
+  Lanes: gate: finishing checks.
+
+- 📋 [DEMO-0433] **The run-name check cannot see a record call made through a variable.**
+  Review type: Test. Severity: bug. Batch: B10.
+  ci.sh:8127 - re.search(r'/demoreel"?' r" record\b(?! --help)", line)
+  misses "$dr_path" record (11929).
+  Fix: match calls through a variable too.
+  Raised by: review-tests (1-review-tests.md) #18.
+  Verified: read ci.sh 8126-8128.
+  **Layman:** A rule that every recording in the checks has a name misses one written a different way.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B10).
+  Lanes: gate: core.
+
+- 📋 [DEMO-0434] **The workflow-permission check misses a write grant written on one line in braces.**
+  Review type: Test. Severity: bug. Batch: B10.
+  ci.sh:13132 - the pattern needs write at end of line, so permissions:
+  { packages: write } is missed, against "however it is spelled"
+  (13130).
+  Fix: parse the YAML, or match write before "}" or ",".
+  Raised by: review-tests (1-review-tests.md) #19.
+  Verified: read ci.sh 13130-13133.
+  **Layman:** A security check on GitHub settings can miss one way of writing a permission.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B10).
+  Lanes: gate: core.
+
+- 📋 [DEMO-0435] **The key-header search hides a grep error when there is no .git folder.**
+  Review type: Test. Severity: bug. Batch: B10.
+  ci.sh:13150 - found=$(grep -rnE -- "$key_header" . || true), while the
+  git branch (13148) refuses an error.
+  Fix: keep grep's status and refuse 2 or more.
+  Raised by: review-tests (1-review-tests.md) #20.
+  Verified: read ci.sh 13146-13151.
+  **Layman:** A secret-key check can silently fail to search in the Ubuntu copy of the checks.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B10).
+  Lanes: gate: core.
+
+- 📋 [DEMO-0436] **The documented-flags check skips check and window help.**
+  Review type: Test. Severity: bug. Batch: B10.
+  ci.sh:7781-7786 - reads record/shot/stop/finishing/top help, not check
+  or window; latent (neither takes options today).
+  Fix: add check and window to the loop.
+  Raised by: review-tests (1-review-tests.md) #21.
+  Verified: read ci.sh 7780-7787.
+  **Layman:** A check that documented options exist does not read two commands.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B10).
+  Lanes: gate: core.
+
+- 📋 [DEMO-0437] **The docs-glob step prints the same line whether it compared anything or not.**
+  Review type: Test. Severity: bug. Batch: B10.
+  ci.sh:7672-7678 - with ants.gate.docsGlob unset nothing is compared,
+  yet "docs glob:" prints.
+  Fix: say "not configured, nothing compared" in that case.
+  Raised by: review-tests (1-review-tests.md) #22.
+  Verified: read ci.sh 7670-7679.
+  **Layman:** A check looks like it passed even when it had nothing to compare.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B10).
+  Lanes: gate: core.
+
+- 📋 [DEMO-0438] **The clean-scan push test does not show the stand-in scanner ran.**
+  Review type: Test. Severity: bug. Batch: B10.
+  ci.sh:7323 - checks only that the push succeeded; a "not installed"
+  route would pass.
+  Fix: assert the stand-in gitleaks logged a call.
+  Raised by: review-tests (1-review-tests.md) #23.
+  Verified: read ci.sh 7322-7324.
+  **Layman:** A test of the pre-push secret scan could pass with the scanner skipped.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B10).
+  Lanes: gate: release chain.
+
+- 📋 [DEMO-0439] **Earlier pushes in the hook test use the machine's real secret scanner if one is installed.**
+  Review type: Test. Severity: bug. Batch: B10.
+  ci.sh:7236-7305 - pushes run the host's gitleaks when installed
+  (pre-push:65).
+  Fix: put the stand-in first on PATH for every push.
+  Raised by: review-tests (1-review-tests.md) #24.
+  Verified: quote read (7236-7240); route from pre-push:65.
+  **Layman:** The same test takes different paths on different machines.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B10).
+  Lanes: gate: release chain.
+
+- 📋 [DEMO-0440] **The keyboard-chatter test passes untested if setxkbmap is missing.**
+  Review type: Test. Severity: bug. Batch: B9.
+  ci.sh:9196 - setxkbmap failures are ignored; latent (present here and
+  in CI_PACKAGES).
+  Fix: skip the step, counted, when setxkbmap is absent.
+  Raised by: review-tests (1-review-tests.md) #25.
+  Verified: read ci.sh 9195-9197.
+  **Layman:** A test silently checks nothing on a machine without one small tool.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B9).
+  Lanes: gate: recording checks.
+
+- 📋 [DEMO-0441] **The _NET_WM_NAME window test rests only on one message being absent.**
+  Review type: Test. Severity: bug. Batch: B9.
+  ci.sh:8908 - if grep -q 'no window appeared' ...; no elapsed-time
+  bound as the --gpu step has.
+  Fix: add an elapsed-time bound.
+  Raised by: review-tests (1-review-tests.md) #26.
+  Verified: read ci.sh 8905-8912.
+  **Layman:** A window-finding test passes if one message is missing, without checking timing.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B9).
+  Lanes: gate: recording checks.
+
+- 📋 [DEMO-0442] **The slow-libx264 check ignores check's exit status.**
+  Review type: Test. Severity: bug. Batch: B9.
+  ci.sh:10383 - PATH="$tmp/slowx264:$PATH" python3 - ... || true
+  Fix: require a non-ready exit.
+  Raised by: review-tests (1-review-tests.md) #27.
+  Verified: read ci.sh 10382-10384.
+  **Layman:** A test does not check that "could not tell" is not reported as ready.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B9).
+  Lanes: gate: recording checks.
+
+- 📋 [DEMO-0443] **The state-file collision test retypes demoreel's file names, so a rename leaves it testing old names.**
+  Review type: Test. Severity: bug. Batch: B9.
+  ci.sh:12050-12056 - names = ("a", "a.Xvfb", ...) and
+  f"/s/{name}.json", ".lock", ".ffmpeg.log", ".display.log" are
+  literals.
+  Fix: take the names from demoreel's own path functions.
+  Raised by: review-tests (1-review-tests.md) #28.
+  Verified: read ci.sh 12049-12057.
+  **Layman:** A test copies file names by hand, so it would quietly test the wrong names after a rename.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B9).
+  Lanes: gate: recording checks.
+
+- 📋 [DEMO-0444] **The sound spec says a queue setting is always used, but the code rightly leaves it out on some ffmpeg versions.**
+  Review type: Codebase. Severity: other. Batch: O6.
+  demoreel:1571 - _input_queue = ["-thread_queue_size", "1024"] if takes
+  else []. docs/specs/DEMO-0106-app-sound.md lines 112 and 116 say the
+  option is always set on both inputs.
+  Fix: amend § 4.3 to say it is set where ffmpeg takes it (amending.md,
+  write-doc).
+  Raised by: review-code (2-review-code.md) #39.
+  Verified: code read at 1565-1572; grep of the spec.
+  **Layman:** A design document says one thing and the program, for a measured reason, does another; the document should change.
+  Kind: doc-fix.
+  Source: full-review-2026-12-06 (Codebase; batch O6).
+  Lanes: docs: specs.
+
+- 📋 [DEMO-0445] **Fedora 43 reached end of life on 2 December 2026 but is still a build target, and Fedora 45 is missing.**
+  Review type: Codebase. Severity: other. Batch: B7.
+  packaging/obs/targets - "Fedora_43 Fedora:43/standard
+  docker.io/library/fedora:43 dnf 1 ...". Fedora's announcement
+  (discussion.fedoraproject.org, "Fedora Linux 43 Has Reached End of
+  Life") gives 2026-12-02. Fedora 44 is listed; Fedora 45 is not.
+  Fix: drop Fedora_43, add Fedora_45 (obs-setup.sh, ./ci.sh --obs-check,
+  README's distro list and DEMO-0068's table move with it).
+  Debian 12 (regular support ended July 2026, LTS to June 2028) and
+  Ubuntu 22.04 (standard support to May 2027) are still supported and
+  newer targets exist; not filed.
+  Raised by: check-dependencies (0-check-dependencies.md) (left
+  unconfirmed there).
+  Verified: one web search each, 2026-12-06; targets file read.
+  **Layman:** One Linux version the project builds packages for is no longer supported, and the newest one is not on the list.
+  Kind: fix.
+  Source: full-review-2026-12-06 (Codebase; batch B7).
+  Lanes: packaging/release chain.
+
+- 📋 [DEMO-0446] **Small analyser gaps: the bash completion is not linted by the gate, and three tool false positives are not calibrated.**
+  Review type: Codebase. Severity: other. Batch: B10.
+  - ci.sh:8108 - shell_scripts=(ci.sh .githooks/pre-push
+  packaging/install.sh packaging/obs/*.sh) leaves out
+  completions/demoreel.bash, which is shellcheck-clean.
+  - .claude/audit/audit-config.json - add vulture false positives
+  demoreel:459/461 (table +=), 4313 (closeEvent), 8006 (argparse._).
+  - A .typos.toml for ci.sh variable names fo, pn, nd would remove 68 of
+  76 typos hits.
+  Raised by: check-code (0-check-code.md) config recommendations.
+  Verified: ci.sh 8108 read; vulture and typos hits from the report.
+  **Layman:** A few code-checking tools are not set up to cover every file, and some known false alarms are not recorded.
+  Kind: audit-fix.
+  Source: full-review-2026-12-06 (Codebase; batch B10).
+  Lanes: gate: core.
+
+- 💭 [DEMO-0447] **Speed: recording and check start-up do avoidable work (measure before changing).**
+  Review type: Codebase. Severity: other. Batch: O2.
+  - demoreel:1529 - a drag starts 60 xdotool processes a second while
+  recording (measure with strace -c and the recorder's drop counters).
+  - demoreel:2398 via 3481 and 7581 - check runs ffmpeg -encoders three
+  times (./ci.sh --perf check row 0.84 s).
+  - demoreel:2259 - --audio decodes the sound a second time for loudest.
+  - demoreel:3343 - shot re-encodes the PNG even without --region (perf
+  shot row 1.03 s).
+  - demoreel:3197, 1565 - record's start-up checks run in series; ffmpeg
+  -h long runs just before the first frame.
+  - demoreel:374 - catalogs parsed a character at a time on every
+  translated command (cProfile --version with and without a language).
+  - demoreel:1323 (50 ms window poll, no back-off), 3027 (halfway grab
+  while recording), 1502 (stop waits for a type step), 4238 (window
+  copies up to 1 MiB of stderr per read).
+  Raised by: review-code (2-review-code.md) #40-45, #56.
+  Verified: quotes read (all cited lines found); unmeasured.
+  **Layman:** Some steps when starting a recording or running check repeat work or run one after another; each needs measuring before any change.
+  Kind: perf.
+  Source: full-review-2026-12-06 (Codebase; batch O2).
+  Lanes: record/display core.
+
+- 💭 [DEMO-0448] **Speed: film making repeats probes and draws more than it keeps (measure before changing).**
+  Review type: Codebase. Severity: other. Batch: O2.
+  - demoreel:6863 with 6869 - a later piece redraws the whole earlier
+  scene to keep only its crossfade tail.
+  - demoreel:7079 - pieces are encoded one after another (edit-24: 29.49
+  s wall, 113.68 s CPU); any parallelism must respect memory_cap.
+  - demoreel:5890 - 2 probes per clip and 1 ffmpeg per text line in
+  series; first clip probed twice, a split's first slice probed twice
+  (5602 and 5760, also readability lead).
+  - demoreel:6726 - zoompan runs on 4x pixels for every frame of a
+  zoomed scene.
+  - demoreel:7546 - sheet grabs each frame with its own ffmpeg in series
+  (3.05 s wall, 7.95 s CPU).
+  - demoreel:6660 - a windowed clip is converted to RGBA per frame.
+  - Faststart on every intermediate piece (1546, 7087) is DEMO-0013: add
+  the per-piece detail there, not here.
+  Raised by: review-code (2-review-code.md) #46-50, #51 (DEMO-0013),
+  #56; review-readability (4-review-readability.md) lead 5602/5760.
+  Verified: quotes read; 5602/5760 double probe confirmed by reading;
+  unmeasured.
+  **Layman:** Making a film redoes some checks and drawing work; each idea needs measuring before any change.
+  Kind: perf.
+  Source: full-review-2026-12-06 (Codebase; batch O2).
+  Lanes: finishing/film.
+
+- 💭 [DEMO-0449] **Speed: Tab completion and the push path repeat work (measure before changing).**
+  Review type: Codebase. Severity: other. Batch: O2.
+  - completions/demoreel.bash:32 (also _demoreel:32, demoreel.fish:26) -
+  every Tab after stop compiles the whole script with no bytecode (not
+  DEMO-0279, which was the duplication).
+  - .github/workflows/ci.yml:157 - needs: ci makes the packages job wait
+  for the whole gate; DEMO-0068 § 4.4 says "beside".
+  - .githooks/pre-push:88 - a branch and a tag on one commit run the
+  full gate twice.
+  - .githooks/pre-push:103 - a push with no new commits (a tag on a
+  pushed commit) runs the full gate; whether a tag push is meant to
+  re-gate is unstated (see also the pre-push readability batch).
+  Raised by: review-code (2-review-code.md) #52-55.
+  Verified: quotes read; unmeasured.
+  **Layman:** Pressing Tab and pushing code do some work twice; each needs measuring first.
+  Kind: perf.
+  Source: full-review-2026-12-06 (Codebase; batch O2).
+  Lanes: packaging/release chain.
+
+- 📋 [DEMO-0450] **Missing recording tests: the default-display finish path, a dead event reader, and two untested branches.**
+  Review type: Test. Severity: other. Batch: B9.
+  - ci.sh:10941 - "a run finishes only what it recorded, and keeps its
+  first error" skips wherever --gpu is not ready and all three runs are
+  --gpu; the default backend is not exercised.
+  - demoreel emit() reader-gone path (about 290) - nothing closes the
+  reader while the parent lives; the 9392 comment says "when the program
+  reading the events dies" but 9412 kills only the parent.
+  - ci.sh:11817 - the retake step says --gpu and --audio finish through
+  the same code "and the gate records on both", but the step runs
+  neither (fix the comment or add the runs).
+  - ci.sh:12092-12093 - kept_shot_folder's symlink and newline branches
+  have no case.
+  Raised by: review-tests (1-review-tests.md) #29, #32, #33, #34.
+  Verified: quotes read at 10940-10942, 11816-11818, 12091-12094; emit
+  read at 289-303.
+  **Layman:** Some recording behaviours have no check at all, or only on the graphics-card path.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B9).
+  Lanes: gate: recording checks.
+
+- 📋 [DEMO-0451] **Missing finishing and gate tests: check's finishing line never goes NOT READY, music refusal, and summary skips.**
+  Review type: Test. Severity: other. Batch: B8.
+  - demoreel:3520 - no check drives check's finishing-commands line to
+  NOT READY (fin_s28 removes only drawtext).
+  - ci.sh:5910 - the silent-music refusal is tested only through trim
+  --music, never a script's music or sound line.
+  - ci.sh:7754 (awk at 473, 492) - no --summary fixture holds a skipped
+  line, so the summary's skipped list (promised at 1846) is untested.
+  Raised by: review-tests (1-review-tests.md) #30, #31, #35.
+  Verified: lane-read; quotes not re-read beyond line existence.
+  **Layman:** A few promised behaviours of check, the film music and the gate summary have no test.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch B8).
+  Lanes: gate: finishing checks.
+
+- 📋 [DEMO-0452] **Gate steps that can fail falsely on a busy machine because they wait fixed times.**
+  Review type: Test. Severity: other. Batch: O1.
+  - ci.sh:9210 - the wait for "recording" falls through after 10 s
+  without failing; use wait_recording (8352).
+  - ci.sh:9919 - the window step drives with fixed waits ("wait 2",
+  "wait 4").
+  - ci.sh:9977 - stop fired straight after the background start against
+  STOP_GRACE 1 s.
+  - ci.sh:10177 and 10267 - fixed time.sleep(1) before input to xterm.
+  - ci.sh:7478 - the "sleep 120 &" stand-in run can expire before fish's
+  turn under heavy load.
+  - ci.sh:7683 (with line 23) - a relative $0 such as demoreel/ci.sh
+  stops resolving after cd; latent.
+  - ci.sh:7631-7633 - the Ubuntu parity leg runs with no memory limit,
+  the second DEMO-0094 cause.
+  Raised by: review-tests (1-review-tests.md) #36-42.
+  Verified: quotes read at 9209-9211, 7477-7479, 7682-7684, 7630-7634;
+  others lane-read.
+  **Layman:** Some checks wait a fixed number of seconds and can fail just because the computer is busy, not because anything is wrong.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Test; batch O1).
+  Lanes: gate: recording checks.
+
+- 💭 [DEMO-0453] **Gate cost: steps that wait out timeouts or render more than their claim needs (measure first).**
+  Review type: Test. Severity: other. Batch: O1.
+  - ci.sh:11848 - a window-less app with the default 20 s
+  --startup-timeout in the 61.7 s retake step; similar flat cases pass
+  --startup-timeout 2.
+  - ci.sh:1306-1315 - packages (446.1 s) runs four waves; 1312 shares no
+  distro with 1310 and could join it; needs per-wave timing.
+  - ci.sh:6594 and 6628 - fin_s103 (47.3 s) and fin_s104 render 20 films
+  for two claims.
+  - ci.sh:5048 - fin_s76 (69.4 s, slowest check) could split as s76b
+  was.
+  - ci.sh:10904 - -d 8 where the claim needs the run to outlive a 2 s
+  wrapper.
+  - ci.sh:10746 - fixed 8 s storm; needs a time-to-hang measurement.
+  - ci.sh:10941 - runs check a second time; $tmp/check.err from 10353
+  already holds it.
+  Raised by: review-tests (1-review-tests.md) #43-49.
+  Verified: quotes read at 11847-11849, 1305-1315, 10940-10942; timings
+  from the baseline log; unmeasured per call.
+  **Layman:** Some checks take longer than they need to; each idea needs timing before any change.
+  Kind: perf.
+  Source: full-review-2026-12-06 (Test; batch O1).
+  Lanes: gate: finishing checks.
+
+- 📋 [DEMO-0454] **Gate checks that repeat a run or bundle several claims, so a failure is reported under the wrong name.**
+  Review type: Test. Severity: other. Batch: O1.
+  - ci.sh:12165 - "a flat picture is refused" repeats the flat shot at
+  11963; only its empty-stdout check is new. Merge.
+  - ci.sh:3082 - repeats a run the loop at 3074-3081 made, only to grep
+  its words. Merge.
+  - fin_s12s (3072-3115) and fin_s32 - refusals and layout in one check.
+  Separate.
+  - ci.sh:7374 (release images step also holds the old-pins note,
+  same_as_built refusal and openSUSE signature check) and 10373 (libx264
+  step also holds the --audio ready check). Separate.
+  - ci.sh:8512-8520 - the --audio step's shot half could be its own
+  step.
+  Raised by: review-tests (1-review-tests.md) #50-54.
+  Verified: quotes read at 12164-12166 and 3081-3083; others lane-read.
+  **Layman:** Some checks do the same thing twice, or test several things at once so the first failure hides the rest.
+  Kind: refactor.
+  Source: full-review-2026-12-06 (Test; batch O1).
+  Lanes: gate: finishing checks.
+
+- 📋 [DEMO-0455] **Display start-up, unsafe-character lists and record/shot teardown are each written twice and have drifted.**
+  Review type: Debt. Severity: other. Batch: S3.
+  - demoreel:960 (MEDIUM) - Xvfb and --gpu display start-up each carry
+  their own pipe-read loop and failure cleanup (kill+wait vs
+  end_process; whole log vs 3 lines), no stated reason.
+  - demoreel:208 (MEDIUM) - four hand-kept unsafe-character classes
+  (UNSAFE_IN_VALUE, UNSAFE_IN_MESSAGE, UNSAFE_IN_FILLED,
+  REFUSED_CHARACTERS); only one says how it relates to another. Do with
+  the -o character security fix.
+  - demoreel:3235 (MEDIUM) - cmd_record's one finally block both tears
+  down and finishes the video; teardown 3242-3250 equals cmd_shot
+  3454-3462 (pinned by DEMO-0106 wording).
+  Raised by: review-readability (4-review-readability.md).
+  Verified: every quoted line found at the cited line (scripted check
+  over all readability cites); premises as marked in the report.
+  **Layman:** The same job is coded in two places that no longer match, so a fix in one can miss the other.
+  Kind: refactor.
+  Source: full-review-2026-12-06 (Debt; batch S3).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0456] **Signal and event code: confusing names and comments that no longer match.**
+  Review type: Debt. Severity: other. Batch: O3.
+  - demoreel:125 - _signals_held (flag) and _signal_held (number) differ
+  by one letter.
+  - demoreel:119 - _request_stop docstring omits SIGHUP, which
+  cmd_record also routes to it (3164-3165).
+  - demoreel:132 - "either signal" left from a two-signal list; the
+  docstring names three.
+  - demoreel:273 - _events is a yes/no but reads as a collection.
+  - demoreel:1000 - write_cookie's three-valued said (None / "" / text)
+  unexplained; "if said:" would pass a timed-out xauth.
+  Raised by: review-readability (4-review-readability.md).
+  Verified: every quoted line found at the cited line (scripted check
+  over all readability cites); premises as marked in the report.
+  **Layman:** A few names and comments in the stop-signal and progress code mislead a reader.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Debt; batch O3).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0457] **Recording comments that name things wrongly or leave out a unit.**
+  Review type: Debt. Severity: other. Batch: O3.
+  - demoreel:1236 - changed_share says "differ from the one before";
+  NEW_FRAME (1217) compares with the last new frame.
+  - demoreel:1215 - CHANGED_WINDOW = 10 is seconds, not an app window;
+  no unit.
+  - demoreel:1601 (also 1732) - comments name record()'s finally block;
+  there is no record().
+  - demoreel:1714 (MEDIUM) - start_wf_recorder does not say whether
+  demoreel corrects the --gpu sound lag ("the fix is its own"); the lag
+  itself is DEMO-0201.
+  Raised by: review-readability (4-review-readability.md).
+  Verified: every quoted line found at the cited line (scripted check
+  over all readability cites); premises as marked in the report.
+  **Layman:** Some comments in the recording code point to code that does not exist or leave out what a value means.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Debt; batch O3).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0458] **Translation loader: limits and rules that are written twice or not explained.**
+  Review type: Debt. Severity: other. Batch: O3.
+  - demoreel:506 - "larger than 1 MiB" literal beside CATALOG_LIMIT
+  (334).
+  - demoreel:641 - a missing message moves to the next catalog, an
+  unusable one goes straight to English; the spec split is not stated.
+  - demoreel:593 - why __file__ may be absent is unstated.
+  - demoreel:422 - read_po keeps msgid/plural as one-item lists (for
+  continuation lines) with no comment.
+  - demoreel:315 (lead, unchecked: needs co-change history) - the
+  catalog reader shares one file with display and lock code.
+  Raised by: review-readability (4-review-readability.md).
+  Verified: every quoted line found at the cited line (scripted check
+  over all readability cites); premises as marked in the report.
+  **Layman:** The code that loads translations repeats a size limit and leaves some rules unexplained.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Debt; batch O3).
+  Lanes: translation loader.
+
+- 📋 [DEMO-0459] **Output-path helpers: one argument that does two jobs and checks with no stated reason.**
+  Review type: Debt. Severity: other. Batch: B1.
+  - demoreel:2468 (MEDIUM) - prepare()'s suffix also selects recording
+  mode (suffix == ".mp4" at 2472, 2504).
+  - demoreel:2735 - refuse_control_characters checks only the output,
+  with no docstring saying why.
+  - demoreel:2712 - refuse_link/own_path treat what as a two-value
+  switch; anything not "app log" gets output wording.
+  - demoreel:2606 - _move_into_place, a one-caller private twin; its
+  name does not say the public one holds signals.
+  Raised by: review-readability (4-review-readability.md).
+  Verified: every quoted line found at the cited line (scripted check
+  over all readability cites); premises as marked in the report.
+  **Layman:** Some helper functions for where videos are saved have hidden double meanings.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Debt; batch B1).
+  Lanes: output paths.
+
+- 📋 [DEMO-0460] **Command-line help, check and stop: lists and defaults typed by hand in several places.**
+  Review type: Debt. Severity: other. Batch: O3.
+  - demoreel:7694 (MEDIUM) - the step-word list is kept by hand in
+  record -a help, shot -a help and ACTION_EXAMPLES.
+  - demoreel:7684 - defaults written twice: default= and a literal
+  "(default: ...)" (7683-7688, 7723, 7741-7742, 7757, 7769, 7911-7913).
+  - demoreel:3505 - the NOT READY heading and bullet layout written four
+  times in cmd_check.
+  - demoreel:3520 - the finishing-command list typed by hand in two
+  check messages.
+  - demoreel:3632 - run_succeeded waits for exit and returns a path; the
+  name sounds like a quick check.
+  - demoreel:3320 - shot_region is also used by motion and sheet; the
+  docstring names only motion.
+  - demoreel:7732 - the comment on what shot drops from record's options
+  omits --events.
+  - demoreel:3619 - cmd_stop loops over live though exactly one entry
+  can reach the loop.
+  Raised by: review-readability (4-review-readability.md).
+  Verified: every quoted line found at the cited line (scripted check
+  over all readability cites); premises as marked in the report.
+  **Layman:** Lists of steps, defaults and command names are copied by hand, so they can drift apart.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Debt; batch O3).
+  Lanes: record/display core.
+
+- 📋 [DEMO-0461] **Window code: a misleading function-name rule and two confusing names.**
+  Review type: Debt. Severity: other. Batch: B5.
+  - demoreel:3704 (MEDIUM, refactor) - the comment says every window_*
+  function is the window's; five (1176, 1186, 1191, 6611, 6636) are
+  engine or film code, yet ci.sh's WINDOW_FUNCTIONS_PY selects by that
+  prefix.
+  - demoreel:4228 - in stop_ended/run_ended, status is the exit code and
+  _exit_status Qt's crash flag.
+  - demoreel:4241 - events_kept holds only the unfinished last line,
+  unlike its neighbour stderr_kept.
+  Raised by: review-readability (4-review-readability.md).
+  Verified: every quoted line found at the cited line (scripted check
+  over all readability cites); premises as marked in the report.
+  **Layman:** The window's code uses names that suggest the wrong thing, and one naming rule other checks rely on is broken.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Debt; batch B5).
+  Lanes: window.
+
+- 📋 [DEMO-0462] **Edit-script parsing: the Scene object and its docstrings leave out fields, kinds and lines.**
+  Review type: Debt. Severity: other. Batch: O4.
+  - demoreel:4581 (MEDIUM) - Scene.__init__ omits seek, read,
+  read_sound, fontsize, textfile, set later (5648-5649, 5819-5824).
+  - demoreel:5737 (MEDIUM) - check_scene also sets the cut and seek
+  values the graph reads.
+  - demoreel:4578 - the docstring names check_film, which does not
+  exist.
+  - demoreel:4574 - the Scene docstring lists clip and card only; split
+  and slice are kinds too.
+  - demoreel:4768 - parse_script's docstring omits the ring line.
+  - demoreel:4924 - above = verb if verb not in ("text", "sound") else
+  above has no effect and no comment.
+  - demoreel:5486 - three default text places in a nested conditional,
+  no reason for the card-with-picture case.
+  - demoreel:5178 - "§ 4.5" names no spec (DEMO-0060 meant).
+  Raised by: review-readability (4-review-readability.md).
+  Verified: every quoted line found at the cited line (scripted check
+  over all readability cites); premises as marked in the report.
+  **Layman:** The code that reads film scripts does not say all it stores, so a reader can miss where values come from.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Debt; batch O4).
+  Lanes: finishing/film.
+
+- 📋 [DEMO-0463] **Film limits and constants written as bare numbers or in several places.**
+  Review type: Debt. Severity: other. Batch: O4.
+  - demoreel:6984 (MEDIUM) - the -60..20 dB volume range is written at
+  6984, 6235 and 6136.
+  - demoreel:7486 (MEDIUM) - SHEET_FRAMES + 1 is deliberate (lets
+  cmd_sheet refuse) with no comment.
+  - demoreel:7419 - "2 MB" literal beside THUMB_MOST_BYTES.
+  - demoreel:7147 - the negative/non-finite check for --music-fade-* is
+  unreachable: type=seconds refuses first.
+  - demoreel:6836 - PIECE_SCENES - 1: the reason is only in the spec.
+  - demoreel:5984 - an unexplained 0.3 of the last line's size in card
+  layout (unchecked beyond the quote).
+  - demoreel:6760 - the two-endings message indexes endings[1], assuming
+  exactly two.
+  - demoreel:6916 - disk_nearly_full must return the string "disk", not
+  a bool.
+  Raised by: review-readability (4-review-readability.md).
+  Verified: every quoted line found at the cited line (scripted check
+  over all readability cites); premises as marked in the report.
+  **Layman:** Several film limits are typed as raw numbers in more than one spot, so changing one can miss the others.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Debt; batch O4).
+  Lanes: finishing/film.
+
+- 📋 [DEMO-0464] **Film text and timing: repeated messages, a false comment and a fall-through default.**
+  Review type: Debt. Severity: other. Batch: O4.
+  - demoreel:6554 (MEDIUM) - drawn_background falls through to grid for
+  any DRAWN_DARK name not handled; DRAWN_DARK is also the valid-name
+  list.
+  - demoreel:5946 - "its band comes with it" is false on the drawbox
+  fallback (5959-5961 use top, not place). Lead 5959 says a banded
+  sliding text then does not slide; see "could not verify" in the merge
+  notes.
+  - demoreel:5415 - the TextUnavailable-to-die message is built four
+  times (5415, 5519, 5654, 7448).
+  - demoreel:5314 - "up to TIME_SLACK before the start means the start"
+  written at 5314, 5354, 5439, 6240; check_slides (5692) does it
+  differently.
+  - demoreel:5063 - run_capped's end-of-file line handling is packed
+  into two conditional expressions.
+  Raised by: review-readability (4-review-readability.md).
+  Verified: every quoted line found at the cited line (scripted check
+  over all readability cites); premises as marked in the report.
+  5959-5961 read.
+  **Layman:** Some film text code repeats itself, and one comment says a band slides when on old ffmpeg it does not.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Debt; batch O4).
+  Lanes: finishing/film.
+
+- 📋 [DEMO-0465] **make_film, script_words, sound fades and the thumbnail/sheet cleanup each carry long or copied code.**
+  Review type: Debt. Severity: other. Batch: O4.
+  - demoreel:7001 (MEDIUM) - make_film does checks, sound graph, piece
+  split, render and mux in one body (unchecked beyond the lane;
+  DEMO-0177 wording pins it).
+  - demoreel:4738 (MEDIUM) - script_words: which kinds are dicts vs
+  objects is spread over branch tests (unchecked beyond the quote).
+  - demoreel:6008 - sound_fades is a line-for-line copy of fade_filters
+  with afade.
+  - demoreel:7421 - the same cleanup and DEMO-0359 comment in
+  cmd_thumbnail and cmd_sheet.
+  Raised by: review-readability (4-review-readability.md).
+  Verified: every quoted line found at the cited line (scripted check
+  over all readability cites); premises as marked in the report.
+  **Layman:** Some of the film code is long or copied, which makes it hard to change safely.
+  Kind: refactor.
+  Source: full-review-2026-12-06 (Debt; batch O4).
+  Lanes: finishing/film.
+
+- 📋 [DEMO-0466] **Packaging: file lists kept by hand in two places and headers that name the wrong readers.**
+  Review type: Debt. Severity: other. Batch: O5.
+  - packaging/obs/obs-submit.sh:54 (MEDIUM) - the shipped list and the
+  staging steps (96-128) are two hand-kept lists of one file set (they
+  agree today).
+  - packaging/install.sh:29 - "Install and --uninstall both read this
+  list" is false when a manifest exists (52-53).
+  - packaging/install.sh:30 - demoreel.spec %files is a second hand-kept
+  list of installed paths, unmentioned.
+  - packaging/obs/targets:2 - the header names obs-setup.sh and ci.sh
+  --obs-check as readers, not obs-status.sh (56).
+  - packaging/obs/obs-status.sh:54 - "counts only" is ambiguous about
+  excluded rows.
+  - packaging/PKGBUILD:13 - three dependency lists differ on purpose
+  with no pointer to the DEMO-0068 table.
+  Raised by: review-readability (4-review-readability.md).
+  Verified: every quoted line found at the cited line (scripted check
+  over all readability cites); premises as marked in the report. targets
+  header read in this session.
+  **Layman:** Some packaging files keep the same list in two places or describe themselves wrongly.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Debt; batch O5).
+  Lanes: packaging/release chain.
+
+- 📋 [DEMO-0467] **The pre-push hook's choice of full or docs-only gate is implicit and its rule sits far from its code.**
+  Review type: Debt. Severity: other. Batch: O5.
+  - .githooks/pre-push:106 - any --docs-mode answer other than --docs
+  silently becomes the full gate; no comment.
+  - .githooks/pre-push:109 - an empty $mode is passed as an argument and
+  relies on ci.sh treating "" as none (ci.sh:47).
+  - .githooks/pre-push:103 - changed/unresolved span the whole push but
+  decide each tip's mode (also perf: re-gating a tag, review-code
+  #54-55).
+  - .githooks/pre-push:29 - the never-read-the-working-tree's-ci.sh rule
+  sits about 60 lines from the code it governs.
+  Raised by: review-readability (4-review-readability.md).
+  Verified: code read at pre-push 55-117.
+  **Layman:** The script that runs before a push decides how much to check in ways that are not written down.
+  Kind: review-fix.
+  Source: full-review-2026-12-06 (Debt; batch O5).
+  Lanes: packaging/release chain.
+
+- 📋 [DEMO-0468] **A ci.sh comment says the GitHub workflow pipes paths into --docs-mode, but it calls --docs-mode-between.**
+  Review type: Debt. Severity: other. Batch: B10.
+  ci.sh:420-424 - "The GitHub workflow does not: it pipes the changed
+  paths into ./ci.sh --docs-mode below". .github/workflows/ci.yml:120
+  runs ./ci.sh --docs-mode-between "$base" "$head".
+  Fix: name --docs-mode-between in the comment.
+  Raised by: review-readability (4-review-readability.md) correctness
+  lead ci.sh:420-424.
+  Verified: read ci.sh 420-425; grep docs-mode in ci.yml.
+  **Layman:** A comment in the checks script describes the online workflow wrongly.
+  Kind: doc-fix.
+  Source: full-review-2026-12-06 (Debt; batch B10).
+  Lanes: gate: core.
+
+- 📋 [DEMO-0469] **CONTRIBUTING tells translators to check their work with the installed demoreel, which does not read their edits.**
+  Review type: Document. Severity: other. Batch: O6.
+  CONTRIBUTING.md:41 - "LANGUAGE=de LANG=de_DE.UTF-8 demoreel --help".
+  The installed command reads catalogs only from beside the installed
+  script (packaging/install.sh:13; SECURITY.md:156), not from the
+  clone's po/.
+  Fix: use ./demoreel from the clone in that step.
+  Raised by: review-readme (5b) #7 (both lanes).
+  Verified: read CONTRIBUTING.md:41, install.sh:13, SECURITY.md:156.
+  **Layman:** A translator following the guide would see the old text and think their change did nothing.
+  Kind: doc-fix.
+  Source: full-review-2026-12-06 (Document; batch O6).
+  Lanes: docs: CONTRIBUTING/SECURITY.
+
+- 📋 [DEMO-0470] **The manual page says videos have no sound, lists shot's options wrongly, and names no repository.**
+  Review type: Document. Severity: other. Batch: O6.
+  - demoreel.1:89 - "A video is an H.264 MP4 with no sound." Stale since
+  --audio (demoreel.1:306 documents it).
+  - demoreel.1:104-107 - shot "takes the options of record except -d, -r
+  and -n"; ./demoreel shot --help has no --audio, and README.md:255
+  lists it among the exclusions.
+  - demoreel.1:849 - "README.md in the source repository covers why
+  ..."; no address is given.
+  Raised by: review-readme (5b) set-aside items and #4.
+  Verified: demoreel.1 lines read; shot --help grep for --audio: 0
+  matches.
+  **Layman:** The built-in manual has two outdated lines and points to a website it never names.
+  Kind: doc-fix.
+  Source: full-review-2026-12-06 (Document; batch O6).
+  Lanes: docs: man page.
+
+- 📋 [DEMO-0471] **README uses this project's own names, the author's machine and undefined terms without explaining them.**
+  Review type: Document. Severity: other. Batch: O6.
+  - README.md:1263 - the record-demo skill: where is it and how does a
+  reader get it? It is not in the repository.
+  - README.md:1354 - "finbreak does exactly this (FIBR-0204)": another
+  project's tracker id.
+  - README.md:1722 - "the roadmap verbs" and "the roadmap store" (1721)
+  are not explained, nor how an outsider proposes a change.
+  - README.md:894 (also 1405, 1624) - "This machine runs KDE's
+  Magnifier": whose machine? The author's.
+  - README.md:250 - "the private screen" is explained only later, in §
+  How it avoids filming your desktop.
+  - README.md:390 (also demoreel.1:129, SECURITY.md:57) - "backend" is
+  never defined, nor which is the default.
+  - README.md:467 - "the numbers given to xdotool": nothing says the
+  steps go through xdotool.
+  Raised by: review-readme (5b) #1, 2, 3, 9, 11, 12, 13.
+  Verified: every quote found at its line (scripted check).
+  **Layman:** A newcomer reading the README meets names and words that are never explained.
+  Kind: doc-fix.
+  Source: full-review-2026-12-06 (Document; batch O6).
+  Lanes: docs: README.
+
+- 📋 [DEMO-0472] **README leaves out how to add the openSUSE repository and where Mageia gets the --gpu programs.**
+  Review type: Document. Severity: other. Batch: O6.
+  - README.md:85 - the OBS repository address is given with no zypper,
+  dnf, apt or pacman line, unlike every other step.
+  - README.md:166 - "Mageia, which has no package for cage, wlr-randr or
+  wf-recorder": can --gpu work there, and where do those come from?
+  README.md:1212-1214 says only that --gpu needs them.
+  Raised by: review-readme (5b) #20, 21.
+  Verified: quotes found at their lines.
+  **Layman:** Two install paths in the README stop short of telling the reader what to type.
+  Kind: doc-fix.
+  Source: full-review-2026-12-06 (Document; batch O6).
+  Lanes: docs: README.
+
+- 📋 [DEMO-0473] **CONTRIBUTING and SECURITY assume the reader knows the gate, the release recipe, DEMO ids and gh.**
+  Review type: Document. Severity: other. Batch: O6.
+  - CONTRIBUTING.md:55 (also README.md ~1582) - what must be installed
+  before ./ci.sh runs; the linter is named only through ruff.toml.
+  - CONTRIBUTING.md:113 and :162 - "Cutting a release" and "After a
+  release: OBS" need a private key and the home:milnet account; nothing
+  says they are maintainer-only.
+  - CONTRIBUTING.md:125 - "the release recipe" is not a file or command
+  named anywhere.
+  - CONTRIBUTING.md:26 - whether docs/quickstart/<code>.md is
+  hand-edited or built from the .po reads both ways (ci.sh:
+  hand-written, checked).
+  - SECURITY.md:9 - "the gate" is used throughout and defined only in
+  README § Checks, unlinked.
+  - SECURITY.md:45 (also 54, 102, 140, 165; README.md:1572) - DEMO-nnnn
+  ids are never said to be ROADMAP.md items.
+  - SECURITY.md:46 - "tools, which flag these call sites" names no tool.
+  - SECURITY.md:228 - gh is named "the GitHub CLI" only at 243, and
+  whether it needs a login is never said.
+  Raised by: review-readme (5b) #5, 6, 8, 10, 14, 15, 16, 17.
+  Verified: quotes found at their lines (CONTRIBUTING:162 is a line
+  later, 163).
+  **Layman:** The contributor and security guides use project terms and tools without saying what they are.
+  Kind: doc-fix.
+  Source: full-review-2026-12-06 (Document; batch O6).
+  Lanes: docs: CONTRIBUTING/SECURITY.
+
+- 📋 [DEMO-0474] **CONTRIBUTING and SECURITY do not say how to send a code fix or which roadmap items are known security issues.**
+  Review type: Document. Severity: other. Batch: O6.
+  - CONTRIBUTING.md:5 - "Other ways to contribute will be added here as
+  they open." May I send a code fix or a bug report, and how?
+  - SECURITY.md:290 - "The items tracked in ROADMAP.md are already
+  known": ROADMAP has no security heading, and "recorded here" reads as
+  either file.
+  Raised by: review-readme (5b) #18, 19.
+  Verified: quotes found at their lines.
+  **Layman:** The guides do not tell someone how to report a bug or which security problems are already known.
+  Kind: doc-fix.
+  Source: full-review-2026-12-06 (Document; batch O6).
+  Lanes: docs: CONTRIBUTING/SECURITY.
+
+- 📋 [DEMO-0475] **Roadmap and changelog records: a lost commit id, ten shipped items with no release note, two items in the wrong section.**
+  Review type: Document. Severity: other. Batch: O7.
+  - DEMO-0367 body - "failed the push of a0b9261": a0b9261 is not an
+  ancestor of HEAD; the same subject landed as ccf62e2. Name ccf62e2 or
+  describe the attempt.
+  - changelog_query lint since 2026-11-11 - DEMO-0292, 0358, 0085, 0086,
+  0366, 0089, 0090, 0092, 0253, 0369 shipped with no CHANGELOG bullet
+  and no "Release note (...): no CHANGELOG entry" line. 0089 and 0090
+  are user-visible; the rest need only the no-entry line.
+  - DEMO-0096 and DEMO-0362 sit under released section 0.4.0 but shipped
+  2026-11-14/15 and their CHANGELOG entries are under [Unreleased]. Move
+  them to the 1.1.0 section, or accept late-closed items.
+  Raised by: review-ledger (5a) findings 1-3.
+  Verified: git merge-base --is-ancestor a0b9261 HEAD: not an ancestor;
+  ccf62e2 holds the subject. Items 2-3 taken from the ledger's lint run.
+  **Layman:** Some project records point at a commit that no longer exists or leave out notes for finished work.
+  Kind: doc-fix.
+  Source: full-review-2026-12-06 (Document; batch O7).
+  Lanes: roadmap/changelog.
 
 ## Backlog
 
@@ -1285,6 +2903,23 @@ simplest case, and a gate proves it still records.
   **Layman:** When openSUSE's download server is half-updated, the openSUSE package test cannot install anything, and the run shows as failed though nothing is wrong.
   Kind: fix.
   Source: found-2026-11-18 DEMO-0092.
+
+- 📋 [DEMO-0371] **A recorded app shares the user's session D-Bus, so a file dialog can show the user's real drive names in the video.**
+  Vestige's run showed a KDE file dialog listing the user's real drives.
+  Ask: launch the app under dbus-run-session by default, with an
+  opt-out flag. Today the record-demo skill tells callers to do this by
+  hand, for helper apps only. Tell claude-config when it ships.
+  **Layman:** An app being recorded can still talk to the user's desktop services, so private details such as drive names can appear in the video.
+  Kind: security.
+  Source: peer-request-2026-12-06 (Vestige via claude-config, CFG-0947).
+
+- 📋 [DEMO-0372] **record --events reports when each -a/--steps step ran, as its offset from the first frame.**
+  Shape asked: a `step` event carrying the step text and its offset in
+  seconds from the first frame, so cut points can be found without
+  `motion`. Tell claude-config when it ships.
+  **Layman:** The event log will say at what second of the video each scripted step happened, so cut points are easy to find.
+  Kind: feature.
+  Source: peer-request-2026-12-06 (Vestige via claude-config, CFG-0947).
 
 ## Standing chores
 
