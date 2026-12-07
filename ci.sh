@@ -7361,6 +7361,10 @@ FAKEGATE
     cat > "$at/gitleaks" <<'FAKESCAN'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$GATE_LOG.scan"
+# As gitleaks does, an ignore file in the folder it scans silences what it
+# finds. The folder it runs in counts too, so moving the hook's arguments
+# cannot leave the ignore-file case testing nothing.
+[ -e "${*: -1}/.gitleaksignore" ] || [ -e .gitleaksignore ] && exit 0
 exit "${SCAN_RC:-0}"
 FAKESCAN
     chmod +x "$at/gitleaks"
@@ -7370,9 +7374,17 @@ FAKESCAN
     out=$(cd "$repo" && PATH="$at:$PATH" SCAN_RC=1 GATE_LOG=$gate_log git push origin main 2>&1) || rc=$?
     [ "$rc" != 0 ] && grep -q 'secret scan' <<<"$out" && grep -q -- '--log-opts' "$gate_log.scan" || {
         echo "FAIL: a scan that found something let the push through: exit $rc: $out" >&2; exit 1; }
+    # DEMO-0377: the scan's settings are the pushed commits', so an
+    # uncommitted ignore file cannot silence it.
+    echo 'planted' > "$repo/.gitleaksignore"
+    rc=0
+    out=$(cd "$repo" && PATH="$at:$PATH" SCAN_RC=1 GATE_LOG=$gate_log git push origin main 2>&1) || rc=$?
+    rm "$repo/.gitleaksignore"
+    [ "$rc" != 0 ] && grep -q 'secret scan' <<<"$out" || {
+        echo "FAIL: an uncommitted .gitleaksignore silenced the scan: exit $rc: $out" >&2; exit 1; }
     out=$(cd "$repo" && PATH="$at:$PATH" GATE_LOG=$gate_log git push origin main 2>&1) || {
         echo "FAIL: a clean scan stopped the push: $out" >&2; exit 1; }
-    echo "the pushed commits are scanned for secrets, and a finding stops the push"
+    echo "the pushed commits are scanned for secrets with their own settings, and a finding stops the push"
 }
 
 # Attaching the files to a release: all of a set or a set marked unfinished,
@@ -8954,10 +8966,12 @@ grep -q 'the app exited immediately (status 0)' "$tmp/gone.err" \
     cat "$tmp/gone.err" >&2; exit 1; }
 echo "a forked app was waited for, and an app that left nothing was told so"
 
-step "a long type step is given time for its pace"
+step "a long type step is given time for its pace, and its text stays off the process list"
 # DEMO-0094. A type step was allowed 50 ms a character and typed at 60, so text
 # over about 1000 characters ended the run with "stopped answering" while it was
 # typing happily (measured: 1100 characters, 65 s). Read from the call itself.
+# DEMO-0018: the text reaches xdotool on stdin, never in its arguments, which
+# any local user can read while it types (DEMO-0380).
 python3 - <<'TYPEPY'
 import importlib.machinery, importlib.util, subprocess, types
 loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
@@ -8965,16 +8979,20 @@ d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", 
 loader.exec_module(d)
 calls = []
 def spy(argv, **kwargs):
-    calls.append((argv, kwargs["timeout"]))
+    calls.append((argv, kwargs["timeout"], kwargs.get("input")))
     # Bytes, as the real call returns: xdotool's output is decoded by the caller.
     return types.SimpleNamespace(returncode=0, stderr=b"", stdout=b"")
 d.subprocess = types.SimpleNamespace(run=spy, TimeoutExpired=subprocess.TimeoutExpired)
 d.run_action("type " + "x" * 5000, {})
-(argv, timeout), = calls
+(argv, timeout, given), = calls
+if any("xxxx" in str(arg) for arg in argv) or argv[-2:] != ["--file", "-"] \
+        or given != b"x" * 5000:
+    raise SystemExit(f"the typed text is not on stdin alone: argv {[str(arg)[:12] for arg in argv]}, "
+                     f"stdin {given[:8] if given else given!r}")
 delay = int(argv[argv.index("--delay") + 1]) / 1000
 if timeout < 5000 * delay:
     raise SystemExit(f"5000 characters at {delay}s each are allowed only {timeout}s")
-print(f"5000 characters at {delay}s each are allowed {timeout}s")
+print(f"5000 characters at {delay}s each are allowed {timeout}s, on stdin")
 TYPEPY
 
 step "a window titled only by _NET_WM_NAME is found"

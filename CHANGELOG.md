@@ -32,6 +32,8 @@ The `[Unreleased]` block stays at the top, always, even when empty.
 
 ### Security
 
+- **In a clone using `.githooks/pre-push`, an uncommitted `.gitleaksignore` or `.gitleaks.toml` no longer changes what the secret scan looks for** (DEMO-0377)
+
 - **Tab after `demoreel stop` in fish no longer runs a `demoreel` file from the current folder when the search path holds a relative folder such as `.`** (DEMO-0373)
 
 - **Tab after `demoreel stop` in bash inserts a run's name quoted, so symbols in the name are never run as commands** (DEMO-0378)

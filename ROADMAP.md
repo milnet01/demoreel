@@ -156,7 +156,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch S2).
   Lanes: finishing/film.
 
-- 📋 [DEMO-0377] **The secret scan before a push reads its settings from the working folder, not from the commits being pushed.**
+- ✅ [DEMO-0377] **The secret scan before a push reads its settings from the working folder, not from the commits being pushed.**
   Review type: Codebase. Severity: security. Batch: S4.
   .githooks/pre-push:67 - gitleaks git --no-banner --redact
   --log-opts="$range" . . gitleaks loads .gitleaks.toml and
@@ -168,6 +168,12 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-code (2-review-code.md) #5 (LOW).
   Verified: code read at 63-74; gitleaks' config lookup is argued, not
   run.
+  The pre-push hook scans each pushed range with gitleaks inside the
+  tip's detached worktree, so its settings are the committed ones.
+  Measured first with real gitleaks 8.30.1: an uncommitted
+  .gitleaksignore turned a planted key's scan from exit 1 to 0; scanning
+  the tip's worktree still found it. --release-chain case: red with the
+  old hook, green with the new.
   **Layman:** An uncommitted settings file could change what the secret check looks for when you push.
   Kind: security.
   Source: full-review-2026-12-06 (Codebase; batch S4).
@@ -206,7 +212,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch S3).
   Lanes: window.
 
-- 📋 [DEMO-0380] **No test checks that typed text stays out of the process list, so that guard could be undone unnoticed.**
+- ✅ [DEMO-0380] **No test checks that typed text stays out of the process list, so that guard could be undone unnoticed.**
   Review type: Test. Severity: security. Batch: S4.
   ci.sh:8889 - d.run_action("type " + "x" * 5000, {}). The spy keeps
   xdotool's argv (8890) but checks only the timeout. The guard is
@@ -216,6 +222,10 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: assert the typed text is not in argv and is on stdin.
   Raised by: review-tests (1-review-tests.md) #9.
   Verified: read ci.sh 8885-8895 and demoreel 1498-1502.
+  The type-pace check now also asserts the text is not in xdotool's
+  argv, that argv ends --file -, and that stdin carries the text. Red:
+  two scratch copies passing the text as an argument both failed it
+  while the old check passed; green on HEAD.
   **Layman:** The safeguard that hides typed passwords from other users has no check, so a later change could remove it and every check would still pass.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch S4).

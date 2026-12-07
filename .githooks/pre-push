@@ -60,18 +60,11 @@ done
 
 [ ${#tips[@]} -eq 0 ] && { say 'nothing to check (deletion or empty push)'; exit 0; }
 
-# A secret must never reach a remote, whatever the gate would have said. Where
-# gitleaks is not installed this says so, and the push carries on.
-if command -v gitleaks >/dev/null; then
-    for range in "${ranges[@]}"; do
-        gitleaks git --no-banner --redact --log-opts="$range" . >/dev/null 2>&1 || {
-            say "secret scan failed over $range — push aborted"
-            say "  see: gitleaks git --redact --log-opts=\"$range\" ."
-            exit 1; }
-    done
-else
-    say 'gitleaks is not installed, so the pushed commits were not scanned for secrets'
-fi
+# Where gitleaks is not installed this says so, and the push carries on.
+scan=true
+command -v gitleaks >/dev/null || {
+    scan=false
+    say 'gitleaks is not installed, so the pushed commits were not scanned for secrets'; }
 
 # A detached worktree, not a stash: `git stash` exits 0 having stashed nothing
 # when there was nothing to stash, so a hook cannot tell a clean tree from a
@@ -85,16 +78,29 @@ cleanup() {
 }
 trap cleanup EXIT
 
-for tip in "${tips[@]}"; do
-    if ! git cat-file -e "$tip:ci.sh" 2>/dev/null; then
-        say "no ci.sh at ${tip:0:12} — nothing to run"
-        continue
-    fi
+for i in "${!tips[@]}"; do
+    tip=${tips[$i]} range=${ranges[$i]}
     # On disk, not in /tmp: /tmp is RAM on the machine this was written on, and
     # the gate's worktree holds the whole tree while its checks run.
     mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}/demoreel-pre-push"
     worktree=$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/demoreel-pre-push/gate.XXXXXX")
     git worktree add --detach --quiet "$worktree" "$tip"
+    # A secret must never reach a remote, whatever the gate would have said.
+    # Scanned from the tip's own worktree: gitleaks reads .gitleaks.toml and
+    # .gitleaksignore from the folder it scans, and in the working tree an
+    # uncommitted .gitleaksignore silenced a committed key (DEMO-0377).
+    if $scan; then
+        ( cd "$worktree" && gitleaks git --no-banner --redact --log-opts="$range" . ) >/dev/null 2>&1 || {
+            say "secret scan failed over $range — push aborted"
+            say "  see, in a checkout of ${tip:0:12}: gitleaks git --redact --log-opts=\"$range\" ."
+            exit 1; }
+    fi
+    if ! git cat-file -e "$tip:ci.sh" 2>/dev/null; then
+        say "no ci.sh at ${tip:0:12} — nothing to run"
+        cleanup
+        worktree=""
+        continue
+    fi
     # The tip's own ci.sh owns the glob AND the matching, so this hook only hands
     # it the paths -- the same division the GitHub workflow uses. Anything we
     # could not resolve runs the full gate: a wrong guess here must cost time,
