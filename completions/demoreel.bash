@@ -125,10 +125,12 @@ _demoreel() {
             else
                 # Matched here, never through compgen -W, which expands its
                 # word list: a run's name comes from a file, and is only text.
-                local name
+                # bash inserts the reply as typed, so it goes in quoted.
+                local name quoted
                 COMPREPLY=()
                 while IFS= read -r name; do
-                    [[ $name == "$cur"* ]] && COMPREPLY+=("$name")
+                    printf -v quoted %q "$name"
+                    [[ $name == "$cur"* || $quoted == "$cur"* ]] && COMPREPLY+=("$quoted")
                 done < <(_demoreel_running "${COMP_WORDS[0]}")
                 return
             fi ;;

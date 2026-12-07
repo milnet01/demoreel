@@ -81,7 +81,7 @@ Every valid finding of the 2026-12-06 full review, security first, then bugs,
 then the rest. Fixed before any other roadmap work, one batch per session. The
 batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
 
-- 📋 [DEMO-0373] **Tab completion in fish can run a planted demoreel file from the current folder.**
+- ✅ [DEMO-0373] **Tab completion in fish can run a planted demoreel file from the current folder.**
   Review type: Codebase. Severity: security. Batch: S1.
   completions/demoreel.fish:25 - "set -l exe (command -v -- $typed); or
   return". fish answers "./demoreel" for a relative PATH entry, and the
@@ -167,7 +167,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch S4).
   Lanes: packaging/release chain.
 
-- 📋 [DEMO-0378] **In bash, Tab after "demoreel stop" inserts a run name as typed text, so odd characters in it become shell code.**
+- ✅ [DEMO-0378] **In bash, Tab after "demoreel stop" inserts a run name as typed text, so odd characters in it become shell code.**
   Review type: Codebase. Severity: security. Batch: S1.
   completions/demoreel.bash:131 - [[ $name == "$cur"* ]] &&
   COMPREPLY+=("$name"). The completion is registered as "complete -F
@@ -759,7 +759,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B10).
   Lanes: gate: translation.
 
-- 📋 [DEMO-0420] **The Tab-completion case for a demoreel run off the search path can pass having run nothing.**
+- ✅ [DEMO-0420] **The Tab-completion case for a demoreel run off the search path can pass having run nothing.**
   Review type: Test. Severity: bug. Batch: S1.
   ci.sh:7529 - offered "$shell" "demoreel stop " </dev/null) >/dev/null
   2>&1 || true - no control, unlike 7503 and 7518; path_without_demoreel

@@ -49,7 +49,8 @@ tools, which flag these call sites on every run.
 are live, in whatever folder the shell is in. That folder may be a download or
 someone else's, so nothing in it is imported or run: `python3 -I` keeps it off
 the import path, a command typed with a path such as `./demoreel` is not run,
-and a run's name is text the shell does not expand. The gate plants a script,
+nor one a relative `PATH` entry finds, and a run's name is text the shell does
+not expand: bash gets it quoted. The gate plants a script,
 modules and hostile run names, and checks each of these in bash, zsh and fish.
 It reports a shell the machine lacks as skipped (DEMO-0094).
 

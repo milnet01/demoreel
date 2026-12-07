@@ -30,6 +30,12 @@ The `[Unreleased]` block stays at the top, always, even when empty.
 - **`record --audio` and a card's `reveal` work with ffmpeg 9.1** (DEMO-0370)
   ffmpeg 9.1 refuses an option demoreel gave it when recording sound, so every `--audio` run failed before it started. demoreel now gives that option only to an ffmpeg that takes it. On 9.1 every film with a card using `reveal` also failed; it is made again.
 
+### Security
+
+- **Tab after `demoreel stop` in fish no longer runs a `demoreel` file from the current folder when the search path holds a relative folder such as `.`** (DEMO-0373)
+
+- **Tab after `demoreel stop` in bash inserts a run's name quoted, so symbols in the name are never run as commands** (DEMO-0378)
+
 ## [1.0.0] - 2026-11-11
 
 **Theme:** Every documented path tested.

@@ -7485,14 +7485,20 @@ demoreel = importlib.util.module_from_spec(
 loader.exec_module(demoreel)
 pid, canary = int(sys.argv[1]), sys.argv[2]
 names = ["chainlive", f"$(echo name >> {canary})", f"`echo name >> {canary}`",
-         f"(echo name >> {canary})"]
+         f"(echo name >> {canary})", f"a;echo name >> {canary}"]
 for i, name in enumerate(names):
     (demoreel.state_dir() / f"run{i}.json").write_text(json.dumps(
         {"name": name, "pid": pid, "starttime": demoreel.proc_starttime(pid)}))
 CHAINPY
     write_zcomp
     # PATH less every folder holding a demoreel, such as ~/.local/bin here.
-    path_without_demoreel=$(tr ':' '\n' <<<"$PATH" | while read -r dir; do
+    # A folder dropped so may hold the shells too, as /usr/bin would, so
+    # what the cases run is linked in first.
+    mkdir -p "$at/tools"
+    for tool in bash zsh fish python3 cut timeout; do
+        command -v "$tool" >/dev/null && ln -sf "$(command -v "$tool")" "$at/tools/$tool"
+    done
+    path_without_demoreel=$at/tools:$(tr ':' '\n' <<<"$PATH" | while read -r dir; do
         [ -e "$dir/demoreel" ] || printf '%s\n' "$dir"; done | paste -sd:)
     for shell in bash zsh fish; do
         command -v "$shell" >/dev/null || { skipped "$shell is not installed"; continue; }
@@ -7509,6 +7515,20 @@ CHAINPY
         [ ! -e "$at/bin/__pycache__" ] || {
             echo "$shell's Tab on stop wrote bytecode beside the script" >&2
             rm -rf "$at/bin/__pycache__"; bad=1; }
+        # bash inserts a reply as typed text, so each name must come back quoted.
+        if [ "$shell" = bash ]; then
+            grep -qxF -- "$(printf '%q' "a;echo name >> $canary")" <<<"$offered_names" || {
+                echo "bash offered a run's name unquoted, so Enter would run it:" >&2
+                echo "$offered_names" >&2; bad=1; }
+        fi
+        # DEMO-0373. A relative PATH entry names the folder's demoreel as
+        # ./demoreel, which is a path the completion must not open.
+        rm -f "$canary"
+        (cd "$at/folder" && XDG_RUNTIME_DIR="$at/xdg" PATH=".:$at/bin:$PATH" \
+            offered "$shell" "demoreel stop " </dev/null) >/dev/null
+        [ ! -e "$canary" ] || {
+            echo "$shell's Tab on stop, with . on PATH, ran the folder's script:" >&2
+            cat "$canary" >&2; bad=1; }
         rm -f "$canary"
         (cd "$at/folder" && XDG_RUNTIME_DIR="$at/xdg" offered "$shell" "./demoreel stop " \
             </dev/null) >/dev/null
@@ -7522,11 +7542,20 @@ CHAINPY
             echo "$shell's Tab on ./demoreel stop ran the folder's script" >&2; bad=1; }
         # DEMO-0095. With demoreel on no PATH entry, or a bash function by that
         # name, the bare name is all the shell has; opened, it is the folder's.
+        # The control: the shell answers on this PATH at all, and the case
+        # itself exits 0, or a shell that was never found passes it (DEMO-0420).
         rm -f "$canary"
+        offered_names=$(cd "$at/folder" && PATH="$path_without_demoreel" \
+            offered "$shell" "demoreel " </dev/null) || true
+        grep -qx record <<<"$offered_names" || {
+            echo "$shell offered no commands with demoreel off PATH, so that case tested nothing:" >&2
+            echo "$offered_names" >&2; bad=1; }
         # shellcheck disable=SC2317,SC2329  # exported, for the shell under test to find
         (cd "$at/folder" && demoreel() { :; } && export -f demoreel &&
             XDG_RUNTIME_DIR="$at/xdg" PATH="$path_without_demoreel" \
-            offered "$shell" "demoreel stop " </dev/null) >/dev/null 2>&1 || true
+            offered "$shell" "demoreel stop " </dev/null) >/dev/null || {
+            echo "$shell's Tab on stop, with demoreel off PATH or a function, failed" >&2
+            bad=1; }
         [ ! -e "$canary" ] || {
             echo "$shell's Tab on stop, with demoreel off PATH or a function, ran the folder's script" >&2
             bad=1; }
