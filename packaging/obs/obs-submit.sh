@@ -106,7 +106,7 @@ maintainer=$(field Maintainer)
 date=$(git -C "$root" log -1 --format=%aD "$tag")
 fill() { sed -e "s|@VERSION@|$v|g" -e "s|@MAINTAINER@|$maintainer|g" -e "s|@DATE@|$date|g" "$1"; }
 mkdir "$stage/debian"
-cp -r "$root/packaging/obs/debian/." "$stage/debian/"
+cp -R "$root/packaging/obs/debian/." "$stage/debian/"
 fill "$root/packaging/obs/debian/changelog" > "$stage/debian/changelog"
 {
     printf 'Source: demoreel\n'
@@ -128,7 +128,7 @@ rm -r "$stage/debian"
 fill "$root/packaging/obs/demoreel.dsc" > "$stage/demoreel.dsc"
 
 if $dry; then
-    rm -rf "$workdir/staged" && mkdir -p "$workdir" && cp -r "$stage" "$workdir/staged"
+    rm -rf "$workdir/staged" && mkdir -p "$workdir" && cp -R "$stage" "$workdir/staged"
     echo "obs-submit: dry run, nothing sent. Staged for $project/$package, version $v, in $workdir/staged:"
     ls "$workdir/staged"
     exit 0

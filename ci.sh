@@ -47,7 +47,7 @@ fi
 if [ -n "${1:-}" ]; then
     # shellcheck disable=SC2016  # the pattern matches the text ${1:-}, unexpanded
     mapfile -t modes < <(grep -o '"\${1:-}" = "--[a-z-]*"' "$0" | grep -o -- '--[a-z-]*' | sort -u)
-    if ! printf '%s\n' "${modes[@]}" | grep -qxF -- "$1"; then
+    if ! grep -qxF -- "$1" < <(printf '%s\n' "${modes[@]}"); then
         { echo "ci.sh has no mode \"$1\". Run ./ci.sh alone for the full gate, or one of:"
           printf '  %s\n' "${modes[@]}"; } >&2
         exit 2
@@ -1934,7 +1934,7 @@ finishing_checks() {
         if [ -n "${2:-}" ]; then
             grep -qF -- "$2" "$fe" || { echo "FAIL: $1: expected a refusal saying: $2" >&2
                                         show_err; exit 1; }
-        elif grep -v 'nothing\.' "$fe" | grep -Eq 'could not read the script|there is no file|did not say which formats'; then
+        elif grep -Eq 'could not read the script|there is no file|did not say which formats' < <(grep -v 'nothing\.' "$fe"); then
             echo "FAIL: $1: refused for the check's own mistake, not the one it means:" >&2
             show_err; exit 1
         fi
@@ -2106,8 +2106,8 @@ finishing_checks() {
     }
     # A 320x240 card at 10 a second, written to out/NAME.
     card() { local out=$1; shift; run card -o "$ft/out/$out" -s 320x240 -r 10 "$@"; expect_ok "card $*"; }
-    # Line N of the report in $lines.
-    l() { printf '%s\n' "$lines" | sed -n "$1p"; }
+    # Line N of the report in $motion_out.
+    l() { printf '%s\n' "$motion_out" | sed -n "$1p"; }
     # A script on standard input, made into out/NAME at 320x240 and 10 a second
     # (a script with a clip in it takes the clip's shape instead).
     ed() { local out=$1; cat > "$ft/sc.txt"; run edit sc.txt -o "$ft/out/$out" -s 320x240 -r 10; }
@@ -2673,20 +2673,21 @@ SHIM
     # second`, `last change`, then one `still` line for each stretch.
     run motion C.mp4
     expect_ok "motion C.mp4"
-    lines=$(cat "$fo")
-    printf '%s\n' "$(l 1)" | grep -qE '^duration: [0-9]+\.[0-9]{3}$' \
+    motion_out=$(cat "$fo")
+    grep -qE '^duration: [0-9]+\.[0-9]{3}$' <<<"$(l 1)" \
         || fail "motion line 1: expected 'duration: N.NNN', actual: '$(l 1)'"
-    printf '%s\n' "$(l 2)" | grep -qE '^frames: [0-9]+$' \
+    grep -qE '^frames: [0-9]+$' <<<"$(l 2)" \
         || fail "motion line 2: expected 'frames: N', actual: '$(l 2)'"
-    printf '%s\n' "$(l 3)" | grep -qE '^new frames: [0-9]+$' \
+    grep -qE '^new frames: [0-9]+$' <<<"$(l 3)" \
         || fail "motion line 3: expected 'new frames: N', actual: '$(l 3)'"
-    printf '%s\n' "$(l 4)" | grep -qE '^new frames per second: [0-9]+\.[0-9]{2}$' \
+    grep -qE '^new frames per second: [0-9]+\.[0-9]{2}$' <<<"$(l 4)" \
         || fail "motion line 4: expected 'new frames per second: N.NN', actual: '$(l 4)'"
-    printf '%s\n' "$(l 5)" | grep -qE '^last change: [0-9]+\.[0-9]{3}$' \
+    grep -qE '^last change: [0-9]+\.[0-9]{3}$' <<<"$(l 5)" \
         || fail "motion line 5: expected 'last change: N.NNN', actual: '$(l 5)'"
-    rest=$(printf '%s\n' "$lines" | sed -n '6,$p')
-    printf '%s\n' "$rest" | grep -vE '^still: [0-9]+\.[0-9]{3} to [0-9]+\.[0-9]{3} \([0-9]+\.[0-9]{3}\)$' \
-        | grep -q . && fail "motion: every line after the fifth should be 'still: N.NNN to N.NNN (N.NNN)'
+    rest=$(printf '%s\n' "$motion_out" | sed -n '6,$p')
+    # An empty line is no line: the report may have no still line at all.
+    grep -qvE '^(still: [0-9]+\.[0-9]{3} to [0-9]+\.[0-9]{3} \([0-9]+\.[0-9]{3}\))?$' <<<"$rest" \
+        && fail "motion: every line after the fifth should be 'still: N.NNN to N.NNN (N.NNN)'
     actual: $rest"
     # What the numbers mean, on a clip made to stand still at 3-5 and at 7-9.
     assert_eq "motion: frames" "$(v_frames "$ft/C.mp4")" "$(l 2 | sed 's/^frames: //')"
@@ -2730,8 +2731,8 @@ SHIM
     # its length is in brackets. No such stretch, no such line."
     run motion C.mp4
     expect_ok "motion C.mp4"
-    lines=$(cat "$fo")
-    rest=$(printf '%s\n' "$lines" | sed -n '6,$p')
+    motion_out=$(cat "$fo")
+    rest=$(printf '%s\n' "$motion_out" | sed -n '6,$p')
     last=$(l 5 | sed 's/^last change: //')
     assert_near "motion: last change (the clip goes still for good at 7.0)" 7 "$last" 0.25
     assert_eq "motion: number of still lines (3-5 and 7-9)" 2 "$(printf '%s\n' "$rest" | grep -c '^still:')"
@@ -3532,7 +3533,7 @@ card 1
   text "This title is far too wide to ever fit across so small a picture"'; do
         n=$((n + 1))
         printf '%s%s\n' "$base" "$tail" > "$ft/h$n.txt"
-        want=6; [ $n -eq 3 ] && want=7
+        want=6; [ "$n" -eq 3 ] && want=7
         : > "$ft/log/ffmpeg.calls"
         before=$(snap)
         FIN_PATH="$ft/shim:$PATH" run edit "h$n.txt" -o "$ft/out/H$n.mp4"
@@ -3752,8 +3753,8 @@ E
         run edit wf.txt -o "$ft/out/wf.mp4" -s 320x240 -r 10
     }
     lo=5; hi=60
-    fits $lo; expect_ok "control: 'Hello world' at size $lo"
-    fits $hi; [ "$rc" -ne 0 ] || fail "size $hi should be too wide for 320 pixels, but it was accepted"
+    fits "$lo"; expect_ok "control: 'Hello world' at size $lo"
+    fits "$hi"; [ "$rc" -ne 0 ] || fail "size $hi should be too wide for 320 pixels, but it was accepted"
     for _ in 1 2 3 4 5 6 7 8 9; do
         mid=$(awk -v a="$lo" -v b="$hi" 'BEGIN { printf "%.3f", (a + b) / 2 }')
         fits "$mid"
@@ -6981,7 +6982,7 @@ chain_repo() {  # folder
     mkdir -p "$1/repo"
     ssh-keygen -q -t ed25519 -N '' -C 'throwaway' -f "$1/key"
     git init -q --bare "$1/origin.git"
-    cp -r ci.sh demoreel packaging "$1/repo/"
+    cp -R ci.sh demoreel packaging "$1/repo/"
     printf 'milnet01@users.noreply.github.com namespaces="git" %s\n' "$(cat "$1/key.pub")" \
         > "$1/repo/packaging/release-signers"
     (
@@ -7400,7 +7401,7 @@ chain_attach_checks() {
     chain_expect_refusal "attaching over a whole set" "already has a whole set" \
         ./ci.sh --release-attach v1 "$files"
     # A run dying part-way leaves no sums on the page, and the next one finishes.
-    rm "$page"/*
+    rm "${page:?}"/*
     echo SHA256SUMS > "$GH_STUB/fail_at"
     chain_expect_refusal "an upload that fails on the sums" "the upload of SHA256SUMS failed" \
         ./ci.sh --release-attach v1 "$files"
@@ -7515,7 +7516,7 @@ chain_tab_checks() {
     mkdir -p "$at/folder" "$at/bin" "$at/xdg"
     # A copy, so that bytecode written beside the script can be seen here.
     cp demoreel "$at/bin/demoreel"
-    cp -r completions "$at/folder/"
+    cp -R completions "$at/folder/"
     for module in argparse importlib json; do
         printf 'open("%s", "a").write("planted %s\\n")\n' "$canary" "$module" \
             > "$at/folder/$module.py"
@@ -7666,8 +7667,7 @@ cleanup() {
     # name a run gateway, so killing every Xvfb this user owns would end someone
     # else's recording. Never widen this to the process name.
     for xv in $(pgrep -u "$(id -u)" -x Xvfb 2>/dev/null); do
-        if tr '\0' ' ' < "/proc/$xv/cmdline" 2>/dev/null \
-           | grep -q "demoreel-$(id -u)/$GATE_RUN"; then
+        if grep -q "demoreel-$(id -u)/$GATE_RUN" < <(tr '\0' ' ' < "/proc/$xv/cmdline" 2>/dev/null); then
             kill "$xv" 2>/dev/null || true
             # A step may have stopped this server, and a signal waits on that.
             kill -CONT "$xv" 2>/dev/null || true
@@ -8183,8 +8183,14 @@ step "shellcheck"
 # SC2015 is off for the whole run. Checks here are written `test && test || {
 # fail; }`, where the block is meant to run when any test fails. The 0.9
 # release Ubuntu ships flags lines of that shape that 0.11 accepts.
+# ShellCheck 0.12's data-flow analysis took 2.6 GB on ci.sh (measured
+# 2026-12-07); without it, 0.25 GB. Older releases lack the option.
 shell_scripts=(ci.sh .githooks/pre-push packaging/install.sh packaging/obs/*.sh)
-shellcheck -x --exclude=SC2015 "${shell_scripts[@]}"
+shellcheck_flags=(-x --exclude=SC2015)
+if grep -q -- --extended-analysis <<<"$(shellcheck --help 2>&1)"; then
+    shellcheck_flags+=(--extended-analysis=false)
+fi
+shellcheck "${shellcheck_flags[@]}" "${shell_scripts[@]}"
 echo "shellcheck passed ${shell_scripts[*]}"
 
 step "parse"
@@ -8273,7 +8279,7 @@ real_shot_err() { printf '%s\n' "$tmp/real-shot-$1.err"; }
 server_left() {
     local server
     for server in $(pgrep -u "$(id -u)" -x Xvfb 2>/dev/null || true); do
-        tr '\0' ' ' <"/proc/$server/cmdline" 2>/dev/null | grep -q "/$1\." && return 0
+        grep -q "/$1\." < <(tr '\0' ' ' <"/proc/$server/cmdline" 2>/dev/null) && return 0
     done
     return 1
 }
@@ -8658,8 +8664,7 @@ if sound_step "no run leaves a sound output behind"; then
         exit 1; }
     pkill -f -- "-y $tmp/\.demoreel-part-" || true
     for xv in $(pgrep -u "$(id -u)" -x Xvfb); do
-        if tr '\0' ' ' <"/proc/$xv/cmdline" 2>/dev/null \
-           | grep -q "demoreel-$(id -u)/${GATE_RUN}sound-kill"; then
+        if grep -q "demoreel-$(id -u)/${GATE_RUN}sound-kill" < <(tr '\0' ' ' <"/proc/$xv/cmdline" 2>/dev/null); then
             kill "$xv" || true
         fi
     done
@@ -10932,7 +10937,7 @@ for early in recorder display; do
         pkill -TERM -f "^ffmpeg .*-y $tmp/\.demoreel-part-"
     else
         for server in $(pgrep -u "$(id -u)" -x Xvfb); do
-            tr '\0' ' ' <"/proc/$server/cmdline" | grep -q "/${GATE_RUN}early\." && kill -KILL "$server"
+            grep -q "/${GATE_RUN}early\." < <(tr '\0' ' ' <"/proc/$server/cmdline") && kill -KILL "$server"
         done
     fi
     wait "$early_rec"
@@ -11062,7 +11067,7 @@ SHIM
     midway_status=$?
     set -e
     [ "$midway_status" -ne 0 ] \
-        && sed -n '/^demoreel:/p' "$tmp/midway.err" | tail -n 1 | grep -q 'key step failed' \
+        && grep -q 'key step failed' < <(sed -n '/^demoreel:/p' "$tmp/midway.err" | tail -n 1) \
         && grep -q 'could not finish the video' "$tmp/midway.err" || {
         echo "the run's first error was not what it ended on (exit $midway_status):" >&2
         cat "$tmp/midway.err" >&2
@@ -11580,7 +11585,7 @@ if ! command -v flatpak >/dev/null; then
     skipped "this machine has no flatpak"
 elif ! flatpak info "$flatpak_app" >/dev/null 2>&1; then
     skipped "$flatpak_app is not installed"
-elif flatpak ps --columns=application 2>/dev/null | grep -qx "$flatpak_app"; then
+elif grep -qx "$flatpak_app" < <(flatpak ps --columns=application 2>/dev/null); then
     # A running copy takes the launch over on the real desktop and the private
     # display stays empty, so the step would fail for a reason that is not
     # demoreel's. Skipping says which it is.
