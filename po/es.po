@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: es\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed f38c7d05d6a9fae6\n"
+"X-Demoreel-Review: reviewed c8339274cfef0fe7\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: el texto {words} está en pantalla con {first} en el mismo lugar, y uno tiene banda y el otro no. Los textos apilados juntos tienen todos banda o ninguno."
@@ -1725,3 +1725,13 @@ msgid ""
 msgstr ""
 "la ruta de salida {path} contiene un carácter de control o un carácter de dirección del texto, que demoreel no puede transmitir con seguridad.\n"
 "  Elija otra ruta."
+
+#. argparse formats this text with %
+msgid "let the app use your desktop's D-Bus. Off by default: the app gets a session bus of its own and no system bus, so it cannot list your drives or reach your desktop's services"
+msgstr "permitir que la aplicación use el D-Bus de su escritorio. Desactivado de forma predeterminada: la aplicación recibe un bus de sesión propio y ningún bus del sistema, así que no puede listar sus unidades ni llegar a los servicios de su escritorio"
+
+msgid "dbus-daemon did not start, so the app would have no private D-Bus."
+msgstr "dbus-daemon no se inició, así que la aplicación no tendría un D-Bus privado."
+
+msgid "To let the app use your desktop's D-Bus instead, run again with {option}."
+msgstr "Para que la aplicación use en su lugar el D-Bus de su escritorio, vuelva a ejecutarlo con {option}."

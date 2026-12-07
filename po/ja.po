@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ja\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 81298b9b6df8a63a\n"
+"X-Demoreel-Review: reviewed 42339c5edb44a4b1\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: テキスト {words} は {first} と同時に同じ位置に表示されますが、一方には帯があり、もう一方にはありません。重ねて並べるテキストは、すべて帯ありか、すべて帯なしのどちらかでなければなりません。"
@@ -1719,3 +1719,13 @@ msgid ""
 msgstr ""
 "出力パス {path} には制御文字または文字の方向を変える文字が含まれており、demoreel は安全に渡せません。\n"
 "  別のパスを選んでください。"
+
+#. argparse formats this text with %
+msgid "let the app use your desktop's D-Bus. Off by default: the app gets a session bus of its own and no system bus, so it cannot list your drives or reach your desktop's services"
+msgstr "アプリにデスクトップの D-Bus を使わせます。既定ではオフ: アプリは専用のセッションバスを持ち、システムバスには接続できないため、ドライブの一覧を取得したりデスクトップのサービスにアクセスしたりできません"
+
+msgid "dbus-daemon did not start, so the app would have no private D-Bus."
+msgstr "dbus-daemon が起動しなかったため、アプリ専用の D-Bus を用意できません。"
+
+msgid "To let the app use your desktop's D-Bus instead, run again with {option}."
+msgstr "代わりにデスクトップの D-Bus をアプリに使わせるには、{option} を付けて実行し直してください。"

@@ -2945,11 +2945,25 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Kind: fix.
   Source: found-2026-11-18 DEMO-0092.
 
-- 📋 [DEMO-0371] **A recorded app shares the user's session D-Bus, so a file dialog can show the user's real drive names in the video.**
+- ✅ [DEMO-0371] **A recorded app shares the user's session D-Bus, so a file dialog can show the user's real drive names in the video.**
   Vestige's run showed a KDE file dialog listing the user's real drives.
   Ask: launch the app under dbus-run-session by default, with an
   opt-out flag. Today the record-demo skill tells callers to do this by
   hand, for helper apps only. Tell claude-config when it ships.
+  Shipped 2026-12-07. Measured first: the drives come from UDisks on the
+  system bus, so a private session bus alone (dbus-run-session included)
+  still listed every one in a KDE file dialog; only cutting the system
+  bus hid them. User's decision 2026-12-07: both by default, opt-out
+  --desktop-bus. A run now starts its own dbus-daemon (not
+  dbus-run-session, which would take the app's pid and exit status) with
+  the run's environment, points DBUS_SYSTEM_BUS_ADDRESS at a socket
+  nothing makes, and ends the bus on every exit path. dbus-daemon is now
+  a required program in every package. Gate: a step proves the app's
+  session bus is private, live and gone after the run, its system bus
+  leads nowhere, and --desktop-bus gives the caller's back; red on the
+  old code. Left, in SECURITY.md: a program that dials the desktop's
+  socket in XDG_RUNTIME_DIR by name, as systemctl --user does, still
+  reaches it.
   **Layman:** An app being recorded can still talk to the user's desktop services, so private details such as drive names can appear in the video.
   Kind: security.
   Source: peer-request-2026-12-06 (Vestige via claude-config, CFG-0947).

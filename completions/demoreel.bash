@@ -101,9 +101,9 @@ _demoreel() {
             fi ;;
         record) words="-o --output -d --duration -s --size -r --framerate
                 -n --name -a --action --steps --app-log --settle --gpu --cursor
-                --audio --startup-timeout --events -h --help --" ;;
+                --audio --desktop-bus --startup-timeout --events -h --help --" ;;
         shot) words="-o --output -s --size -a --action --steps --app-log --settle
-                --gpu --cursor --region --startup-timeout -h --help --" ;;
+                --gpu --cursor --desktop-bus --region --startup-timeout -h --help --" ;;
         check | window) words="-h --help" ;;
         edit) words="-o --output -s --size -r --framerate -h --help" ;;
         trim) words="-o --output --from --to --fade-in --fade-out --fade-at

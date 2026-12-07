@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ru\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
-"X-Demoreel-Review: reviewed fbe711cb9205d96d\n"
+"X-Demoreel-Review: reviewed 559ff16ff3843070\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: текст {words} показан вместе с {first} в одном месте, и у одного есть плашка, а у другого нет. У текстов в одной стопке плашка есть у всех или ни у кого."
@@ -1731,3 +1731,13 @@ msgid ""
 msgstr ""
 "выходной путь {path} содержит управляющий символ или символ направления текста, который demoreel не может безопасно передать.\n"
 "  Выберите другой путь."
+
+#. argparse formats this text with %
+msgid "let the app use your desktop's D-Bus. Off by default: the app gets a session bus of its own and no system bus, so it cannot list your drives or reach your desktop's services"
+msgstr "разрешить приложению использовать D-Bus вашего рабочего стола. По умолчанию выключено: приложение получает собственную сеансовую шину и не получает системную, поэтому не может перечислить ваши диски или обратиться к службам рабочего стола"
+
+msgid "dbus-daemon did not start, so the app would have no private D-Bus."
+msgstr "dbus-daemon не запустился, поэтому у приложения не было бы собственной шины D-Bus."
+
+msgid "To let the app use your desktop's D-Bus instead, run again with {option}."
+msgstr "Чтобы приложение вместо этого использовало D-Bus вашего рабочего стола, запустите снова с {option}."

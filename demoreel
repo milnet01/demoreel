@@ -915,6 +915,26 @@ def claim_name(name):
     return fd
 
 
+def read_reported(read_fd, count):
+    """The first `count` lines a starting server writes to `read_fd`, as text;
+    what it wrote by DISPLAY_READY_TIMEOUT, or by its exit, if fewer. Closes
+    the descriptor."""
+    buf = b""
+    deadline = time.monotonic() + DISPLAY_READY_TIMEOUT
+    while buf.count(b"\n") < count:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        if not select.select([read_fd], [], [], remaining)[0]:
+            continue
+        chunk = os.read(read_fd, 64)
+        if not chunk:
+            break
+        buf += chunk
+    os.close(read_fd)
+    return buf.decode(errors="replace")
+
+
 def start_xvfb(width, height, base, logfile):
     """Start Xvfb on a display number it picks itself, behind an auth cookie.
 
@@ -964,21 +984,7 @@ def start_xvfb(width, height, base, logfile):
         )
     os.close(write_fd)
 
-    buf = b""
-    deadline = time.monotonic() + DISPLAY_READY_TIMEOUT
-    while b"\n" not in buf:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            break
-        if not select.select([read_fd], [], [], remaining)[0]:
-            continue
-        chunk = os.read(read_fd, 64)
-        if not chunk:
-            break
-        buf += chunk
-    os.close(read_fd)
-
-    number = buf.decode(errors="replace").strip()
+    number = read_reported(read_fd, 1).strip()
     if not number.isdigit():
         proc.kill()
         proc.wait()
@@ -1118,21 +1124,7 @@ def start_gpu_display(width, height, base, logfile):
             start_new_session=True)
     os.close(write_fd)
 
-    buf = b""
-    deadline = time.monotonic() + DISPLAY_READY_TIMEOUT
-    while buf.count(b"\n") < 2:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            break
-        if not select.select([read_fd], [], [], remaining)[0]:
-            continue
-        chunk = os.read(read_fd, 64)
-        if not chunk:
-            break
-        buf += chunk
-    os.close(read_fd)
-
-    lines = buf.decode(errors="replace").split("\n")
+    lines = read_reported(read_fd, 2).split("\n")
     wayland = lines[0].strip()
     number = lines[1].strip() if len(lines) > 1 else ""
     if not wayland or not number.isdigit():
@@ -2278,26 +2270,28 @@ def loudest(output):
 # own containers. pactl's, for --audio, the same way on 2026-10-10
 # (DEMO-0106). PySide6's, for the window, the same way on 2026-11-18
 # (DEMO-0091); Debian 12 and Ubuntu 22.04 and 24.04 have none, so the apt
-# name is Debian 13's and Ubuntu 26.04's. Knowledge about distros, not about apps.
+# name is Debian 13's and Ubuntu 26.04's. dbus-daemon's, for the app's own
+# session bus, the same way on 2026-12-07 (DEMO-0371), Ubuntu 24.04 and Debian
+# 12 by the files in the package. Knowledge about distros, not about apps.
 PACKAGES = {
     "zypper": ("sudo zypper install", {
         "ffmpeg": "ffmpeg", "ffprobe": "ffmpeg", "xdotool": "xdotool",
         "xauth": "xauth", "Xvfb": "xorg-x11-server-Xvfb", "cage": "cage",
         "Xwayland": "xwayland", "wlr-randr": "wlr-randr",
         "wf-recorder": "wf-recorder", "pactl": "pulseaudio-utils",
-        "PySide6": "python313-pyside6"}),
+        "PySide6": "python313-pyside6", "dbus-daemon": "dbus-1-daemon"}),
     "apt": ("sudo apt install", {
         "ffmpeg": "ffmpeg", "ffprobe": "ffmpeg", "xdotool": "xdotool",
         "xauth": "xauth", "Xvfb": "xvfb", "cage": "cage",
         "Xwayland": "xwayland", "wlr-randr": "wlr-randr",
         "wf-recorder": "wf-recorder", "pactl": "pulseaudio-utils",
-        "PySide6": "python3-pyside6.qtwidgets"}),
+        "PySide6": "python3-pyside6.qtwidgets", "dbus-daemon": "dbus-daemon"}),
     "dnf": ("sudo dnf install", {
         "ffmpeg": "ffmpeg", "ffprobe": "ffmpeg", "xdotool": "xdotool",
         "xauth": "xorg-x11-xauth", "Xvfb": "xorg-x11-server-Xvfb",
         "cage": "cage", "Xwayland": "xorg-x11-server-Xwayland",
         "wlr-randr": "wlr-randr", "wf-recorder": "wf-recorder", "pactl": "pulseaudio-utils",
-        "PySide6": "python3-pyside6"}),
+        "PySide6": "python3-pyside6", "dbus-daemon": "dbus-daemon"}),
     # Mageia uses dnf under its own names, and packages no cage, wlr-randr or
     # wf-recorder in any of its repositories: measured with dnf repoquery
     # --whatprovides in a clean mageia:10 container on 2026-10-14 (DEMO-0200).
@@ -2305,12 +2299,13 @@ PACKAGES = {
         "ffmpeg": "ffmpeg", "ffprobe": "ffmpeg", "xdotool": "xdotool",
         "xauth": "xauth", "Xvfb": "x11-server-xvfb",
         "Xwayland": "x11-server-xwayland", "pactl": "pulseaudio-utils",
-        "PySide6": "python3-pyside6"}),
+        "PySide6": "python3-pyside6", "dbus-daemon": "dbus"}),
     "pacman": ("sudo pacman -S", {
         "ffmpeg": "ffmpeg", "ffprobe": "ffmpeg", "xdotool": "xdotool",
         "xauth": "xorg-xauth", "Xvfb": "xorg-server-xvfb", "cage": "cage",
         "Xwayland": "xorg-xwayland", "wlr-randr": "wlr-randr",
-        "wf-recorder": "wf-recorder", "pactl": "libpulse", "PySide6": "pyside6"}),
+        "wf-recorder": "wf-recorder", "pactl": "libpulse", "PySide6": "pyside6",
+        "dbus-daemon": "dbus"}),
 }
 # /etc/os-release ID or ID_LIKE -> its row in PACKAGES: the package manager,
 # or the distro where it names packages its own way. Mageia's ID_LIKE says
@@ -2465,13 +2460,16 @@ def has_encoder(library, encoder):
     return find(encoder.encode()) is not None
 
 
-def required_programs(gpu, recording):
-    """What a run needs installed, for its backend and for record or shot."""
+def required_programs(gpu, recording, desktop_bus=False):
+    """What a run needs installed, for its backend and for record or shot.
+    dbus-daemon gives the app its own session bus, unless --desktop-bus."""
     required = ["ffmpeg", "xdotool", "xauth"] + (["ffprobe"] if recording else [])
     if gpu:
-        return required + ["cage", "Xwayland", "wlr-randr"] + (
+        required += ["cage", "Xwayland", "wlr-randr"] + (
             ["wf-recorder"] if recording else [])
-    return [*required, "Xvfb"]
+    else:
+        required.append("Xvfb")
+    return required + ([] if desktop_bus else ["dbus-daemon"])
 
 
 def prepare(a, suffix):
@@ -2479,7 +2477,7 @@ def prepare(a, suffix):
     the app command, the size, and where the output and the app log go.
     Nothing here runs ffmpeg: `record` asks it once the run can be stopped."""
     recording = suffix == ".mp4"
-    missing = [t for t in required_programs(a.gpu, recording)
+    missing = [t for t in required_programs(a.gpu, recording, a.desktop_bus)
                if shutil.which(t) is None]
     if missing:
         die(tr("missing required program(s): {programs}", programs=", ".join(missing))
@@ -2810,15 +2808,96 @@ def park_pointer(env, width, height):
     xdotool(env, "mousemove", width - 1, height - 1)
 
 
+# The app gets a session D-Bus of its own and a system D-Bus it cannot reach,
+# unless --desktop-bus (DEMO-0371). A KDE file dialog listed the user's real
+# drives in a recording: it reads them from UDisks on the system bus, and a
+# private session bus alone still showed every one (measured 2026-12-07). A
+# GTK app asks gvfs's volume monitor on the session bus, which reads UDisks.
+# These point an app at the desktop's buses, so they go unless it is wanted.
+DESKTOP_BUS_VARIABLES = ("DBUS_SESSION_BUS_ADDRESS", "DBUS_STARTER_ADDRESS",
+                         "DBUS_STARTER_BUS_TYPE", "AT_SPI_BUS_ADDRESS")
+# The characters a D-Bus address value may hold as they are; the rest go as %XX.
+BUS_ADDRESS_PLAIN = frozenset(b"-_/.\\*" b"0123456789"
+                              b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+
+
+def bus_address_value(path):
+    """`path` written as a D-Bus address value: a comma or a semicolon in a
+    folder's name would otherwise end the value."""
+    return "".join(chr(b) if b in BUS_ADDRESS_PLAIN else f"%{b:02X}"
+                   for b in os.fsencode(path))
+
+
+class PrivateBus:
+    """The run's own session bus: a dbus-daemon, and the socket it listens on.
+
+    It starts services it is asked for itself, never through the desktop's
+    systemd, and gives them the run's environment: a file dialog's helpers
+    then open on the private display, cannot reach the system bus either,
+    and carry the run's XAUTHORITY, which end_strays sweeps.
+    """
+
+    def __init__(self, proc, address, folder):
+        self.proc = proc
+        self.address = address
+        # unix:dir= has the daemon answer unix:path=<folder>/<name>,guid=...,
+        # the folder escaped as given and the name it picked plain, so the
+        # socket is the folder as demoreel holds it, joined to that name.
+        name = address.split(",")[0].rsplit("/", 1)[-1]
+        self.socket = Path(folder) / name
+
+    def end(self):
+        """End the bus and the services it started, and remove its socket,
+        which a daemon that had to be killed leaves behind."""
+        end_process(self.proc)
+        self.socket.unlink(missing_ok=True)
+
+
+def start_private_bus(env, base):
+    """Start the run's own session bus in the folder of `base`, with `env`
+    for what it starts; die if it does not start. Its log is `base`.bus.log."""
+    folder = Path(base).parent
+    log = Path(f"{base}.bus.log")
+    read_fd, write_fd = os.pipe()
+    os.set_inheritable(write_fd, True)
+    with open(log, "wb") as out:
+        proc = subprocess.Popen(
+            ["dbus-daemon", "--session", "--nofork", "--nopidfile", "--nosyslog",
+             f"--address=unix:dir={bus_address_value(folder)}",
+             f"--print-address={write_fd}"],
+            env=env, pass_fds=(write_fd,), stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=out,
+            # Its own session, as the display's, so Ctrl+C reaches neither.
+            start_new_session=True)
+    os.close(write_fd)
+    try:
+        reported = read_reported(read_fd, 1)
+    except BaseException:
+        end_process(proc)
+        raise
+    address = reported.strip()
+    # A whole line, from a daemon still running: a dying one can leave half.
+    if (not reported.endswith("\n") or proc.poll() is not None
+            or not address.startswith("unix:path=")):
+        end_process(proc)
+        said = last_said(log.read_text(errors="replace"), lines=None)
+        die(tr("dbus-daemon did not start, so the app would have no private D-Bus.")
+            + ("\n  " + tr("It said: {text}", text=said) if said else "")
+            + "\n  " + tr("To let the app use your desktop's D-Bus instead, run "
+                          "again with {option}.", option="--desktop-bus"))
+    return PrivateBus(proc, address, folder)
+
+
 def launch(a, command, width, height, base, displaylog, appout, sound):
     """Start the private display and the app on it, sent to `sound`'s sink.
 
-    Returns (server, app, display, auth, env, wayland). server is Xvfb, or on
+    Returns (server, app, display, auth, env, wayland, bus). server is Xvfb, or on
     --gpu the cage that holds Xwayland, and ends with end_server. wayland is
     cage's socket name on --gpu, which only the recorder uses, and None on
-    Xvfb. Both backends start the app afterwards, so the pointer is parked
-    before the app first sees it. Nothing is left running if the app cannot
-    be started, the sink included.
+    Xvfb. bus is the app's PrivateBus, or None with --desktop-bus. Both
+    backends start the app afterwards, so the pointer is parked before the app
+    first sees it. Nothing is left running if the app cannot be started, the
+    sink included.
     """
     if a.gpu:
         server, display, auth, wayland = start_gpu_display(width, height, base,
@@ -2832,7 +2911,18 @@ def launch(a, command, width, height, base, displaylog, appout, sound):
     # The caller has no server to end until this returns, so whatever is not
     # ended here is leaked: a display that hangs on the first xdotool, and any
     # way the command cannot start, a script with no shebang among them.
+    bus = None
     try:
+        if not a.desktop_bus:
+            for name in DESKTOP_BUS_VARIABLES:
+                env.pop(name, None)
+            # Unset, a client goes to the system bus's usual socket. Nothing
+            # makes this one: the folder is the run's, which state_dir and
+            # mkdtemp both make at mode 0700.
+            env["DBUS_SYSTEM_BUS_ADDRESS"] = (
+                f"unix:path={bus_address_value(f'{base}.no-system-bus')}")
+            bus = start_private_bus(env, base)
+            env["DBUS_SESSION_BUS_ADDRESS"] = bus.address
         park_pointer(env, width, height)
         try:
             app = subprocess.Popen(command, env=env, start_new_session=True,
@@ -2842,12 +2932,16 @@ def launch(a, command, width, height, base, displaylog, appout, sound):
                    "  Check that the command after `--` is installed and spelled as you "
                    "would type it.", command=repr(command[0]), reason=exc.strerror))
     except BaseException:
+        if bus is not None:
+            bus.end()
         if sound:
             sound.unload()
         end_server(server)
+        # A service the bus started carries the run's marks.
+        end_strays(auth, sound)
         auth.unlink(missing_ok=True)
         raise
-    return server, app, display, auth, env, wayland
+    return server, app, display, auth, env, wayland, bus
 
 
 def end_server(server):
@@ -3199,7 +3293,7 @@ def cmd_record(a):
     # what it drew was the real thing — a wrong-but-not-blank recording passes
     # every check this tool can make.
     appout = open_app_log(applog)
-    server = app = recorder = log = auth = sound = part = None
+    server = app = recorder = log = auth = sound = part = bus = None
     checks = Checks()
     ran_through = False
     try:
@@ -3213,7 +3307,7 @@ def cmd_record(a):
             die(tr("--audio needs an ffmpeg that can read from a sound server, "
                    "and this one has no pulse input."))
         sound = private_sound(a.audio, a.name)
-        server, app, display, auth, env, wayland = launch(
+        server, app, display, auth, env, wayland, bus = launch(
             a, command, width, height, state_dir() / a.name, displaylog, appout,
             sound)
         window = place_window(env, app, a, width, height, picture=False)
@@ -3254,6 +3348,8 @@ def cmd_record(a):
         if appout is not sys.stderr:
             appout.close()
         end_process(app)
+        if bus is not None:
+            bus.end()
         if sound is not None:
             sound.unload()
         end_server(server)
@@ -3419,13 +3515,12 @@ def cmd_shot(a):
     hold_shot_folder(rundir)
     remove_old_shots(state_dir())
     displaylog = rundir / "display.log"
-    server = app = auth = sound = None
+    server = app = auth = sound = bus = None
     try:
         with signals_held():
             sound = private_sound(False, "shot")
-            server, app, display, auth, env, _ = launch(a, command, width, height,
-                                                        rundir / "shot", displaylog,
-                                                        appout, sound)
+            server, app, display, auth, env, _, bus = launch(
+                a, command, width, height, rundir / "shot", displaylog, appout, sound)
         window = place_window(env, app, a, width, height, picture=True)
         try:
             drawn = wait_until_drawn(env, display, width, height, a.settle)
@@ -3466,6 +3561,8 @@ def cmd_shot(a):
         if appout is not sys.stderr:
             appout.close()
         end_process(app)
+        if bus is not None:
+            bus.end()
         if sound is not None:
             sound.unload()
         end_server(server)
@@ -7705,6 +7802,11 @@ def build_parser():
     parser.add_argument("--version", action="version",
                         version=f"demoreel {__version__}")
     sub = parser.add_subparsers(dest="cmd", required=True)
+    # record and shot share it, so the two cannot drift apart.
+    desktop_bus_help = tr_help("let the app use your desktop's D-Bus. Off by default: "
+                               "the app gets a session bus of its own and no system "
+                               "bus, so it cannot list your drives or reach your "
+                               "desktop's services")
 
     rec = sub.add_parser("record", help=tr_help("record an app and write a video file"),
                          epilog=examples_text(RECORD_EXAMPLES),
@@ -7754,6 +7856,7 @@ def build_parser():
                      help=tr_help("put the app's own sound in the video. Off by "
                                   "default; either way the app's sound never plays "
                                   "on your speakers. Needs pactl"))
+    rec.add_argument("--desktop-bus", action="store_true", help=desktop_bus_help)
     rec.add_argument("--startup-timeout", type=seconds, default=20, metavar="SECONDS",
                      help=tr_help("how long to wait for the app's window (default: 20)"))
     rec.add_argument("--events", action="store_true",
@@ -7796,6 +7899,7 @@ def build_parser():
                                    "cage, Xwayland and wlr-randr"))
     shot.add_argument("--cursor", action="store_true",
                       help=tr_help("show the mouse pointer in the picture"))
+    shot.add_argument("--desktop-bus", action="store_true", help=desktop_bus_help)
     shot.add_argument("--region", metavar="X,Y,W,H",
                       help=tr_help("keep only this rectangle of the picture: its "
                                    "top-left corner at X,Y, W pixels wide and H high"))

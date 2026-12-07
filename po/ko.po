@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ko\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 54158f9c5e3ec7a1\n"
+"X-Demoreel-Review: reviewed 609125b9d841423c\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: 텍스트 {words}이(가) {first}와(과) 같은 자리에 함께 표시되는데, 하나는 띠가 있고 다른 하나는 없습니다. 함께 쌓이는 텍스트는 모두 띠가 있거나 모두 없어야 합니다."
@@ -1719,3 +1719,13 @@ msgid ""
 msgstr ""
 "출력 경로 {path}에 제어 문자 또는 글자 방향을 바꾸는 문자가 있어 demoreel이 안전하게 전달할 수 없습니다.\n"
 "  다른 경로를 고르십시오."
+
+#. argparse formats this text with %
+msgid "let the app use your desktop's D-Bus. Off by default: the app gets a session bus of its own and no system bus, so it cannot list your drives or reach your desktop's services"
+msgstr "앱이 데스크톱의 D-Bus를 사용하게 함. 기본값은 끔: 앱은 자체 세션 버스를 받고 시스템 버스는 받지 않으므로 드라이브 목록을 보거나 데스크톱 서비스에 접근할 수 없음"
+
+msgid "dbus-daemon did not start, so the app would have no private D-Bus."
+msgstr "dbus-daemon이 시작되지 않아 앱에 전용 D-Bus가 없게 됩니다."
+
+msgid "To let the app use your desktop's D-Bus instead, run again with {option}."
+msgstr "대신 앱이 데스크톱의 D-Bus를 사용하게 하려면 {option}을(를) 붙여 다시 실행하십시오."

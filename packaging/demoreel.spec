@@ -16,6 +16,7 @@ Requires:       /usr/bin/Xvfb
 Requires:       /usr/bin/xauth
 Requires:       /usr/bin/xdotool
 Requires:       /usr/bin/ffmpeg
+Requires:       /usr/bin/dbus-daemon
 Requires:       /usr/bin/fc-match
 Requires:       font(dejavusans)
 Recommends:     /usr/bin/cage

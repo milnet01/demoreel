@@ -914,6 +914,13 @@ a one-off password (an "auth cookie") that this run holds in a file only you can
 read, so a program running as somebody else is refused. It is not a wall against
 your own programs: anything running as you can read that file.
 
+**The app cannot list your drives or reach your desktop's services.** It gets
+a message bus (D-Bus, how desktop programs talk to each other) of its own,
+which ends with the run, and no way to the system's. On your desktop's buses, a
+KDE file dialog showed this machine's real drive names. If an app needs your
+desktop's services to work, `--desktop-bus` gives them back, and that risk
+with them.
+
 ### What happens, step by step
 
 1. Create the private screen at the size you asked for.
@@ -962,6 +969,7 @@ you would only find out by watching it.
 | `--settle` | Wait for the app to draw something before starting to record. |
 | `--gpu` | For apps that need the graphics card. |
 | `--audio` | Put the app's own sound in the video. Off by default. `record` only. |
+| `--desktop-bus` | Let the app use your desktop's D-Bus. Off by default: the app gets a bus of its own and none to the system, so a file dialog cannot show your drives. |
 | `--region` | Keep only one rectangle of the picture, as `x,y,w,h`. `shot` only; see [Taking a picture](#taking-a-picture). `motion` takes it too, to look at one rectangle of a video. |
 | `--startup-timeout` | How long to wait for the app's window to appear. |
 | `--events` | For a program that drives the run, such as `demoreel window`. stdout then carries one JSON object per line instead of the bare path: `note`, `recording`, `time`, `finishing`, and last `done` with the `path`, or `error`. A `note` or `error` holds its message as `text`, as stderr shows it. `record` only. |
@@ -1198,15 +1206,15 @@ line for your distro:
 
 ```sh
 # openSUSE
-sudo zypper install ffmpeg xdotool xauth xorg-x11-server-Xvfb
+sudo zypper install ffmpeg xdotool xauth xorg-x11-server-Xvfb dbus-1-daemon
 # Debian and Ubuntu
-sudo apt install ffmpeg xdotool xauth xvfb
+sudo apt install ffmpeg xdotool xauth xvfb dbus-daemon
 # Fedora
-sudo dnf install ffmpeg xdotool xorg-x11-xauth xorg-x11-server-Xvfb
+sudo dnf install ffmpeg xdotool xorg-x11-xauth xorg-x11-server-Xvfb dbus-daemon
 # Arch
-sudo pacman -S ffmpeg xdotool xorg-xauth xorg-server-xvfb
+sudo pacman -S ffmpeg xdotool xorg-xauth xorg-server-xvfb dbus
 # Mageia
-sudo dnf install ffmpeg xdotool xauth x11-server-xvfb
+sudo dnf install ffmpeg xdotool xauth x11-server-xvfb dbus
 ```
 
 On openSUSE and Fedora, take ffmpeg from Packman or RPM Fusion, as

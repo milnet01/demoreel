@@ -13,3 +13,8 @@ du
 dein
 dir
 dich
+deine
+deines
+deinen
+deinem
+deiner

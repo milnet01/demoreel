@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: zh_CN\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 1058104db2992f11\n"
+"X-Demoreel-Review: reviewed a7dea66f0c7d2d0d\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}：文字 {words} 与 {first} 同时显示在同一位置，但一个有底条，另一个没有。叠在一起的文字要么都有底条，要么都没有。"
@@ -1719,3 +1719,13 @@ msgid ""
 msgstr ""
 "输出路径 {path} 含有控制字符或文字方向字符，demoreel 无法安全地传递它。\n"
 "  请换一个路径。"
+
+#. argparse formats this text with %
+msgid "let the app use your desktop's D-Bus. Off by default: the app gets a session bus of its own and no system bus, so it cannot list your drives or reach your desktop's services"
+msgstr "让应用使用桌面的 D-Bus。默认关闭：应用获得自己的会话总线，且没有系统总线，因此无法列出驱动器，也无法访问桌面的服务"
+
+msgid "dbus-daemon did not start, so the app would have no private D-Bus."
+msgstr "dbus-daemon 未能启动，因此应用将没有私有的 D-Bus。"
+
+msgid "To let the app use your desktop's D-Bus instead, run again with {option}."
+msgstr "若要让应用改用桌面的 D-Bus，请加上 {option} 重新运行。"

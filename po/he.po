@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: he\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 445471034e592f32\n"
+"X-Demoreel-Review: reviewed a02dc6907f111be5\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: הטקסט {words} מוצג יחד עם {first} באותו מקום, ולאחד יש פס ולשני אין. לטקסטים שנערמים יחד יש פס לכולם או לאף אחד."
@@ -1725,3 +1725,13 @@ msgid ""
 msgstr ""
 "נתיב הפלט {path} מכיל תו בקרה או תו כיווניות טקסט, ש־demoreel לא יכול להעביר בבטחה.\n"
 "  יש לבחור נתיב אחר."
+
+#. argparse formats this text with %
+msgid "let the app use your desktop's D-Bus. Off by default: the app gets a session bus of its own and no system bus, so it cannot list your drives or reach your desktop's services"
+msgstr "מתן אפשרות ליישום להשתמש ב-D-Bus של שולחן העבודה שלך. כבוי כברירת מחדל: היישום מקבל אפיק הפעלה משלו וללא אפיק מערכת, כך שאינו יכול להציג את הכוננים שלך או להגיע לשירותים של שולחן העבודה שלך"
+
+msgid "dbus-daemon did not start, so the app would have no private D-Bus."
+msgstr "dbus-daemon לא הופעל, כך שליישום לא יהיה D-Bus פרטי."
+
+msgid "To let the app use your desktop's D-Bus instead, run again with {option}."
+msgstr "כדי שהיישום ישתמש במקום זאת ב-D-Bus של שולחן העבודה שלך, אפשר להריץ שוב עם {option}."

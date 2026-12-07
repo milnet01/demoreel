@@ -58,6 +58,7 @@ _demoreel() {
     '--settle=[wait up to SECONDS for the first frame]:seconds:'
     '--gpu[for an app that needs the graphics card]'
     '--cursor[show the mouse pointer]'
+    '--desktop-bus[let the app use your desktop'\''s D-Bus]'
     '--startup-timeout=[how long to wait for the app'\''s window]:seconds:'
     {-s+,--size=}'[virtual display size]:WxH:'
   )

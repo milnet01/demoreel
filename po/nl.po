@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: nl\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed f13bc80bd36bbb5f\n"
+"X-Demoreel-Review: reviewed b73472783ee5de49\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: de tekst {words} staat tegelijk met {first} op dezelfde plek, en de ene heeft een band en de andere niet. Gestapelde teksten hebben allemaal een band of geen van alle."
@@ -1725,3 +1725,13 @@ msgid ""
 msgstr ""
 "het uitvoerpad {path} bevat een besturingsteken of een tekstrichtingsteken, dat demoreel niet veilig kan doorgeven.\n"
 "  Kies een ander pad."
+
+#. argparse formats this text with %
+msgid "let the app use your desktop's D-Bus. Off by default: the app gets a session bus of its own and no system bus, so it cannot list your drives or reach your desktop's services"
+msgstr "de app de D-Bus van uw bureaublad laten gebruiken. Standaard uit: de app krijgt een eigen sessiebus en geen systeembus, dus kan hij uw schijven niet opsommen en de diensten van uw bureaublad niet bereiken"
+
+msgid "dbus-daemon did not start, so the app would have no private D-Bus."
+msgstr "dbus-daemon is niet gestart, dus de app zou geen eigen D-Bus hebben."
+
+msgid "To let the app use your desktop's D-Bus instead, run again with {option}."
+msgstr "Om de app in plaats daarvan de D-Bus van uw bureaublad te laten gebruiken, voer opnieuw uit met {option}."

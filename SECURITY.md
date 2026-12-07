@@ -28,6 +28,7 @@ caller's `PATH` decides which binaries run:
 - `Xvfb` by default, and on `--gpu` `cage`, `sh`, `Xwayland`, `wlr-randr` and
   `wf-recorder`.
 - `pactl` for a run's private sound output.
+- `dbus-daemon` for the app's own session bus.
 - `fc-match` for a font asked for by name.
 - `ldd` in `demoreel check`, which asks it which `libavcodec` the `wf-recorder`
   on `PATH` loads. `check` then loads that library into demoreel itself through
@@ -78,6 +79,23 @@ On `--gpu` the compositor also has a Wayland socket, which the recorder reads th
 picture through. It lives in `XDG_RUNTIME_DIR`, so that folder's mode decides who
 can reach it. A desktop session's is 0700, which leaves the caller's own
 processes. The gate does not check this socket.
+
+**The desktop's D-Bus.** On the desktop's buses an app can list the machine's
+drives and reach the user's desktop services: a KDE file dialog showed the
+drives' names in a video (DEMO-0371). So a recorded app gets a session bus of
+its own, a `dbus-daemon` the run starts and ends, and a system bus address that
+leads nowhere. The services that bus starts run with the app's environment, on
+the private display. `--desktop-bus` gives the app the caller's buses back.
+This hides what a bus would tell the app, not the files: the app can still read
+any folder the caller can, and a file dialog shows those. It also hides only
+the buses an app finds through its environment. A program that dials the
+desktop's own socket in `XDG_RUNTIME_DIR` by its usual name, as
+`systemctl --user` does, still reaches the desktop. demoreel cannot hide that
+folder, which also holds the sound server's socket.
+
+The gate checks that the app's session bus is not the caller's, is a live socket
+while the app runs and is gone afterwards; that its system bus address leads nowhere;
+and that `--desktop-bus` passes the caller's two addresses through.
 
 **The run-state directory.** `state_dir()` uses a folder `demoreel-<uid>` in
 `XDG_RUNTIME_DIR` when that is set, then in `/run/user/<uid>` if the caller owns

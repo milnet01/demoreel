@@ -308,6 +308,12 @@ msgid ""
 "  Choose another path."
 msgstr ""
 
+msgid "dbus-daemon did not start, so the app would have no private D-Bus."
+msgstr ""
+
+msgid "To let the app use your desktop's D-Bus instead, run again with {option}."
+msgstr ""
+
 msgid ""
 "could not run {command}: {reason}.\n"
 "  Check that the command after `--` is installed and spelled as you would type it."
@@ -1254,6 +1260,10 @@ msgstr ""
 
 #. argparse formats this text with %
 msgid "more examples:"
+msgstr ""
+
+#. argparse formats this text with %
+msgid "let the app use your desktop's D-Bus. Off by default: the app gets a session bus of its own and no system bus, so it cannot list your drives or reach your desktop's services"
 msgstr ""
 
 #. argparse formats this text with %

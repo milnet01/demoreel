@@ -10,7 +10,7 @@ url='https://github.com/milnet01/demoreel'
 license=(MIT)
 # A script has nothing to strip or debug.
 options=(!strip !debug)
-depends=(python xorg-server-xvfb xorg-xauth xdotool ffmpeg fontconfig ttf-font)
+depends=(python xorg-server-xvfb xorg-xauth xdotool ffmpeg dbus fontconfig ttf-font)
 optdepends=('cage: --gpu, for apps that need the graphics card'
             'xorg-xwayland: --gpu'
             'wlr-randr: --gpu'

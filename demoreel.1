@@ -303,6 +303,11 @@ Off by default.
 Not available with
 .BR "record \-\-gpu" .
 .TP
+.B \-\-desktop\-bus
+Let the app use the desktop's D\-Bus.
+Off by default: the app gets a session bus of its own, which ends with the run,
+and cannot reach the system bus, so a file dialog cannot list the machine's drives.
+.TP
 .B \-\-audio
 .BR record :
 put the app's own sound in the video, in step with the picture.

@@ -664,7 +664,7 @@ fi
 # The Ubuntu packages the gate needs, owned here for the same reason as the ruff
 # version: the workflow installs `./ci.sh --ci-packages`, and the parity image
 # below is built from the same list, so the two cannot disagree about it.
-CI_PACKAGES='ffmpeg xvfb xdotool x11-apps x11-utils x11-xkb-utils xterm zsh fish shellcheck'
+CI_PACKAGES='ffmpeg xvfb xdotool dbus-daemon x11-apps x11-utils x11-xkb-utils xterm zsh fish shellcheck'
 
 if [ "${1:-}" = "--ci-packages" ]; then
     printf '%s\n' "$CI_PACKAGES"
@@ -910,7 +910,7 @@ if [ "$build" = source ]; then
     [ "$(command -v demoreel)" = /usr/local/bin/demoreel ] \
         || fail "demoreel on PATH is $(command -v demoreel)"
     # README's line brings every program a recording needs.
-    for t in Xvfb xauth xdotool ffmpeg ffprobe; do
+    for t in Xvfb xauth xdotool ffmpeg ffprobe dbus-daemon; do
         command -v "$t" >/dev/null || fail "$t did not come with README's install line"
     done
     help=$(PYTHONUTF8=1 LANG=fr_FR.UTF-8 demoreel --help)
@@ -1091,7 +1091,7 @@ case $help in "utilisation :"*) ;; *) fail "demoreel --help is not in French";; 
 [ "$(sha256sum </usr/share/demoreel/demoreel)" = "$(sha256sum <"$src"/demoreel)" ] \
     || fail "the installed script was changed"
 # INV-4: every required program came from the distro's own repositories.
-for t in python3 Xvfb xauth xdotool ffmpeg ffprobe fc-match; do
+for t in python3 Xvfb xauth xdotool ffmpeg ffprobe dbus-daemon fc-match; do
     command -v "$t" >/dev/null || fail "$t is not installed"
 done
 # INV-5: with recommended packages, --gpu's programs come too. Not from
@@ -8151,7 +8151,7 @@ fi
 
 step "required programs"
 missing=()
-for prog in ruff shellcheck python3 ffmpeg Xvfb xauth xdotool xclock xterm xprop; do
+for prog in ruff shellcheck python3 ffmpeg Xvfb xauth xdotool dbus-daemon xclock xterm xprop; do
     command -v "$prog" >/dev/null || missing+=("$prog")
 done
 if [ ${#missing[@]} -gt 0 ]; then
@@ -8878,6 +8878,54 @@ got=$(cat "$tmp/wayland.txt" 2>/dev/null || true)
     exit 1
 }
 echo "the app got an empty WAYLAND_DISPLAY, no WAYLAND_SOCKET and an x11 session"
+
+step "the app gets a private session D-Bus and no system D-Bus, unless --desktop-bus"
+# DEMO-0371. A KDE file dialog listed the user's real drives in a recording:
+# it read them from UDisks on the system bus, and a GTK app reaches them
+# through the desktop's session services. Stand-in addresses for the
+# caller's buses make the check the same where no desktop runs.
+bus_app="a=\${DBUS_SESSION_BUS_ADDRESS-unset}; p=\${a#unix:path=}; p=\${p%%,*}
+    [ -S \"\$p\" ] && live=live || live=dead
+    printf '%s\n%s\n%s\n%s\n' \"\$a\" \"\$p\" \"\$live\" \"\${DBUS_SYSTEM_BUS_ADDRESS-unset}\" \
+        > \"\$BUS_OUT\"; exec xterm"
+caller_session="unix:path=$tmp/caller-session.bus"
+caller_system="unix:path=$tmp/caller-system.bus"
+env DBUS_SESSION_BUS_ADDRESS="$caller_session" DBUS_SYSTEM_BUS_ADDRESS="$caller_system" \
+    BUS_OUT="$tmp/bus.txt" ./demoreel record -n "${GATE_RUN}main" -o "$tmp/bus.mp4" \
+    -d 2 -s 640x480 -- sh -c "$bus_app" >/dev/null
+{ read -r got_session; read -r got_socket; read -r got_live; read -r got_system; } \
+    < "$tmp/bus.txt" || true
+case $got_session in
+    unix:path=/*) ;;
+    *) echo "the app's session bus was '$got_session', not a private unix:path= address" >&2
+       exit 1 ;;
+esac
+[ "$got_session" != "$caller_session" ] && [ "$got_live" = live ] || {
+    echo "the app's session bus was '$got_session' ($got_live), not a private one of its own" >&2
+    exit 1
+}
+[ ! -e "$got_socket" ] || {
+    echo "the private session bus $got_socket outlived the run" >&2
+    exit 1
+}
+case $got_system in
+    unset|"$caller_system"|*system_bus_socket*)
+        echo "the app could reach the system bus: DBUS_SYSTEM_BUS_ADDRESS was '$got_system'" >&2
+        exit 1 ;;
+esac
+[ ! -e "${got_system#unix:path=}" ] || {
+    echo "the app's system bus address $got_system leads somewhere" >&2
+    exit 1
+}
+env DBUS_SESSION_BUS_ADDRESS="$caller_session" DBUS_SYSTEM_BUS_ADDRESS="$caller_system" \
+    BUS_OUT="$tmp/bus.txt" ./demoreel record -n "${GATE_RUN}main" -o "$tmp/bus.mp4" \
+    -d 2 -s 640x480 --desktop-bus -- sh -c "$bus_app" >/dev/null
+{ read -r got_session; read -r _; read -r _; read -r got_system; } < "$tmp/bus.txt" || true
+[ "$got_session" = "$caller_session" ] && [ "$got_system" = "$caller_system" ] || {
+    echo "--desktop-bus gave the app '$got_session' and '$got_system', not the caller's buses" >&2
+    exit 1
+}
+echo "the app had a private session bus, ended with the run, and no system bus; --desktop-bus gave both back"
 
 step "--steps reaches the app and keeps typed text off the command line"
 # DEMO-0025. -a puts typed text in demoreel's own command line, which any
@@ -10436,8 +10484,8 @@ step "a missing program, or an ffmpeg without libx264, says what to install"
 # no libx264, so every recording failed there; it is refused up front. Both
 # use a PATH built for the test, so the machine's own tools are untouched.
 mkdir -p "$tmp/noxdo" "$tmp/nox264"
-for t in ffmpeg ffprobe xauth Xvfb xclock; do ln -s "$(command -v "$t")" "$tmp/noxdo/$t"; done
-for t in ffprobe xdotool xauth Xvfb xclock; do ln -s "$(command -v "$t")" "$tmp/nox264/$t"; done
+for t in ffmpeg ffprobe xauth Xvfb dbus-daemon xclock; do ln -s "$(command -v "$t")" "$tmp/noxdo/$t"; done
+for t in ffprobe xdotool xauth Xvfb dbus-daemon xclock; do ln -s "$(command -v "$t")" "$tmp/nox264/$t"; done
 printf '#!/bin/sh\ncase "$*" in *-encoders*) echo " V....D libopenh264 OpenH264" ;;\n*) exec %s "$@" ;; esac\n' \
     "$(command -v ffmpeg)" >"$tmp/nox264/ffmpeg"
 chmod +x "$tmp/nox264/ffmpeg"
@@ -10603,7 +10651,7 @@ step "check says --gpu is not ready when wf-recorder cannot start"
 # but never ran the program. A wf-recorder that fails the same way, and stand-ins
 # for the rest of the backend, make the case the same on any machine.
 mkdir -p "$tmp/badwf"
-for t in ffmpeg ffprobe xdotool xauth Xvfb; do ln -s "$(command -v "$t")" "$tmp/badwf/$t"; done
+for t in ffmpeg ffprobe xdotool xauth Xvfb dbus-daemon; do ln -s "$(command -v "$t")" "$tmp/badwf/$t"; done
 for t in cage Xwayland wlr-randr; do printf '#!/bin/sh\nexit 0\n' >"$tmp/badwf/$t"; done
 printf '#!/bin/sh\necho "wf-recorder: /lib64/libavcodec.so.63: version %s not found" >&2\nexit 127\n' \
     "'LIBAVCODEC_63.1'" >"$tmp/badwf/wf-recorder"
@@ -10910,7 +10958,7 @@ d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", 
 loader.exec_module(d)
 d.park_pointer = lambda *_: d.die("stopped answering")
 try:
-    d.launch(types.SimpleNamespace(gpu=False), ["xclock"], 320, 240,
+    d.launch(types.SimpleNamespace(gpu=False, desktop_bus=False), ["xclock"], 320, 240,
              d.state_dir() / f"{os.environ['GATE_RUN']}park", d.state_dir() / f"{os.environ['GATE_RUN']}park.display.log",
              sys.stderr, None)
 except SystemExit:
@@ -10921,6 +10969,14 @@ if server_left "${GATE_RUN}park"; then
     echo "a display that hung before the app started was left running" >&2
     exit 1
 fi
+# DEMO-0371: the app's private bus goes with it. Its environment is the run's.
+for bus in $(pgrep -u "$(id -u)" -x dbus-daemon 2>/dev/null || true); do
+    case $(tr '\0' '\n' <"/proc/$bus/environ" 2>/dev/null) in
+        *"/${GATE_RUN}park."*)
+            echo "a display that hung before the app started left its private bus running" >&2
+            exit 1 ;;
+    esac
+done
 echo "an app that cannot start, or a display that hangs first, ends the display"
 
 step "a recorder killed mid-run fails the run"

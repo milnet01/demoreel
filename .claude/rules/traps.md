@@ -67,6 +67,20 @@ something behaves unexpectedly:
   carries the D-Bus and PipeWire socket paths.
   Do not reach for `QT_QPA_PLATFORM=xcb` — same objection as in
   `flatpak.md`, it is Qt-only.
+- **The app's session D-Bus is the run's own, and its system bus leads
+  nowhere, unless `--desktop-bus`** (DEMO-0371). A KDE file dialog listed the
+  user's real drives. They come from UDisks on the *system* bus: under a
+  private session bus alone, `dbus-run-session` included, every drive still
+  showed (measured 2026-12-07). So `DBUS_SYSTEM_BUS_ADDRESS` names a socket
+  nothing makes. Do not unset it instead: a client then goes to the system
+  bus's usual socket.
+- **The private session bus is a `dbus-daemon` demoreel starts, not
+  `dbus-run-session` around the app.** The wrapper would take the app's pid,
+  turn a missing command from an `OSError` into exit 1, and run a script with
+  no shebang through `sh`. The daemon gets the app's environment, so a
+  service it starts draws on the private display, cannot reach the system bus
+  either, and carries the run's `XAUTHORITY` for `end_strays`. Do not add
+  `--systemd-activation`: that starts services in the user's real session.
 - **The app is told `XDG_SESSION_TYPE=x11`, and that is what lets a Chromium
   or Electron app start.** Chromium picks Wayland when the inherited value is
   `wayland`, then exits when it cannot connect instead of falling back: a
