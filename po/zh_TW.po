@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: zh_TW\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 275e4833a42a43d2\n"
+"X-Demoreel-Review: reviewed 885884be3b7f6c40\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}：文字 {words} 與 {first} 同時顯示在同一位置，但一個有底色帶，另一個沒有。疊在一起的文字要嘛都有底色帶，要嘛都沒有。"
@@ -1713,3 +1713,9 @@ msgstr "視窗需要 PySide6（Python 的 Qt 工具組），但此 Python 無法
 
 msgid "Install your distribution's PySide6 package for Python 3."
 msgstr "請為 Python 3 安裝您的發行版提供的 PySide6 套件。"
+
+msgid "drawing a line of text to measure it used more than {size} GB of memory, half this machine's, so it was stopped."
+msgstr "為測量而繪製一行文字使用了超過 {size} GB 記憶體，即本機記憶體的一半，因此已停止。"
+
+msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
+msgstr "腳本 {path} 超過 {size} MB，場景列表用不到這麼大，因此未讀取。"

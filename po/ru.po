@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ru\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
-"X-Demoreel-Review: reviewed ba3de33c6a624804\n"
+"X-Demoreel-Review: reviewed 29943cbbfecacc51\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: текст {words} показан вместе с {first} в одном месте, и у одного есть плашка, а у другого нет. У текстов в одной стопке плашка есть у всех или ни у кого."
@@ -1725,3 +1725,9 @@ msgstr "окну нужен PySide6, набор инструментов Qt дл
 
 msgid "Install your distribution's PySide6 package for Python 3."
 msgstr "Установите пакет PySide6 вашего дистрибутива для Python 3."
+
+msgid "drawing a line of text to measure it used more than {size} GB of memory, half this machine's, so it was stopped."
+msgstr "рисование строки текста для её измерения заняло более {size} ГБ памяти, половину памяти этого компьютера, поэтому оно остановлено."
+
+msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
+msgstr "сценарий {path} больше {size} МБ, а списку сцен столько не нужно, поэтому он не прочитан."

@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: pt_BR\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
-"X-Demoreel-Review: reviewed 9af92bfe372717ba\n"
+"X-Demoreel-Review: reviewed afcb2de2f56361aa\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: o texto {words} está na tela com {first} no mesmo lugar, e um tem faixa e o outro não. Textos empilhados juntos têm todos faixa ou nenhum tem."
@@ -1719,3 +1719,9 @@ msgstr "a janela precisa do PySide6, o kit de ferramentas Qt para Python, que es
 
 msgid "Install your distribution's PySide6 package for Python 3."
 msgstr "Instale o pacote PySide6 da sua distribuição para Python 3."
+
+msgid "drawing a line of text to measure it used more than {size} GB of memory, half this machine's, so it was stopped."
+msgstr "desenhar uma linha de texto para medi-la usou mais de {size} GB de memória, metade da memória desta máquina, por isso foi interrompido."
+
+msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
+msgstr "o roteiro {path} tem mais de {size} MB, o que nenhuma lista de cenas precisa, por isso não foi lido."

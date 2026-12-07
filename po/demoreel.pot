@@ -833,6 +833,9 @@ msgstr ""
 msgid "drawing a line of text took over {seconds}s."
 msgstr ""
 
+msgid "drawing a line of text to measure it used more than {size} GB of memory, half this machine's, so it was stopped."
+msgstr ""
+
 msgid "this machine cannot draw text on a video: ffmpeg needs its drawtext filter and a font."
 msgstr ""
 
@@ -1138,6 +1141,9 @@ msgid "the film's sound reaches full scale, so it may be distorted. Turn the mus
 msgstr ""
 
 msgid "ffmpeg did not finish making the film in the time allowed for its length, so it was stopped."
+msgstr ""
+
+msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
 msgstr ""
 
 msgid "could not read the script {path}: {reason}."

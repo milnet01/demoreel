@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ja\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed dbd615494dc26022\n"
+"X-Demoreel-Review: reviewed d90b977a7810c054\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: テキスト {words} は {first} と同時に同じ位置に表示されますが、一方には帯があり、もう一方にはありません。重ねて並べるテキストは、すべて帯ありか、すべて帯なしのどちらかでなければなりません。"
@@ -1713,3 +1713,9 @@ msgstr "ウィンドウには Python 用の Qt ツールキット PySide6 が必
 
 msgid "Install your distribution's PySide6 package for Python 3."
 msgstr "お使いのディストリビューションの Python 3 用 PySide6 パッケージをインストールしてください。"
+
+msgid "drawing a line of text to measure it used more than {size} GB of memory, half this machine's, so it was stopped."
+msgstr "1 行のテキストを測るための描画がメモリーを {size} GB 以上使いました。このマシンのメモリーの半分にあたるため、停止しました。"
+
+msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
+msgstr "スクリプト {path} は {size} MB を超えています。シーンの一覧にこれほどの大きさは要らないため、読み込みませんでした。"

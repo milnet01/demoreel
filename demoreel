@@ -5198,7 +5198,7 @@ def text_size(textfile, fontsize, font=None, border=0, room=0):
                                  "cannot carry a character in that path.\n  Point "
                                  "XDG_RUNTIME_DIR at a plainer one.",
                                  path=textfile.parent.parent), checked=True)
-    strip = max(fontsize * 80, room * 2)
+    strip = min(max(fontsize * 80, room * 2), TEXT_STRIP_MOST)
     while True:
         wide, tall = _drawn_size(textfile, fontsize, font, border, strip)
         # A box that reaches the strip's edge was cut off there: measured so,
@@ -5215,9 +5215,11 @@ TEXT_STRIP_MOST = 16384
 
 
 def _drawn_size(textfile, fontsize, font, border, strip):
-    """text_size's one measurement, on a strip `strip` pixels wide."""
+    """text_size's one measurement, on a strip `strip` pixels wide, under
+    memory_cap: the text, its size and its font are the caller's (DEMO-0375)."""
+    cap = memory_cap()
     try:
-        drawn = subprocess.run(
+        drawn, stopped = run_capped(
             ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "info",
              "-f", "lavfi", "-i",
              f"color=black:s={strip}x{fontsize * 3}:d=1",
@@ -5225,11 +5227,14 @@ def _drawn_size(textfile, fontsize, font, border, strip):
                     f"{font or text_font()}:fontsize={fontsize}:"
                     f"fontcolor=white:borderw={border}:bordercolor=white:"
                     f"x={border}:y={border},bbox",
-             "-frames:v", "1", "-f", "null", "-"],
-            capture_output=True, text=True, errors="replace", timeout=CALL_TIMEOUT, check=False)
+             "-frames:v", "1", "-f", "null", "-"], CALL_TIMEOUT, cap)
     except subprocess.TimeoutExpired:
         raise TextUnavailable(tr("drawing a line of text took over {seconds}s.",
                                  seconds=CALL_TIMEOUT), checked=False) from None
+    if stopped:
+        die(tr("drawing a line of text to measure it used more than {size} GB of "
+               "memory, half this machine's, so it was stopped.",
+               size=f"{cap / 1024 ** 3:.1f}"))
     if drawn.returncode != 0:
         raise TextUnavailable(tr("this machine cannot draw text on a video: ffmpeg "
                                  "needs its drawtext filter and a font.")
@@ -7118,11 +7123,24 @@ def make_film(scenes, raw_output, size=None, rate=None, also_read=(), music=None
     print(output)
 
 
+# The most of an edit script that is read. A list of scenes is a few kilobytes;
+# read whole, /dev/zero took demoreel's memory with it (DEMO-0376).
+SCRIPT_LIMIT = 1024 * 1024
+
+
 def cmd_edit(a):
     """A film from a script (README, Finishing a recording)."""
     try:
-        text = sys.stdin.read() if a.script == "-" else Path(
-            a.script).expanduser().read_text(encoding="utf-8")
+        if a.script == "-":
+            data = sys.stdin.buffer.read(SCRIPT_LIMIT + 1)
+        else:
+            with open(Path(a.script).expanduser(), "rb") as file:
+                data = file.read(SCRIPT_LIMIT + 1)
+        if len(data) > SCRIPT_LIMIT:
+            die(tr("the script {path} is more than {size} MB, which no list of scenes "
+                   "needs, so it was not read.", path=a.script,
+                   size=SCRIPT_LIMIT // 1024 ** 2))
+        text = data.decode("utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         die(tr("could not read the script {path}: {reason}.", path=a.script,
                reason=getattr(exc, "strerror", None) or exc))

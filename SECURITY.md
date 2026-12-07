@@ -177,7 +177,8 @@ make. So:
   playlist or a concat list, is refused.
 - A measurement is never read from text a file can write: a tag or a name cannot
   set a music's level or `motion`'s report.
-- Reading a file is held to half this machine's memory, and a program's output to
+- Reading a file, and drawing a text to measure it, are held to half this
+  machine's memory, an edit script to its first 1 MB, and a program's output to
   its last part. A film is held to a longest length, a highest rate and a little
   free disk.
 

@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=475 -->
+<!-- ants-roadmap-id-high-water: DEMO=476 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -117,7 +117,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch S3).
   Lanes: output paths.
 
-- 📋 [DEMO-0375] **Measuring a script's text runs ffmpeg with no memory cap, against the rule for untrusted input.**
+- ✅ [DEMO-0375] **Measuring a script's text runs ffmpeg with no memory cap, against the rule for untrusted input.**
   Review type: Codebase. Severity: security. Batch: S2.
   demoreel:5220 - "drawn = subprocess.run(" in _drawn_size, outside
   run_capped/memory_cap. The first strip is unclamped: demoreel:5201
@@ -135,7 +135,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch S2).
   Lanes: finishing/film.
 
-- 📋 [DEMO-0376] **The edit command reads its script whole, with no size limit, from any file or from standard input.**
+- ✅ [DEMO-0376] **The edit command reads its script whole, with no size limit, from any file or from standard input.**
   Review type: Codebase. Severity: security. Batch: S2.
   demoreel:7124 - "text = sys.stdin.read() if a.script == "-" else
   Path(a.script).expanduser().read_text(encoding="utf-8")". A FIFO,
@@ -1692,6 +1692,19 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Kind: doc-fix.
   Source: full-review-2026-12-06 (Document; batch O7).
   Lanes: roadmap/changelog.
+
+- 📋 [DEMO-0476] **record --steps reads its steps file or standard input whole, with no size limit.**
+  demoreel read_steps: "text = sys.stdin.read() if path == \"-\" else
+  Path(path).expanduser().read_text(...)". The same defect DEMO-0376
+  fixed in edit: /dev/zero or a huge file is read whole. Found checking
+  the 2026-12-07 "Share the machine" rule 2 (stream large data) at
+  claude-config's request.
+  Fix: read at most a fixed number of bytes plus one and refuse past it,
+  as cmd_edit does with SCRIPT_LIMIT. Test: --steps /dev/zero under
+  ulimit -v is refused with the size message, not a MemoryError.
+  **Layman:** Giving "demoreel record --steps" an endless or huge file makes it try to load all of it into memory.
+  Kind: fix.
+  Source: in-session-2026-12-07.
 
 ## Backlog
 

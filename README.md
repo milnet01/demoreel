@@ -395,7 +395,8 @@ What they share:
 demoreel edit film.txt -o film.mp4
 ```
 
-The script is a text file, or `-` to read it from standard input. Each line is
+The script is a text file of at most 1 MB, or `-` to read it from standard
+input. Each line is
 one scene, played in the order written. A blank line, or a line starting with
 `#`, is ignored. A `#` anywhere else is an ordinary character. A file named in a script is looked for from the folder you run
 demoreel in. A line is split into words the way a shell splits one: a name or

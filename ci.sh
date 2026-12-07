@@ -5011,6 +5011,54 @@ CAPPY
     grep -q "of memory" "$fe" || { show_err; fail "ffprobe over the cap did not say why"; }
     echo "output stayed bounded and each read stopped at the cap"
     }
+    # DEMO-0376. edit read its script whole, from any file or from stdin, so
+    # /dev/zero took it on until memory ran out. It reads at most 1 MB.
+    fin_s75b() {
+    python3 - "$ft/limit.txt" <<'LIMITPY'
+import sys
+limit = 1024 * 1024
+data = b"card 1\n"
+while len(data) + 100 <= limit:
+    data += b"#" * 99 + b"\n"
+data += b"#" * (limit - len(data) - 1) + b"\n"
+assert len(data) == limit, len(data)
+open(sys.argv[1], "wb").write(data)
+LIMITPY
+    run edit limit.txt -s 160x100 -r 5 -o "$ft/out/lim.mp4"; expect_ok "a script of exactly 1 MB"
+    printf '#\n' >>"$ft/limit.txt"
+    run edit limit.txt -s 160x100 -r 5 -o "$ft/out/lim.mp4"
+    expect_refused "a script one line past 1 MB" "is more than 1 MB"
+    rc=0
+    ( cd "$ft" && ulimit -v 2000000 && timeout --foreground 30 "$DR" edit /dev/zero \
+          -s 160x100 -r 5 -o "$ft/out/z.mp4" ) </dev/null >"$fo" 2>"$fe" || rc=$?
+    [ "$rc" != 124 ] || fail "edit /dev/zero was still reading after 30 s"
+    expect_refused "edit /dev/zero" "is more than 1 MB"
+    run_reading edit - -s 160x100 -r 5 -o "$ft/out/z.mp4" < <(head -c 3000000 /dev/zero)
+    expect_refused "edit - given 3 MB on stdin" "is more than 1 MB"
+    # DEMO-0375. Measuring a text ran ffmpeg outside memory_cap, on a strip 80
+    # times as wide as the text is tall: a size 50 text on a frame 4000 high
+    # asked for one 160000 wide, and ffmpeg's refusal read as "cannot draw text".
+    cat >"$ft/cap100.py" <<'CAPPY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("demoreel", sys.argv[1])
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+d.memory_cap = lambda: 100 * 1024 ** 2
+sys.argv = ["demoreel", *sys.argv[2:]]
+d.main()
+CAPPY
+    printf 'card 1\ntext "Hi" size 50\n' >"$ft/huge.txt"
+    rc=0
+    ( cd "$ft" && ulimit -v 4000000 && timeout --foreground 60 python3 cap100.py "$DR" \
+          edit huge.txt -s 1600x4000 -r 5 -o "$ft/out/h.mp4" ) </dev/null >"$fo" 2>"$fe" || rc=$?
+    expect_refused "a text measured past the memory cap" "to measure it used more than 0.1 GB of memory"
+    # Control: under the same cap, a text of an ordinary size is measured.
+    rc=0
+    ( cd "$ft" && timeout --foreground 60 python3 cap100.py "$DR" \
+          edit huge.txt -s 320x240 -r 5 -o "$ft/out/h.mp4" ) </dev/null >"$fo" 2>"$fe" || rc=$?
+    expect_ok "the same text on a 320x240 frame, under the same cap"
+    echo "a script past 1 MB was refused, and a text's measurement stopped at the cap"
+    }
     # DEMO-0094. Given as written, `concat:a|b` is ffmpeg's concat protocol,
     # `12:30:05.mp4` is "Protocol not found", and `./-report` reaches ffprobe as
     # an option that writes a log here. Every one is an ordinary name. Two
@@ -6771,6 +6819,7 @@ SHORTPY
     fin_step "a file name that is not UTF-8 makes a film, a note and its exact path" fin_s73
     fin_step "a tag or a file name is never read as a measurement" fin_s74
     fin_step "a program's output is bounded in memory, and every read of a file is under the memory cap" fin_s75
+    fin_step "edit reads at most 1 MB of script, and a text is measured under the memory cap" fin_s75b
     fin_step "a file that points at other files is refused, on every input" fin_s77
     fin_step "a film has a longest length and a highest rate, and leaves the disk some room" fin_s78
     fin_step "a stream with no size, and a clip too narrow for its window, are refused in words" fin_s79

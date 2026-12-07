@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: nl\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 6cd98b96cba68cef\n"
+"X-Demoreel-Review: reviewed 20c904b27ab172b7\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: de tekst {words} staat tegelijk met {first} op dezelfde plek, en de ene heeft een band en de andere niet. Gestapelde teksten hebben allemaal een band of geen van alle."
@@ -1719,3 +1719,9 @@ msgstr "het venster heeft PySide6 nodig, de Qt-toolkit voor Python, die deze Pyt
 
 msgid "Install your distribution's PySide6 package for Python 3."
 msgstr "Installeer het PySide6-pakket van uw distributie voor Python 3."
+
+msgid "drawing a line of text to measure it used more than {size} GB of memory, half this machine's, so it was stopped."
+msgstr "het tekenen van een regel tekst om die te meten gebruikte meer dan {size} GB geheugen, de helft van het geheugen van deze computer, en is daarom afgebroken."
+
+msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
+msgstr "het script {path} is groter dan {size} MB, meer dan een lijst van scènes ooit nodig heeft, en is daarom niet gelezen."

@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ko\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 002628e36680e3bc\n"
+"X-Demoreel-Review: reviewed 10f502f27a57298d\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: 텍스트 {words}이(가) {first}와(과) 같은 자리에 함께 표시되는데, 하나는 띠가 있고 다른 하나는 없습니다. 함께 쌓이는 텍스트는 모두 띠가 있거나 모두 없어야 합니다."
@@ -1713,3 +1713,9 @@ msgstr "창에는 Python용 Qt 툴킷인 PySide6이 필요하지만 이 Python�
 
 msgid "Install your distribution's PySide6 package for Python 3."
 msgstr "배포판의 Python 3용 PySide6 패키지를 설치하십시오."
+
+msgid "drawing a line of text to measure it used more than {size} GB of memory, half this machine's, so it was stopped."
+msgstr "텍스트 한 줄을 재기 위해 그리는 데 이 컴퓨터 메모리의 절반인 {size} GB를 넘게 사용해서 중지했습니다."
+
+msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
+msgstr "스크립트 {path}은(는) {size} MB를 넘습니다. 어떤 장면 목록도 그만큼 필요하지 않으므로 읽지 않았습니다."

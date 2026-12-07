@@ -36,6 +36,12 @@ The `[Unreleased]` block stays at the top, always, even when empty.
 
 - **Tab after `demoreel stop` in bash inserts a run's name quoted, so symbols in the name are never run as commands** (DEMO-0378)
 
+- **`demoreel edit` refuses a script over 1 MB instead of reading it whole** (DEMO-0376)
+  Given an endless or huge file, such as `/dev/zero`, it used to fill memory until it crashed. It now reads at most 1 MB and says so.
+
+- **Measuring a film's text is held to half this machine's memory** (DEMO-0375)
+  A very large text on a tall frame was measured with no memory limit, and failed saying the machine could not draw text. It is now measured under the same limit as every other untrusted job, and stopped with a message saying so if it passes it.
+
 ## [1.0.0] - 2026-11-11
 
 **Theme:** Every documented path tested.
