@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: nl\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 20c904b27ab172b7\n"
+"X-Demoreel-Review: reviewed f13bc80bd36bbb5f\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: de tekst {words} staat tegelijk met {first} op dezelfde plek, en de ene heeft een band en de andere niet. Gestapelde teksten hebben allemaal een band of geen van alle."
@@ -1385,13 +1385,6 @@ msgstr ""
 "-o {path} is geen gewoon bestand, dus demoreel kan zijn bestand daar niet neerzetten.\n"
 "  Kies een ander pad."
 
-msgid ""
-"the output path {path} holds a control character, such as a line break, which demoreel cannot pass on safely.\n"
-"  Choose another path."
-msgstr ""
-"het uitvoerpad {path} bevat een besturingsteken, zoals een regeleinde, dat demoreel niet veilig kan doorgeven.\n"
-"  Kies een ander pad."
-
 msgid "--name takes up to {most} plain letters, digits, dots, underscores and hyphens, starting with a letter, a digit or an underscore, not {name}."
 msgstr "--name verwacht hoogstens {most} gewone letters, cijfers, punten, onderstrepingstekens en koppeltekens, beginnend met een letter, een cijfer of een onderstrepingsteken, niet {name}."
 
@@ -1725,3 +1718,10 @@ msgstr "het tekenen van een regel tekst om die te meten gebruikte meer dan {size
 
 msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
 msgstr "het script {path} is groter dan {size} MB, meer dan een lijst van scènes ooit nodig heeft, en is daarom niet gelezen."
+
+msgid ""
+"the output path {path} holds a control character or a text-direction character, which demoreel cannot pass on safely.\n"
+"  Choose another path."
+msgstr ""
+"het uitvoerpad {path} bevat een besturingsteken of een tekstrichtingsteken, dat demoreel niet veilig kan doorgeven.\n"
+"  Kies een ander pad."

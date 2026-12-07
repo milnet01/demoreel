@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: he\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 0def03f16b3855d7\n"
+"X-Demoreel-Review: reviewed 445471034e592f32\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: הטקסט {words} מוצג יחד עם {first} באותו מקום, ולאחד יש פס ולשני אין. לטקסטים שנערמים יחד יש פס לכולם או לאף אחד."
@@ -1385,13 +1385,6 @@ msgstr ""
 "-o {path} אינו קובץ רגיל, ולכן demoreel לא יכול להציב שם את הקובץ שלו.\n"
 "  יש לבחור נתיב אחר."
 
-msgid ""
-"the output path {path} holds a control character, such as a line break, which demoreel cannot pass on safely.\n"
-"  Choose another path."
-msgstr ""
-"נתיב הפלט {path} מכיל תו בקרה, כגון מעבר שורה, ש־demoreel לא יכול להעביר בבטחה.\n"
-"  יש לבחור נתיב אחר."
-
 msgid "--name takes up to {most} plain letters, digits, dots, underscores and hyphens, starting with a letter, a digit or an underscore, not {name}."
 msgstr "--name מקבל עד {most} אותיות לטיניות רגילות, ספרות, נקודות, קווים תחתונים ומקפים, כשהתו הראשון הוא אות, ספרה או קו תחתון, ולא {name}."
 
@@ -1725,3 +1718,10 @@ msgstr "ציור שורת טקסט כדי למדוד אותה השתמש ביו�
 
 msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
 msgstr "התסריט {path} גדול מ־{size} MB, גודל שאף רשימת סצנות אינה צריכה, ולכן לא נקרא."
+
+msgid ""
+"the output path {path} holds a control character or a text-direction character, which demoreel cannot pass on safely.\n"
+"  Choose another path."
+msgstr ""
+"נתיב הפלט {path} מכיל תו בקרה או תו כיווניות טקסט, ש־demoreel לא יכול להעביר בבטחה.\n"
+"  יש לבחור נתיב אחר."

@@ -287,7 +287,7 @@ msgid ""
 msgstr ""
 
 msgid ""
-"the output path {path} holds a control character, such as a line break, which demoreel cannot pass on safely.\n"
+"the output path {path} holds a control character or a text-direction character, which demoreel cannot pass on safely.\n"
 "  Choose another path."
 msgstr ""
 

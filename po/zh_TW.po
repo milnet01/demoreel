@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: zh_TW\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 885884be3b7f6c40\n"
+"X-Demoreel-Review: reviewed 607beccda98bd04c\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}：文字 {words} 與 {first} 同時顯示在同一位置，但一個有底色帶，另一個沒有。疊在一起的文字要嘛都有底色帶，要嘛都沒有。"
@@ -1379,13 +1379,6 @@ msgstr ""
 "-o {path} 不是一般檔案，所以 demoreel 無法把檔案放在那裡。\n"
 "  請選擇其他路徑。"
 
-msgid ""
-"the output path {path} holds a control character, such as a line break, which demoreel cannot pass on safely.\n"
-"  Choose another path."
-msgstr ""
-"輸出路徑 {path} 含有控制字元（例如換行符號），demoreel 無法安全地傳遞它。\n"
-"  請選擇其他路徑。"
-
 msgid "--name takes up to {most} plain letters, digits, dots, underscores and hyphens, starting with a letter, a digit or an underscore, not {name}."
 msgstr "--name 最多接受 {most} 個一般字母、數字、點、底線和連字號，並以字母、數字或底線開頭，不接受 {name}。"
 
@@ -1719,3 +1712,10 @@ msgstr "為測量而繪製一行文字使用了超過 {size} GB 記憶體，即�
 
 msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
 msgstr "腳本 {path} 超過 {size} MB，場景列表用不到這麼大，因此未讀取。"
+
+msgid ""
+"the output path {path} holds a control character or a text-direction character, which demoreel cannot pass on safely.\n"
+"  Choose another path."
+msgstr ""
+"輸出路徑 {path} 含有控制字元或文字方向字元，demoreel 無法安全地傳遞它。\n"
+"  請選擇其他路徑。"

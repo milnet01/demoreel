@@ -108,8 +108,10 @@ link on the path itself and checks who made it:
   `/var/run -> /run` is root's. Anyone else's link stops the run.
 - A regular file or a pipe another user owns stops the run, since they could read
   what is written there. A device does not, so `--app-log /dev/null` works.
-- `-o` takes an ordinary file or nothing, and a path holding a control character
-  is refused: a line break would break the one line on stdout.
+- `-o` takes an ordinary file or nothing. A path holding a control character or
+  a text-direction character is refused, since stdout prints the path as it is:
+  a line break would break its one line. A byte that is not UTF-8 is refused
+  only where an 8-bit terminal reads it as a control character.
 
 A video or a picture is written to a part file beside `-o`, named
 `.demoreel-part-<random>` and created with `O_EXCL`, so nobody can plant it first
@@ -171,7 +173,8 @@ make. So:
 
 - A name, a script line or a program's words reach the terminal as text: each
   value in a message is escaped, a line break too, and no line of them can pass
-  for one of demoreel's own. Only stdout's path is left as it is.
+  for one of demoreel's own. Only stdout's path is left as it is. The recording
+  window shows a message as plain text, never as HTML.
 - A media file is read from its absolute path, so its name is never a protocol or
   an option, and only as a file. A format that opens other files on a file's say, a
   playlist or a concat list, is refused.

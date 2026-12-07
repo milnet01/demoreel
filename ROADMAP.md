@@ -101,7 +101,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch S1).
   Lanes: completions.
 
-- 📋 [DEMO-0374] **A video path holding hidden terminal or text-direction characters is accepted and printed as it is.**
+- ✅ [DEMO-0374] **A video path holding hidden terminal or text-direction characters is accepted and printed as it is.**
   Review type: Codebase. Severity: security. Batch: S3.
   demoreel:2662 - CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f]").
   The -o check refuses only C0 and DEL; C1 (NEL, CSI), U+2028/2029, bidi
@@ -112,6 +112,12 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   readability item on the four unsafe-character classes).
   Raised by: review-code (2-review-code.md) #2.
   Verified: code read at 2662, 2754, 3289 and 208-211.
+  2026-12-07 (batch S3): -o refuses C0, DEL, C1, the line and paragraph
+  separators, the bidi embeddings, overrides and isolates, and a byte
+  that is not UTF-8 in 0x80-0x9f (C1 to an 8-bit terminal). Other bytes
+  that are not UTF-8 stay allowed: DEMO-0094 promises such a name makes
+  a film and stdout gives its exact bytes (fin_s73), so the review's
+  "surrogate bytes" was narrowed to the ones a terminal obeys.
   **Layman:** An output file name can contain invisible characters that change how the terminal shows the line, and demoreel prints it unchanged.
   Kind: security.
   Source: full-review-2026-12-06 (Codebase; batch S3).
@@ -182,7 +188,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch S1).
   Lanes: completions.
 
-- 📋 [DEMO-0379] **The recording window shows run messages as rich text, so a message holding HTML is drawn as HTML.**
+- ✅ [DEMO-0379] **The recording window shows run messages as rich text, so a message holding HTML is drawn as HTML.**
   Review type: Codebase. Severity: security. Batch: S3.
   demoreel:4255 - self.status.setText(event.get("text", "")). QLabel's
   default AutoText format renders text that looks like HTML; the file
@@ -191,6 +197,10 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: setTextFormat(Qt.PlainText) on every label that shows run text.
   Raised by: review-code (2-review-code.md) #7 (LOW).
   Verified: code read at 4253-4258; grep setTextFormat: no match.
+  2026-12-07 (batch S3): the four labels that show run or check text
+  (status and the three problem labels) are made by run_text_label, with
+  PlainText. The window check now sets <b>x</b> on every QLabel the
+  window holds and fails if it is drawn as HTML.
   **Layman:** If a message contains web-page markup, the window draws it as formatting or links instead of showing the plain text.
   Kind: security.
   Source: full-review-2026-12-06 (Codebase; batch S3).
@@ -1292,6 +1302,11 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-readability (4-review-readability.md).
   Verified: every quoted line found at the cited line (scripted check
   over all readability cites); premises as marked in the report.
+  2026-12-07 (batch S3): the unsafe-character bullet is done. The four
+  classes, and -o's new UNSAFE_IN_PATH, are built from named pieces
+  (CONTROLS, CONTROLS_BUT_LAYOUT, SEPARATORS, EMBEDDINGS, ISOLATES,
+  NOT_UTF8, RAW_C1), each saying what it leaves out. The display
+  start-up and record/shot teardown bullets are still open.
   **Layman:** The same job is coded in two places that no longer match, so a fix in one can miss the other.
   Kind: refactor.
   Source: full-review-2026-12-06 (Debt; batch S3).
@@ -2897,6 +2912,9 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   (1 ms apart).
   2026-11-18: failed the full gate on DEMO-0090's tree at load 16-22
   (50 ms apart); the same tree passed it at load under 3 an hour later.
+  2026-12-07: again in the local gate at load 21 (another project busy):
+  sound and picture 57 ms apart against the 40 ms limit, flash 1.333s,
+  beep 1.391s. Unrelated tree change (batch S3).
   **Layman:** A test that checks sound lines up with the picture fails when other programs are busy, so a correct change can be blocked from going out.
   Kind: test.
   Source: gate-failure-2026-11-15.

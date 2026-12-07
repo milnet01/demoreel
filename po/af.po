@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: af\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 564ce7d5e5c7f71c\n"
+"X-Demoreel-Review: reviewed 29ff140267d4f1d6\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: die teks {words} is saam met {first} op dieselfde plek op die skerm, en een het 'n band en die ander nie. Tekste wat saam gestapel is, het almal 'n band of geeneen nie."
@@ -1385,13 +1385,6 @@ msgstr ""
 "-o {path} is nie 'n gewone lêer nie, so demoreel kan nie sy lêer daar plaas nie.\n"
 "  Kies 'n ander pad."
 
-msgid ""
-"the output path {path} holds a control character, such as a line break, which demoreel cannot pass on safely.\n"
-"  Choose another path."
-msgstr ""
-"die uitvoerpad {path} bevat 'n beheerkarakter, soos 'n reëlbreuk, wat demoreel nie veilig kan deurgee nie.\n"
-"  Kies 'n ander pad."
-
 msgid "--name takes up to {most} plain letters, digits, dots, underscores and hyphens, starting with a letter, a digit or an underscore, not {name}."
 msgstr "--name neem tot {most} gewone letters, syfers, punte, onderstrepe en koppeltekens, wat met 'n letter, 'n syfer of 'n onderstreep begin, nie {name} nie."
 
@@ -1725,3 +1718,10 @@ msgstr "om 'n reël teks te teken en te meet, het meer as {size} GB geheue gebru
 
 msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
 msgstr "die skrip {path} is groter as {size} MB, meer as wat 'n lys tonele ooit nodig het, en is dus nie gelees nie."
+
+msgid ""
+"the output path {path} holds a control character or a text-direction character, which demoreel cannot pass on safely.\n"
+"  Choose another path."
+msgstr ""
+"die uitvoerpad {path} bevat 'n beheerkarakter of 'n teksrigtingkarakter, wat demoreel nie veilig kan deurgee nie.\n"
+"  Kies 'n ander pad."

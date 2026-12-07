@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ru\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
-"X-Demoreel-Review: reviewed 29943cbbfecacc51\n"
+"X-Demoreel-Review: reviewed fbe711cb9205d96d\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: текст {words} показан вместе с {first} в одном месте, и у одного есть плашка, а у другого нет. У текстов в одной стопке плашка есть у всех или ни у кого."
@@ -1391,13 +1391,6 @@ msgstr ""
 "-o {path} — не обычный файл, поэтому demoreel не может поместить туда свой файл.\n"
 "  Выберите другой путь."
 
-msgid ""
-"the output path {path} holds a control character, such as a line break, which demoreel cannot pass on safely.\n"
-"  Choose another path."
-msgstr ""
-"выходной путь {path} содержит управляющий символ, например перевод строки, который demoreel не может безопасно передать.\n"
-"  Выберите другой путь."
-
 msgid "--name takes up to {most} plain letters, digits, dots, underscores and hyphens, starting with a letter, a digit or an underscore, not {name}."
 msgstr "--name принимает до {most} простых букв, цифр, точек, подчёркиваний и дефисов, начиная с буквы, цифры или подчёркивания, а не {name}."
 
@@ -1731,3 +1724,10 @@ msgstr "рисование строки текста для её измерен�
 
 msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
 msgstr "сценарий {path} больше {size} МБ, а списку сцен столько не нужно, поэтому он не прочитан."
+
+msgid ""
+"the output path {path} holds a control character or a text-direction character, which demoreel cannot pass on safely.\n"
+"  Choose another path."
+msgstr ""
+"выходной путь {path} содержит управляющий символ или символ направления текста, который demoreel не может безопасно передать.\n"
+"  Выберите другой путь."

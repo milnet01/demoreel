@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: pt_BR\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
-"X-Demoreel-Review: reviewed afcb2de2f56361aa\n"
+"X-Demoreel-Review: reviewed e702f7f5bf19ec65\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: o texto {words} está na tela com {first} no mesmo lugar, e um tem faixa e o outro não. Textos empilhados juntos têm todos faixa ou nenhum tem."
@@ -1385,13 +1385,6 @@ msgstr ""
 "-o {path} não é um arquivo comum, então o demoreel não pode colocar o arquivo dele ali.\n"
 "  Escolha outro caminho."
 
-msgid ""
-"the output path {path} holds a control character, such as a line break, which demoreel cannot pass on safely.\n"
-"  Choose another path."
-msgstr ""
-"o caminho de saída {path} contém um caractere de controle, como uma quebra de linha, que o demoreel não pode repassar com segurança.\n"
-"  Escolha outro caminho."
-
 msgid "--name takes up to {most} plain letters, digits, dots, underscores and hyphens, starting with a letter, a digit or an underscore, not {name}."
 msgstr "--name aceita até {most} letras simples, algarismos, pontos, sublinhados e hifens, começando com uma letra, um algarismo ou um sublinhado, não {name}."
 
@@ -1725,3 +1718,10 @@ msgstr "desenhar uma linha de texto para medi-la usou mais de {size} GB de memó
 
 msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
 msgstr "o roteiro {path} tem mais de {size} MB, o que nenhuma lista de cenas precisa, por isso não foi lido."
+
+msgid ""
+"the output path {path} holds a control character or a text-direction character, which demoreel cannot pass on safely.\n"
+"  Choose another path."
+msgstr ""
+"o caminho de saída {path} contém um caractere de controle ou um caractere de direção do texto, que o demoreel não pode repassar com segurança.\n"
+"  Escolha outro caminho."

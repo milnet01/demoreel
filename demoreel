@@ -205,10 +205,19 @@ def progress(text):
 #  - stdout is never escaped: the path there is the contract.
 # An ordinary name in any language prints as it is, and a backslash is left
 # alone: this is for reading, not for parsing back.
-UNSAFE_IN_VALUE = re.compile(
-    "[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069\ud800-\udfff]")
-UNSAFE_IN_MESSAGE = re.compile(
-    "[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\ud800-\udfff]")
+# Every class below is made of these pieces, and says which it leaves out.
+CONTROLS = "\x00-\x1f\x7f-\x9f"  # C0, DEL and C1: a terminal obeys them
+CONTROLS_BUT_LAYOUT = "\x00-\x08\x0b-\x1f\x7f-\x9f"  # CONTROLS but tab and line break
+SEPARATORS = "\u2028\u2029"  # the line and paragraph separators
+EMBEDDINGS = "\u202a-\u202e"  # the bidi embeddings and overrides
+ISOLATES = "\u2066-\u2069"  # the bidi isolates, which _fill adds itself
+NOT_UTF8 = "\ud800-\udfff"  # a byte that is not UTF-8, which Python holds as a surrogate
+# A byte not UTF-8 that an 8-bit terminal reads as C1. Any other such byte
+# is a name's own, and stdout gives it back exactly (DEMO-0094).
+RAW_C1 = "\udc80-\udc9f"
+UNSAFE_IN_VALUE = re.compile(f"[{CONTROLS}{SEPARATORS}{EMBEDDINGS}{ISOLATES}{NOT_UTF8}]")
+# A message's own text keeps its layout and the isolates _fill added.
+UNSAFE_IN_MESSAGE = re.compile(f"[{CONTROLS_BUT_LAYOUT}{SEPARATORS}{EMBEDDINGS}{NOT_UTF8}]")
 
 
 def _escaped(match):
@@ -231,7 +240,7 @@ class Filled(str):
 
 
 # UNSAFE_IN_VALUE but the isolates, for a Filled value.
-UNSAFE_IN_FILLED = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\ud800-\udfff]")
+UNSAFE_IN_FILLED = re.compile(f"[{CONTROLS}{SEPARATORS}{EMBEDDINGS}{NOT_UTF8}]")
 
 
 def as_value(value):
@@ -332,10 +341,10 @@ FIRST_STRONG_ISOLATE, POP_DIRECTIONAL_ISOLATE = "\u2068", "\u2069"
 # po/ (INV-9).
 CODE_RE = re.compile(r"[A-Za-z0-9]+(?:_[A-Za-z0-9]+)?(?:@[A-Za-z0-9]+)?")
 CATALOG_LIMIT = 1024 * 1024
-# C0 controls but newline and tab, DEL, C1 controls, and the bidi embeddings,
-# overrides and isolates. A terminal obeys the first three; the last are
-# demoreel's own to insert (§ 4.3).
-REFUSED_CHARACTERS = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
+# What a catalog's text may not hold: a terminal obeys the controls, and the
+# bidi marks are demoreel's own to insert (§ 4.3). A catalog is read as UTF-8,
+# and a separator in it is the translator's own text.
+REFUSED_CHARACTERS = re.compile(f"[{CONTROLS_BUT_LAYOUT}{EMBEDDINGS}{ISOLATES}]")
 # argparse's own strings that a demoreel user meets, identical in every Python
 # the gate runs (3.12 and 3.13). One a new Python rewords is removed, not
 # reworded, so the older Python keeps it (§ 6).
@@ -2659,7 +2668,8 @@ def keep_failed_take(part, output):
 
 # As many links as one path may go through, which is the kernel's own limit.
 MOST_LINKS = 40
-CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f]")
+# UNSAFE_IN_VALUE but the bytes that are not UTF-8 and not RAW_C1.
+UNSAFE_IN_PATH = re.compile(f"[{CONTROLS}{SEPARATORS}{EMBEDDINGS}{ISOLATES}{RAW_C1}]")
 
 
 # What a /proc/<pid>/fd entry reads as when it is a pipe or a socket.
@@ -2732,9 +2742,11 @@ def refuse_link(path, link, what, is_name_given):
 
 
 def refuse_control_characters(path, what):
-    if what == "output" and CONTROL_CHARACTER.search(str(path)):
-        die(tr("the output path {path} holds a control character, such as a line "
-               "break, which demoreel cannot pass on safely.\n  Choose another path.",
+    """-o is printed as it is on stdout, so it holds nothing a terminal or a
+    view of text would obey (DEMO-0374)."""
+    if what == "output" and UNSAFE_IN_PATH.search(str(path)):
+        die(tr("the output path {path} holds a control character or a text-direction "
+               "character, which demoreel cannot pass on safely.\n  Choose another path.",
                path=repr(str(path))))
 
 
@@ -3904,8 +3916,7 @@ def window_class(QtCore, QtGui, QtWidgets):
 
             self.command = QtWidgets.QLineEdit()
             form.addRow(tr("App command:"), self.command)
-            self.command_problem = QtWidgets.QLabel()
-            self.command_problem.setWordWrap(True)
+            self.command_problem = self.run_text_label()
             form.addRow(self.command_problem)
 
             self.search = QtWidgets.QLineEdit()
@@ -3942,8 +3953,7 @@ def window_class(QtCore, QtGui, QtWidgets):
 
             self.folder = QtWidgets.QLineEdit(window_folder(QtCore))
             form.addRow(tr("Save in folder:"), self.folder)
-            self.folder_problem = QtWidgets.QLabel()
-            self.folder_problem.setWordWrap(True)
+            self.folder_problem = self.run_text_label()
             form.addRow(self.folder_problem)
             self.choose_folder = QtWidgets.QPushButton(tr("Choose a folder…"))
             form.addRow(self.choose_folder)
@@ -3961,8 +3971,7 @@ def window_class(QtCore, QtGui, QtWidgets):
             buttons.addWidget(self.record)
             buttons.addWidget(self.stop)
             page.addLayout(buttons)
-            self.status = QtWidgets.QLabel()
-            self.status.setWordWrap(True)
+            self.status = self.run_text_label()
             page.addWidget(self.status)
             self.error = QtWidgets.QPlainTextEdit()
             self.error.setReadOnly(True)
@@ -4002,6 +4011,15 @@ def window_class(QtCore, QtGui, QtWidgets):
             self.open_folder.clicked.connect(
                 lambda: self.open_path(os.path.dirname(self.video.text())))
 
+        @staticmethod
+        def run_text_label():
+            """A label for text a run or a check made, which can hold an app's
+            or a file's name: shown as it is, never read as HTML (DEMO-0379)."""
+            label = QtWidgets.QLabel()
+            label.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+            label.setWordWrap(True)
+            return label
+
         def build_steps(self, form):
             """The scripted steps (DEMO-0088): a list, a field that edits the
             selected step, and a new step made from one of the examples."""
@@ -4009,8 +4027,7 @@ def window_class(QtCore, QtGui, QtWidgets):
             form.addRow(tr("Scripted steps:"), self.steps)
             self.step = QtWidgets.QLineEdit()
             form.addRow(tr("The selected step:"), self.step)
-            self.step_problem = QtWidgets.QLabel()
-            self.step_problem.setWordWrap(True)
+            self.step_problem = self.run_text_label()
             form.addRow(self.step_problem)
             moves = QtWidgets.QHBoxLayout()
             self.remove_step = QtWidgets.QPushButton(tr("Remove the step"))

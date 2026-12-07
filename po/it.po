@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: it\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 72bad86a0c709707\n"
+"X-Demoreel-Review: reviewed 32f1ec21699316d4\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: il testo {words} è sullo schermo con {first} nello stesso punto, e uno ha la fascia e l'altro no. I testi impilati insieme hanno tutti la fascia o nessuno."
@@ -1385,13 +1385,6 @@ msgstr ""
 "-o {path} non è un file normale, quindi demoreel non può mettervi il suo file.\n"
 "  Scegliere un altro percorso."
 
-msgid ""
-"the output path {path} holds a control character, such as a line break, which demoreel cannot pass on safely.\n"
-"  Choose another path."
-msgstr ""
-"il percorso di uscita {path} contiene un carattere di controllo, come un a capo, che demoreel non può passare in sicurezza.\n"
-"  Scegliere un altro percorso."
-
 msgid "--name takes up to {most} plain letters, digits, dots, underscores and hyphens, starting with a letter, a digit or an underscore, not {name}."
 msgstr "--name accetta fino a {most} lettere semplici, cifre, punti, trattini bassi e trattini, iniziando con una lettera, una cifra o un trattino basso, non {name}."
 
@@ -1725,3 +1718,10 @@ msgstr "il disegno di una riga di testo per misurarla ha usato più di {size} GB
 
 msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
 msgstr "lo script {path} supera {size} MB, più di quanto serva a qualsiasi elenco di scene, quindi non è stato letto."
+
+msgid ""
+"the output path {path} holds a control character or a text-direction character, which demoreel cannot pass on safely.\n"
+"  Choose another path."
+msgstr ""
+"il percorso di uscita {path} contiene un carattere di controllo o un carattere di direzione del testo, che demoreel non può passare in sicurezza.\n"
+"  Scegliere un altro percorso."

@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ar\n"
 "Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
-"X-Demoreel-Review: reviewed 000ef13f727e35d1\n"
+"X-Demoreel-Review: reviewed 58b5b21a16c282ba\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: النص {words} يظهر مع {first} في المكان نفسه، وأحدهما له شريط والآخر بلا شريط. النصوص المكدّسة معًا لها كلها شريط أو لا شريط لأيٍّ منها."
@@ -1409,13 +1409,6 @@ msgstr ""
 "-o {path} ليس ملفًا عاديًا، لذا لا يستطيع demoreel وضع ملفه هناك.\n"
 "  اختر مسارًا آخر."
 
-msgid ""
-"the output path {path} holds a control character, such as a line break, which demoreel cannot pass on safely.\n"
-"  Choose another path."
-msgstr ""
-"مسار الإخراج {path} يحتوي على محرف تحكم، مثل فاصل أسطر، لا يستطيع demoreel تمريره بأمان.\n"
-"  اختر مسارًا آخر."
-
 msgid "--name takes up to {most} plain letters, digits, dots, underscores and hyphens, starting with a letter, a digit or an underscore, not {name}."
 msgstr "يقبل --name حتى {most} من الأحرف اللاتينية العادية والأرقام والنقاط والشرطات السفلية والشرطات، ويبدأ بحرف أو رقم أو شرطة سفلية، لا {name}."
 
@@ -1749,3 +1742,10 @@ msgstr "استهلك رسم سطر من النص لقياسه أكثر من {siz
 
 msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
 msgstr "يزيد حجم السيناريو {path} على {size} ميغابايت، وهو حجم لا تحتاجه أي قائمة مشاهد، لذلك لم يُقرأ."
+
+msgid ""
+"the output path {path} holds a control character or a text-direction character, which demoreel cannot pass on safely.\n"
+"  Choose another path."
+msgstr ""
+"مسار الإخراج {path} يحتوي على محرف تحكم أو محرف اتجاه نص، لا يستطيع demoreel تمريره بأمان.\n"
+"  اختر مسارًا آخر."

@@ -9714,6 +9714,22 @@ def check_names(window):
             "audio": window.audio.isChecked()}
     if have != want:
         bad.append(f"the form starts at {have}, and record's defaults are {want}")
+    check_plain(window)
+
+
+def check_plain(window):
+    """A label showing run text draws it as it is: one holding an app's or a
+    file's name that looks like HTML is not drawn as HTML (DEMO-0379)."""
+    labels = [(name, w) for name, w in vars(window).items() if isinstance(w, QtWidgets.QLabel)]
+    if len(labels) < 4:
+        bad.append(f"only {len(labels)} labels found, so this checked too little")
+    for name, label in labels:
+        label.setText("<b>x</b>")
+        marked = label.sizeHint().width()
+        label.setText("x")
+        if marked <= label.sizeHint().width() * 3:
+            bad.append(f"the label {name} draws <b>x</b> as HTML")
+        label.setText("")
 
 
 def check_pseudo(window):
@@ -11844,6 +11860,13 @@ refused("control character", t / "dir\tx/b.mp4")
 # And a name of the caller's own whose link reaches one: stdout prints the target.
 (t / "to-break.mp4").symlink_to("a\nc.mp4")
 refused("control character", t / "to-break.mp4")
+# And whatever else a terminal or a text view obeys: C1, the line and paragraph
+# separators, the bidi overrides and isolates, and a byte that is not UTF-8
+# but is C1 to an 8-bit terminal. Each would be printed as it is on stdout
+# (DEMO-0374). Any other such byte is the name's own: fin_s73 makes a film there.
+for bad in ("\x85", "\x9b", "\u2028", "\u2029", "\u202e", "\u2066", "\udc9b"):
+    refused("control", t / f"a{bad}b.mp4")
+goes_to(t / "a\udcffb.mp4", t / "a\udcffb.mp4")
 goes_to(t / "a b'c%d.mp4", t / "a b'c%d.mp4")
 
 # A link planted after the walk: demoreel opens the app log itself, and does

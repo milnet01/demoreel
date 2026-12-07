@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ko\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 10f502f27a57298d\n"
+"X-Demoreel-Review: reviewed 54158f9c5e3ec7a1\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: 텍스트 {words}이(가) {first}와(과) 같은 자리에 함께 표시되는데, 하나는 띠가 있고 다른 하나는 없습니다. 함께 쌓이는 텍스트는 모두 띠가 있거나 모두 없어야 합니다."
@@ -1379,13 +1379,6 @@ msgstr ""
 "-o {path}은(는) 일반 파일이 아니므로 demoreel이 파일을 둘 수 없습니다.\n"
 "  다른 경로를 고르십시오."
 
-msgid ""
-"the output path {path} holds a control character, such as a line break, which demoreel cannot pass on safely.\n"
-"  Choose another path."
-msgstr ""
-"출력 경로 {path}에 줄바꿈 같은 제어 문자가 있어 demoreel이 안전하게 전달할 수 없습니다.\n"
-"  다른 경로를 고르십시오."
-
 msgid "--name takes up to {most} plain letters, digits, dots, underscores and hyphens, starting with a letter, a digit or an underscore, not {name}."
 msgstr "--name은 일반 영문자, 숫자, 점, 밑줄, 하이픈으로 최대 {most}자까지 받으며, 영문자, 숫자, 밑줄로 시작해야 합니다. {name}은(는) 쓸 수 없습니다."
 
@@ -1719,3 +1712,10 @@ msgstr "텍스트 한 줄을 재기 위해 그리는 데 이 컴퓨터 메모리
 
 msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
 msgstr "스크립트 {path}은(는) {size} MB를 넘습니다. 어떤 장면 목록도 그만큼 필요하지 않으므로 읽지 않았습니다."
+
+msgid ""
+"the output path {path} holds a control character or a text-direction character, which demoreel cannot pass on safely.\n"
+"  Choose another path."
+msgstr ""
+"출력 경로 {path}에 제어 문자 또는 글자 방향을 바꾸는 문자가 있어 demoreel이 안전하게 전달할 수 없습니다.\n"
+"  다른 경로를 고르십시오."

@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ja\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed d90b977a7810c054\n"
+"X-Demoreel-Review: reviewed 81298b9b6df8a63a\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: テキスト {words} は {first} と同時に同じ位置に表示されますが、一方には帯があり、もう一方にはありません。重ねて並べるテキストは、すべて帯ありか、すべて帯なしのどちらかでなければなりません。"
@@ -1379,13 +1379,6 @@ msgstr ""
 "-o {path} は通常のファイルではないので、demoreel はそこにファイルを置けません。\n"
 "  別のパスを選んでください。"
 
-msgid ""
-"the output path {path} holds a control character, such as a line break, which demoreel cannot pass on safely.\n"
-"  Choose another path."
-msgstr ""
-"出力パス {path} には改行などの制御文字が含まれており、demoreel は安全に渡せません。\n"
-"  別のパスを選んでください。"
-
 msgid "--name takes up to {most} plain letters, digits, dots, underscores and hyphens, starting with a letter, a digit or an underscore, not {name}."
 msgstr "--name に使えるのは、半角英字、数字、ドット、アンダースコア、ハイフンで {most} 文字までです。先頭は英字、数字、アンダースコアのいずれかです。{name} は使えません。"
 
@@ -1719,3 +1712,10 @@ msgstr "1 行のテキストを測るための描画がメモリーを {size} GB
 
 msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
 msgstr "スクリプト {path} は {size} MB を超えています。シーンの一覧にこれほどの大きさは要らないため、読み込みませんでした。"
+
+msgid ""
+"the output path {path} holds a control character or a text-direction character, which demoreel cannot pass on safely.\n"
+"  Choose another path."
+msgstr ""
+"出力パス {path} には制御文字または文字の方向を変える文字が含まれており、demoreel は安全に渡せません。\n"
+"  別のパスを選んでください。"

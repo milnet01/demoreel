@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: fr\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
-"X-Demoreel-Review: reviewed 7fdf8fa517f03918\n"
+"X-Demoreel-Review: reviewed b378cd0d6983d1f1\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where} : le texte {words} est à l'écran avec {first} au même endroit, et l'un a un bandeau et l'autre non. Des textes empilés ont tous un bandeau, ou aucun."
@@ -1385,13 +1385,6 @@ msgstr ""
 "-o {path} n'est pas un fichier ordinaire : demoreel ne peut donc pas y mettre son fichier.\n"
 "  Choisissez un autre chemin."
 
-msgid ""
-"the output path {path} holds a control character, such as a line break, which demoreel cannot pass on safely.\n"
-"  Choose another path."
-msgstr ""
-"le chemin de sortie {path} contient un caractère de contrôle, comme un saut de ligne, que demoreel ne peut pas transmettre sans risque.\n"
-"  Choisissez un autre chemin."
-
 msgid "--name takes up to {most} plain letters, digits, dots, underscores and hyphens, starting with a letter, a digit or an underscore, not {name}."
 msgstr "--name accepte jusqu'à {most} lettres simples, chiffres, points, tirets bas et traits d'union, en commençant par une lettre, un chiffre ou un tiret bas, et non {name}."
 
@@ -1725,3 +1718,10 @@ msgstr "le dessin d'une ligne de texte pour la mesurer a utilisé plus de {size}
 
 msgid "the script {path} is more than {size} MB, which no list of scenes needs, so it was not read."
 msgstr "le script {path} dépasse {size} Mo, ce dont aucune liste de scènes n'a besoin, il n'a donc pas été lu."
+
+msgid ""
+"the output path {path} holds a control character or a text-direction character, which demoreel cannot pass on safely.\n"
+"  Choose another path."
+msgstr ""
+"le chemin de sortie {path} contient un caractère de contrôle ou un caractère de direction du texte, que demoreel ne peut pas transmettre sans risque.\n"
+"  Choisissez un autre chemin."
