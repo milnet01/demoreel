@@ -122,6 +122,8 @@ target overwritten, and the run exited 0 (DEMO-0082). So demoreel follows each
 link on the path itself and checks who made it:
 
 - At the name given, it follows only a link the caller made.
+- A `..` after a link climbs from where the link leads, as the kernel's own
+  lookup does, so the walk checks the folders the file really goes in.
 - On the way up and along a chain of links, it also follows root's, because
   `/var/run -> /run` is root's. Anyone else's link stops the run.
 - A regular file or a pipe another user owns stops the run, since they could read

@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: pt_BR\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
-"X-Demoreel-Review: reviewed 775eb0671a99078a\n"
+"X-Demoreel-Review: reviewed be3fc03dcf3dbdec\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: o texto {words} está na tela com {first} no mesmo lugar, e um tem faixa e o outro não. Textos empilhados juntos têm todos faixa ou nenhum tem."
@@ -1735,3 +1735,6 @@ msgstr "o dbus-daemon não iniciou, então o app ficaria sem um D-Bus privado."
 
 msgid "To let the app use your desktop's D-Bus instead, run again with {option}."
 msgstr "Para deixar o app usar o D-Bus da sua área de trabalho em vez disso, execute de novo com {option}."
+
+msgid "the video is in place, but how the run ended could not be saved in {path}: {reason}."
+msgstr "o vídeo está no lugar, mas não foi possível salvar em {path} como a execução terminou: {reason}."

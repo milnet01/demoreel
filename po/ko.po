@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ko\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 609125b9d841423c\n"
+"X-Demoreel-Review: reviewed 10dadb918b12487d\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: 텍스트 {words}이(가) {first}와(과) 같은 자리에 함께 표시되는데, 하나는 띠가 있고 다른 하나는 없습니다. 함께 쌓이는 텍스트는 모두 띠가 있거나 모두 없어야 합니다."
@@ -1729,3 +1729,6 @@ msgstr "dbus-daemon이 시작되지 않아 앱에 전용 D-Bus가 없게 됩니�
 
 msgid "To let the app use your desktop's D-Bus instead, run again with {option}."
 msgstr "대신 앱이 데스크톱의 D-Bus를 사용하게 하려면 {option}을(를) 붙여 다시 실행하십시오."
+
+msgid "the video is in place, but how the run ended could not be saved in {path}: {reason}."
+msgstr "동영상은 제자리에 있지만, 실행이 어떻게 끝났는지를 {path}에 저장하지 못했습니다: {reason}."

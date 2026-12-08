@@ -5558,12 +5558,22 @@ finally:
     d.os.replace = real_replace
 assert not madeup.exists(), "an empty claimed file was left at the made-up name"
 notes.clear()
-d.os.replace = refuse
+real_link = d.os.link
+d.os.link = d.os.replace = refuse
 try:
     d.keep_failed_take(part, Path("unmoved.mp4"))
 finally:
-    d.os.replace = real_replace
+    d.os.link, d.os.replace = real_link, real_replace
 assert part.exists() and any(str(part) in n for n in notes), notes
+# A disk with no hard links, or a link refused for any other reason, still
+# gets the take, by a rename.
+d.os.link = refuse
+try:
+    d.keep_failed_take(part, Path("linkless.mp4"))
+finally:
+    d.os.link = real_link
+assert not part.exists() and Path("linkless.mp4").read_bytes() == b"take"
+part = Path("linkless.mp4")
 # DEMO-0353. A finishing copy whose own part cannot be made says where the
 # take is, and the log says why.
 real_new_part = d.new_part
@@ -5580,6 +5590,81 @@ finally:
     d.new_part = real_new_part
 assert "No space left" in log.read_text(), log.read_text()
 part.unlink()
+# DEMO-0381. A failed take goes to -o only while nothing is there: a good take
+# that lands there while the failed one is synced is kept, and the failed one
+# stays beside it, named.
+race = Path("race-kept.mp4")
+failed = part_with(b"failed", race)
+real_fsync = d.os.fsync
+def good_lands(fd):
+    d.os.fsync = real_fsync
+    race.write_bytes(b"good")
+    real_fsync(fd)
+d.os.fsync = good_lands
+notes.clear()
+try:
+    d.keep_failed_take(failed, race)
+finally:
+    d.os.fsync = real_fsync
+assert race.read_bytes() == b"good", race.read_bytes()
+assert failed.read_bytes() == b"failed" and any(str(failed) in n for n in notes), notes
+failed.unlink()
+race.unlink()
+# A failed take at a name this run made up, taken by another run by then, is
+# numbered, as a good take is.
+taken = d.timestamped_output("failtaken", ".mp4")
+taken.write_bytes(b"other")
+failed = part_with(b"failed", taken)
+d.keep_failed_take(failed, taken)
+numbered = taken.with_name("failtaken-CLAIM-2.mp4")
+assert taken.read_bytes() == b"other" and not failed.exists(), failed
+assert numbered.read_bytes() == b"failed"
+taken.unlink()
+numbered.unlink()
+# A stop while a failed take is linked into place leaves it there, and the run
+# goes on to end on what went wrong first.
+import signal
+signal.signal(signal.SIGINT, d._exit_on_signal)
+real_link = d.os.link
+def stop_then_link(*args):
+    os.kill(os.getpid(), signal.SIGINT)
+    real_link(*args)
+stopped = Path("stopped-failed.mp4")
+failed = part_with(b"failed", stopped)
+d.os.link = stop_then_link
+try:
+    d.keep_failed_take(failed, stopped)
+finally:
+    d.os.link = real_link
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+assert stopped.read_bytes() == b"failed" and not failed.exists()
+stopped.unlink()
+# DEMO-0394. The caller's own file at -o, which even its owner cannot read,
+# still lends the take its mode, and the take still lands.
+locked = Path("locked.mp4")
+locked.write_bytes(b"old")
+locked.chmod(0o200)
+d.move_into_place(part_with(b"new", locked), locked)
+assert stat.S_IMODE(locked.lstat().st_mode) == 0o200, oct(locked.lstat().st_mode)
+locked.chmod(0o600)
+assert locked.read_bytes() == b"new"
+locked.unlink()
+# DEMO-0395. A stop that comes while the file is moved: once it is in place the
+# run goes on, so it can say where the file is.
+import signal
+signal.signal(signal.SIGINT, d._exit_on_signal)
+stopped = Path("stopped.mp4")
+def stop_then_replace(*args):
+    os.kill(os.getpid(), signal.SIGINT)
+    real_replace(*args)
+d.os.replace = stop_then_replace
+try:
+    assert d.move_into_place(part_with(b"take", stopped), stopped) == stopped
+finally:
+    d.os.replace = real_replace
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+assert stopped.read_bytes() == b"take"
+stopped.unlink()
 print("a made-up name is claimed when the file is ready")
 CLAIMPY
     ) || fail "the finished file did not land as promised"
@@ -8828,6 +8913,53 @@ finally:
     displaylog.unlink(missing_ok=True)
 SAMPLEPY
 
+step "a run whose file is in place says where it is, whatever comes after"
+# DEMO-0387: saving the run's state at the very end failed with a traceback and
+# no path, though the video was at -o. DEMO-0395: a stop while shot moved its
+# picture to -o failed the run with the picture there. Each is a stand-in here:
+# the state save fails, and the stop is sent as the picture is moved.
+cat > "$tmp/placed.py" <<'PLACEDPY'
+import importlib.machinery, importlib.util, os, signal, sys
+loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+real_write, real_replace = d.write_state, d.os.replace
+def write_state(statefile, entry):
+    if entry.get("result") == "ok":
+        raise OSError(28, "No space left on device")
+    real_write(statefile, entry)
+def replace(src, dst, *args, **kwargs):
+    if str(dst).endswith("placed.png"):
+        os.kill(os.getpid(), signal.SIGINT)
+    real_replace(src, dst, *args, **kwargs)
+d.write_state, d.os.replace = write_state, replace
+sys.argv = ["demoreel", *sys.argv[1:]]
+d.main()
+PLACEDPY
+rc=0
+out=$(python3 "$tmp/placed.py" record -n "${GATE_RUN}main" -o "$tmp/placed.mp4" -d 2 \
+          -s 640x480 -- xterm 2>"$tmp/placed.err") || rc=$?
+[ "$rc" -eq 0 ] && [ "$out" = "$tmp/placed.mp4" ] && [ -s "$tmp/placed.mp4" ] || {
+    echo "a recording whose last state save failed exited $rc and printed '$out':" >&2
+    cat "$tmp/placed.err" >&2
+    exit 1
+}
+grep -q "No space left" "$tmp/placed.err" || {
+    echo "a recording whose last state save failed did not say why:" >&2
+    cat "$tmp/placed.err" >&2
+    exit 1
+}
+rc=0
+out=$(XDG_RUNTIME_DIR="$aside_xdg" python3 "$tmp/placed.py" shot -o "$tmp/placed.png" \
+          -s 640x480 -- xterm 2>"$tmp/placed-shot.err") || rc=$?
+[ "$rc" -eq 0 ] && [ "$out" = "$tmp/placed.png" ] && [ -s "$tmp/placed.png" ] || {
+    echo "a shot stopped as its picture was moved exited $rc and printed '$out'," >&2
+    echo "with the picture $( [ -e "$tmp/placed.png" ] && echo at || echo not at ) -o:" >&2
+    cat "$tmp/placed-shot.err" >&2
+    exit 1
+}
+echo "a run whose file is in place prints its path, after a failed state save or a stop"
+
 step "scripted actions reach the app"
 # The sharpest gap the gate had: a scripted click or keystroke that quietly
 # stops landing still produces a valid-looking video of an app sitting there
@@ -11906,6 +12038,12 @@ refused("symbolic link another user made", t / "mine.mp4", "app log", by={"mine.
 # A link's own target can climb, and can go round for ever.
 (t / "dir/back").symlink_to("../other")
 goes_to(t / "other/f.mp4", t / "dir/back/f.mp4")
+# DEMO-0398. ".." after a link climbs from where the link leads, as the kernel
+# does. Folded first, it climbed from the folder the link is in.
+(t / "dir/sub").mkdir()
+(t / "deep").symlink_to(t / "dir/sub")
+goes_to(t / "dir/x.mp4", f"{t}/deep/../x.mp4")
+goes_to(t / "dir/x.mp4", f"{t}/deep/../x.mp4", "app log")
 (t / "loop.mp4").symlink_to("loop.mp4")
 refused("could not write to", t / "loop.mp4")
 

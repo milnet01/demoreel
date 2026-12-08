@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=476 -->
+<!-- ants-roadmap-id-high-water: DEMO=477 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -231,7 +231,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch S4).
   Lanes: gate: recording checks.
 
-- 📋 [DEMO-0381] **A failed take can overwrite a good one when two runs write to the same file at once.**
+- ✅ [DEMO-0381] **A failed take can overwrite a good one when two runs write to the same file at once.**
   Review type: Codebase. Severity: bug. Batch: B1.
   demoreel:2647 - "elif os.path.lexists(output):" then move_into_place,
   which fsyncs and os.replace()s (2627). Check-then-replace: a good run
@@ -241,6 +241,11 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   otherwise.
   Raised by: review-code (2-review-code.md) #8.
   Verified: code read at 2641-2657 and 2606-2632.
+  2026-12-08 (batch B1): a failed take goes to -o by a hard link
+  (link_into_place), which fails on a taken name, so a good take that
+  landed meanwhile is kept and the failed one stays beside it, named. A
+  link refused for another reason falls back to the rename while the
+  name is free; a made-up name is claimed afresh and numbered.
   **Layman:** If two recordings save to the same file name together, the failed one can replace the good one.
   Kind: fix.
   Source: full-review-2026-12-06 (Codebase; batch B1).
@@ -323,7 +328,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B6).
   Lanes: finishing/film.
 
-- 📋 [DEMO-0387] **If saving the run's state fails at the very end, the run crashes and prints no path although the video is saved.**
+- ✅ [DEMO-0387] **If saving the run's state fails at the very end, the run crashes and prints no path although the video is saved.**
   Review type: Codebase. Severity: bug. Batch: B1.
   demoreel:859 - tmp.write_text(json.dumps(entry)) in write_state,
   unhandled; the last call (3285) runs after the take is at -o, before
@@ -333,6 +338,9 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-code (2-review-code.md) #14 (two lanes
   independently).
   Verified: code read at 852-860 and 3283-3289.
+  2026-12-08 (batch B1): the last write_state in record is caught;
+  a note says the state could not be saved and why, and the path is
+  still printed. New message drafted in all 16 catalogs.
   **Layman:** A full or broken disk at the last moment makes demoreel crash without telling you where your finished video is.
   Kind: fix.
   Source: full-review-2026-12-06 (Codebase; batch B1).
@@ -415,7 +423,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B4).
   Lanes: record/display core.
 
-- 📋 [DEMO-0394] **Replacing an old file with no read permission for its owner leaves the new take stranded.**
+- ✅ [DEMO-0394] **Replacing an old file with no read permission for its owner leaves the new take stranded.**
   Review type: Codebase. Severity: bug. Batch: B1.
   demoreel:2619 - os.chmod(part, stat.S_IMODE(old.st_mode)) runs before
   os.open(part, os.O_RDONLY) for fsync (2622); a 0200 or 0000 mode makes
@@ -424,12 +432,15 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   chmod.
   Raised by: review-code (2-review-code.md) #21.
   Verified: code read at 2606-2627.
+  2026-12-08 (batch B1): the old file's mode is set with fchmod
+  through the part's open descriptor, so a 0200 or 0000 mode no longer
+  stops the open for fsync.
   **Layman:** If the old video at the output path was set to unreadable, the new one cannot be put in its place.
   Kind: fix.
   Source: full-review-2026-12-06 (Codebase; batch B1).
   Lanes: output paths.
 
-- 📋 [DEMO-0395] **A stop signal during the last step of shot fails the run after the picture is already saved.**
+- ✅ [DEMO-0395] **A stop signal during the last step of shot fails the run after the picture is already saved.**
   Review type: Codebase. Severity: bug. Batch: B1.
   demoreel:2602 - with signals_held(): return _move_into_place(...); on
   leaving, a held signal runs _exit_on_signal (165-166), which dies
@@ -438,6 +449,9 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   picture as delivered and print it.
   Raised by: review-code (2-review-code.md) #22.
   Verified: code read at 150-166, 2595-2603 and 3436-3466.
+  2026-12-08 (batch B1): a stop held during move_into_place (and
+  link_into_place) is dropped once the file is in place, when that
+  function opened the outermost hold; shot and record print the path.
   **Layman:** Pressing Ctrl+C at the wrong moment can make shot say it failed even though the picture file was written.
   Kind: fix.
   Source: full-review-2026-12-06 (Codebase; batch B1).
@@ -469,7 +483,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B4).
   Lanes: record/display core.
 
-- 📋 [DEMO-0398] **An -o path through a link and ".." lands in a different folder than the system would pick.**
+- ✅ [DEMO-0398] **An -o path through a link and ".." lands in a different folder than the system would pick.**
   Review type: Codebase. Severity: bug. Batch: B1.
   demoreel:2753 - path = Path(os.path.abspath(Path(raw).expanduser()));
   abspath folds ".." lexically before the link is resolved.
@@ -477,6 +491,9 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   the name, or refuse ".." after a link.
   Raised by: review-code (2-review-code.md) #25.
   Verified: code read at 2748-2756.
+  2026-12-08 (batch B1): own_path joins the path to the cwd without
+  folding "..", so walk_links takes ".." after a link as the kernel
+  does. README -o row and SECURITY.md say so.
   **Layman:** A save path like "link/../video.mp4" can put the video somewhere other than where the system would put it.
   Kind: fix.
   Source: full-review-2026-12-06 (Codebase; batch B1).
@@ -1379,7 +1396,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Debt; batch O3).
   Lanes: translation loader.
 
-- 📋 [DEMO-0459] **Output-path helpers: one argument that does two jobs and checks with no stated reason.**
+- ✅ [DEMO-0459] **Output-path helpers: one argument that does two jobs and checks with no stated reason.**
   Review type: Debt. Severity: other. Batch: B1.
   - demoreel:2468 (MEDIUM) - prepare()'s suffix also selects recording
   mode (suffix == ".mp4" at 2472, 2504).
@@ -1392,6 +1409,10 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-readability (4-review-readability.md).
   Verified: every quoted line found at the cited line (scripted check
   over all readability cites); premises as marked in the report.
+  2026-12-08 (batch B1): prepare takes recording=True/False and
+  derives the suffix; own_path refuses a what other than "output" or
+  "app log"; refuse_control_characters says why only -o is checked;
+  _move_into_place is inlined under the hold.
   **Layman:** Some helper functions for where videos are saved have hidden double meanings.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch B1).
@@ -2975,6 +2996,20 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   **Layman:** The event log will say at what second of the video each scripted step happened, so cut points are easy to find.
   Kind: feature.
   Source: peer-request-2026-12-06 (Vestige via claude-config, CFG-0947).
+
+- 📋 [DEMO-0477] **A long XDG_RUNTIME_DIR makes every run fail: the private D-Bus socket's path passes the kernel's 108-byte limit.**
+  Measured 2026-12-08: shot with XDG_RUNTIME_DIR set to a folder of about
+  70 characters failed at start with "dbus-daemon: Failed to start
+  message bus: Socket name too long" (DEMO-0371's bus lives in the run's
+  folder under the state directory). /run/user/<uid> is short, so a
+  desktop session does not meet it; a caller who points
+  XDG_RUNTIME_DIR elsewhere, as the gate's shot_aside does, can.
+  Fix: put the bus socket under a short path of the run's own (or an
+  abstract socket), or refuse early naming the limit. Test: a run with
+  a long XDG_RUNTIME_DIR records.
+  **Layman:** If your system's runtime folder has a long path, recording fails at the start because a socket name gets too long.
+  Kind: fix.
+  Source: found-in-session-2026-12-08 (batch B1 red run).
 
 ## Standing chores
 

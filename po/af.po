@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: af\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 4d08b01afefb6cd7\n"
+"X-Demoreel-Review: reviewed 37ef23fbea205a74\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: die teks {words} is saam met {first} op dieselfde plek op die skerm, en een het 'n band en die ander nie. Tekste wat saam gestapel is, het almal 'n band of geeneen nie."
@@ -1735,3 +1735,6 @@ msgstr "dbus-daemon het nie begin nie, dus sou die toep geen private D-Bus hê n
 
 msgid "To let the app use your desktop's D-Bus instead, run again with {option}."
 msgstr "Om die toep eerder die werkskerm se D-Bus te laat gebruik, voer weer uit met {option}."
+
+msgid "the video is in place, but how the run ended could not be saved in {path}: {reason}."
+msgstr "die video is op sy plek, maar hoe die lopie geëindig het, kon nie in {path} gestoor word nie: {reason}."

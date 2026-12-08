@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ja\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 42339c5edb44a4b1\n"
+"X-Demoreel-Review: reviewed 9c4e673329226c1e\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: テキスト {words} は {first} と同時に同じ位置に表示されますが、一方には帯があり、もう一方にはありません。重ねて並べるテキストは、すべて帯ありか、すべて帯なしのどちらかでなければなりません。"
@@ -1729,3 +1729,6 @@ msgstr "dbus-daemon が起動しなかったため、アプリ専用の D-Bus �
 
 msgid "To let the app use your desktop's D-Bus instead, run again with {option}."
 msgstr "代わりにデスクトップの D-Bus をアプリに使わせるには、{option} を付けて実行し直してください。"
+
+msgid "the video is in place, but how the run ended could not be saved in {path}: {reason}."
+msgstr "動画は所定の場所にありますが、実行の終了状態を {path} に保存できませんでした: {reason}。"

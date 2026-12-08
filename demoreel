@@ -2472,11 +2472,12 @@ def required_programs(gpu, recording, desktop_bus=False):
     return required + ([] if desktop_bus else ["dbus-daemon"])
 
 
-def prepare(a, suffix):
+def prepare(a, recording):
     """What `record` and `shot` both check before starting anything: the tools,
     the app command, the size, and where the output and the app log go.
+    `recording` is True for `record`'s video and False for `shot`'s picture.
     Nothing here runs ffmpeg: `record` asks it once the run can be stopped."""
-    recording = suffix == ".mp4"
+    suffix = ".mp4" if recording else ".png"
     missing = [t for t in required_programs(a.gpu, recording, a.desktop_bus)
                if shutil.which(t) is None]
     if missing:
@@ -2508,7 +2509,7 @@ def prepare(a, suffix):
         die(tr("--size takes a width and a height in pixels, like 1600x1000, "
                "not {size}.", size=repr(a.size)))
     width, height = int(match[1]), int(match[2])
-    if suffix == ".mp4" and (width % 2 or height % 2):
+    if recording and (width % 2 or height % 2):
         die(tr("--size needs even numbers for a video, since H.264 cannot encode "
                "an odd width or height.\n  Try {size}.",
                size=f"{width + width % 2}x{height + height % 2}"))
@@ -2603,65 +2604,114 @@ def move_into_place(part, output):
     lends its mode; one another user planted during the run would otherwise
     choose who can read the take. A name this run made up is never written
     over, and the empty file claiming it goes if the move fails.
+
+    A stop that comes during the move waits for it, and is dropped once the
+    file is in place: the file is the caller's then, so the run goes on to say
+    where it is (DEMO-0395).
     """
+    global _signal_held  # noqa: PLW0603 - dropped once the file is delivered
+    outermost = not _signals_held
     # Held, so a stop between the claim and the move cannot leave the empty
     # file claiming the name: a failed run writes nothing at -o.
     with signals_held():
-        return _move_into_place(part, output)
+        claimed = mode = None
+        try:
+            if output in made_up_outputs:
+                planned, output = output, claim_free_name(output)
+                claimed = output
+                if output != planned:
+                    note(tr("{taken} was taken by the time the file was ready, so the "
+                            "file is {output}.", taken=planned, output=output))
+            else:
+                with contextlib.suppress(FileNotFoundError):
+                    old = os.lstat(output)
+                    if stat.S_ISREG(old.st_mode) and old.st_uid == os.getuid():
+                        mode = stat.S_IMODE(old.st_mode)
+            # On disk before it replaces the last good take, and the rename on
+            # disk after: a power cut otherwise can leave that take empty. The
+            # mode is set through the open file, since one its owner cannot
+            # read would stop the open (DEMO-0394).
+            fd = os.open(part, os.O_RDONLY | os.O_CLOEXEC)
+            try:
+                if mode is not None:
+                    os.fchmod(fd, mode)
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+            os.replace(part, output)
+            sync_folder(output)
+        except OSError as exc:
+            if claimed is not None:
+                claimed.unlink(missing_ok=True)
+            die(tr("could not write to {path}: {reason}.", path=output, reason=exc.strerror))
+        if outermost:
+            _signal_held = None
+    return output
 
 
-def _move_into_place(part, output):
-    claimed = None
-    try:
-        if output in made_up_outputs:
-            planned, output = output, claim_free_name(output)
-            claimed = output
-            if output != planned:
-                note(tr("{taken} was taken by the time the file was ready, so the "
-                        "file is {output}.", taken=planned, output=output))
-        else:
-            with contextlib.suppress(FileNotFoundError):
-                old = os.lstat(output)
-                if stat.S_ISREG(old.st_mode) and old.st_uid == os.getuid():
-                    os.chmod(part, stat.S_IMODE(old.st_mode))
-        # On disk before it replaces the last good take, and the rename on disk
-        # after: a power cut otherwise can leave that take empty.
-        fd = os.open(part, os.O_RDONLY | os.O_CLOEXEC)
+def sync_folder(path):
+    """Put the folder holding path on disk, where the filesystem can."""
+    with contextlib.suppress(OSError):  # not every filesystem syncs a folder
+        fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
         try:
             os.fsync(fd)
         finally:
             os.close(fd)
-        os.replace(part, output)
-        with contextlib.suppress(OSError):  # not every filesystem syncs a folder
-            fd = os.open(output.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
-            try:
-                os.fsync(fd)
-            finally:
-                os.close(fd)
-    except OSError as exc:
-        if claimed is not None:
-            claimed.unlink(missing_ok=True)
-        die(tr("could not write to {path}: {reason}.", path=output, reason=exc.strerror))
-    return output
 
 
 def keep_failed_take(part, output):
     """What a failed recording leaves: its file at -o, as README promises, unless
     a file is there already, which stays as it was: that is the last good take.
-    Then the part stays beside it, and this says where."""
+    Then the part stays beside it, and this says where. A name this run made
+    up is claimed afresh, and numbered if another run took it."""
     if not has_data(part):
         part.unlink(missing_ok=True)
-    elif os.path.lexists(output):
-        note(tr("{output} was left as it was, and this run's video is in {part}.",
-                output=output, part=part))
-    else:
-        # What went wrong first is what the run ends on, so the move's own
-        # failure is not raised; but the take is then still in the part.
-        try:
+        return
+    # What went wrong first is what the run ends on, so the move's own
+    # failure is not raised; but the take is then still in the part.
+    with contextlib.suppress(SystemExit):
+        if output in made_up_outputs:
             move_into_place(part, output)
-        except SystemExit:
-            note(tr("{output} was left as it was, and this run's video is in {part}.",
-                    output=output, part=part))
+            return
+        if link_into_place(part, output):
+            return
+    note(tr("{output} was left as it was, and this run's video is in {part}.",
+            output=output, part=part))
+
+
+def link_into_place(part, output):
+    """Put part at output only while nothing is there, and say whether it went.
+
+    A hard link fails on a name that is taken, so a good take another run moved
+    there after a look is kept; a rename would replace it (DEMO-0381). Where a
+    link cannot be made, as on a disk without them, a name still free gets
+    move_into_place's rename. As there, a stop during it is dropped once the
+    file is in place.
+    """
+    global _signal_held  # noqa: PLW0603 - dropped once the file is delivered
+    outermost = not _signals_held
+    with signals_held():
+        with contextlib.suppress(OSError):  # a part it cannot open fails the link too
+            fd = os.open(part, os.O_RDONLY | os.O_CLOEXEC)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        try:
+            os.link(part, output)
+        except FileExistsError:
+            return False
+        except OSError:
+            if os.path.lexists(output):
+                return False
+            move_into_place(part, output)
+        else:
+            with contextlib.suppress(OSError):  # the take is at output either way
+                part.unlink()
+            sync_folder(output)
+        if outermost:
+            _signal_held = None
+    return True
 
 
 # As many links as one path may go through, which is the kernel's own limit.
@@ -2741,7 +2791,8 @@ def refuse_link(path, link, what, is_name_given):
 
 def refuse_control_characters(path, what):
     """-o is printed as it is on stdout, so it holds nothing a terminal or a
-    view of text would obey (DEMO-0374)."""
+    view of text would obey (DEMO-0374). The app log's path is checked by
+    nothing here: stdout never prints it."""
     if what == "output" and UNSAFE_IN_PATH.search(str(path)):
         die(tr("the output path {path} holds a control character or a text-direction "
                "character, which demoreel cannot pass on safely.\n  Choose another path.",
@@ -2758,9 +2809,13 @@ def own_path(raw, what):
     device is not, so --app-log /dev/null works. -o takes an ordinary file or
     nothing, since a finished file replaces what is there. A link or file planted
     after this check is for the writer to meet; SECURITY.md says what that
-    leaves. `what` is "output" or "app log".
+    leaves. `what` is "output" or "app log", and words each refusal.
     """
-    path = Path(os.path.abspath(Path(raw).expanduser()))
+    if what not in ("output", "app log"):
+        raise ValueError(f"own_path takes 'output' or 'app log', not {what!r}")
+    # Joined, not folded: ".." after a link climbs from where the link leads,
+    # as the kernel does, so walk_links is the one to take it (DEMO-0398).
+    path = Path.cwd() / Path(raw).expanduser()
     refuse_control_characters(path, what)
     # `--app-log >(cmd)` names one of this run's own descriptors. /dev/fd and
     # /proc/self are the system's, but inside a container /proc/self belongs to
@@ -3263,7 +3318,7 @@ def cmd_record(a):
     if a.events:
         start_events()
     check_name(a.name)
-    command, width, height, output, applog = prepare(a, ".mp4")
+    command, width, height, output, applog = prepare(a, recording=True)
 
     # SIGHUP is a closed terminal: finish the video as for Ctrl+C, rather
     # than dying where we stand and leaking the display (DEMO-0115).
@@ -3390,7 +3445,13 @@ def cmd_record(a):
     for stale in (logpath, displaylog):
         stale.unlink(missing_ok=True)  # only worth keeping when something failed
     # With the path it ended at, which `stop` prints: a made-up name can change.
-    write_state(statefile, dict(state, output=str(output), result="ok"))
+    # The video is in place by now, so a failure here still ends on its path
+    # (DEMO-0387).
+    try:
+        write_state(statefile, dict(state, output=str(output), result="ok"))
+    except OSError as exc:
+        note(tr("the video is in place, but how the run ended could not be saved "
+                "in {path}: {reason}.", path=statefile, reason=exc.strerror))
     if a.events:
         emit("done", path=str(output))
     else:
@@ -3508,7 +3569,7 @@ def cmd_shot(a):
     goes to output, cut to --region if there is one, so a failed shot writes
     nothing there.
     """
-    command, width, height, output, applog = prepare(a, ".png")
+    command, width, height, output, applog = prepare(a, recording=False)
     region = shot_region(a.region, width, height)
     appout = open_app_log(applog)
     rundir = Path(tempfile.mkdtemp(prefix="shot-", dir=state_dir()))

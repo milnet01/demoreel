@@ -440,6 +440,9 @@ msgstr ""
 msgid "the sound track is silent: the app made no sound that reached demoreel."
 msgstr ""
 
+msgid "the video is in place, but how the run ended could not be saved in {path}: {reason}."
+msgstr ""
+
 msgid "could not take the picture."
 msgstr ""
 

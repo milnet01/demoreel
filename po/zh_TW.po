@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: zh_TW\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 1d8980dd203b4453\n"
+"X-Demoreel-Review: reviewed 62fde9bf1ed5d6e5\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}：文字 {words} 與 {first} 同時顯示在同一位置，但一個有底色帶，另一個沒有。疊在一起的文字要嘛都有底色帶，要嘛都沒有。"
@@ -1729,3 +1729,6 @@ msgstr "dbus-daemon 未能啟動，因此應用程式將沒有私有的 D-Bus。
 
 msgid "To let the app use your desktop's D-Bus instead, run again with {option}."
 msgstr "若要讓應用程式改用桌面的 D-Bus，請加上 {option} 重新執行。"
+
+msgid "the video is in place, but how the run ended could not be saved in {path}: {reason}."
+msgstr "影片已就位，但無法將本次執行的結束情況儲存到 {path}：{reason}。"

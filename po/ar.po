@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ar\n"
 "Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
-"X-Demoreel-Review: reviewed c5bb1558b729e140\n"
+"X-Demoreel-Review: reviewed c79f76389c0d4052\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: النص {words} يظهر مع {first} في المكان نفسه، وأحدهما له شريط والآخر بلا شريط. النصوص المكدّسة معًا لها كلها شريط أو لا شريط لأيٍّ منها."
@@ -1759,3 +1759,6 @@ msgstr "لم يبدأ dbus-daemon، فلن يكون للتطبيق D-Bus خاص.
 
 msgid "To let the app use your desktop's D-Bus instead, run again with {option}."
 msgstr "للسماح للتطبيق باستخدام D-Bus الخاص بسطح مكتبك بدلًا من ذلك، شغّله مجددًا مع {option}."
+
+msgid "the video is in place, but how the run ended could not be saved in {path}: {reason}."
+msgstr "الفيديو في مكانه، لكن تعذّر حفظ طريقة انتهاء التشغيل في {path}: {reason}."
