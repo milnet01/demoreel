@@ -9852,6 +9852,75 @@ sys.exit(1 if bad else 0)
 EOF
 echo "each Exec value gives the argv the specification says"
 
+step "the window: reading the menus"
+# DEMO-0401, DEMO-0402, DEMO-0404. Only a regular file is read as an entry, so
+# a pipe named .desktop cannot hang the list. A relative folder in
+# XDG_DATA_HOME or XDG_DATA_DIRS is ignored, as the XDG Base Directory
+# Specification says. A name is looked up in the Desktop Entry
+# Specification's order: lang_COUNTRY@MODIFIER, lang_COUNTRY, lang@MODIFIER,
+# lang.
+rm -rf "$tmp/menus"
+mkdir -p "$tmp/menus"
+python3 - "$tmp/menus" <<'EOF'
+import importlib.machinery, importlib.util, os, signal, sys
+loader = importlib.machinery.SourceFileLoader("demoreel", os.path.abspath("./demoreel"))
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+root = sys.argv[1]
+
+
+def entry(folder, name, *lines):
+    os.makedirs(os.path.join(folder, "applications"), exist_ok=True)
+    with open(os.path.join(folder, "applications", name), "w", encoding="utf-8") as f:
+        f.write("[Desktop Entry]\nType=Application\n" + "".join(f"{line}\n" for line in lines))
+
+
+home, share, piped = (os.path.join(root, name) for name in ("home", "share", "piped"))
+entry(home, "named.desktop", "Exec=named", "Name=English", "Name[de]=Deutsch",
+      "Name[de@euro]=Euro", "Name[de_AT]=Österreich")
+entry(share, "plain.desktop", "Exec=plain", "Name=Plain")
+entry(piped, "after.desktop", "Exec=after", "Name=After")
+os.mkfifo(os.path.join(piped, "applications", "a-pipe.desktop"))
+os.chdir(root)
+entry("relative", "stray.desktop", "Exec=stray", "Name=Stray")
+os.environ["HOME"] = os.path.join(root, "nohome")
+rows = [
+    ({"LC_ALL": "de_AT.UTF-8@euro"}, ["Plain", "Österreich"]),
+    ({"LC_ALL": "de_DE.UTF-8@euro"}, ["Euro", "Plain"]),
+    ({"LC_ALL": "C.UTF-8", "LANGUAGE": "de_AT"}, ["English", "Plain"]),
+    ({"XDG_DATA_DIRS": f"relative:{share}"}, ["English", "Plain"]),
+    ({"XDG_DATA_HOME": "relative"}, ["Plain"]),
+    ({"XDG_DATA_HOME": piped}, ["After", "Plain"]),
+]
+bad = []
+
+
+class Hung(BaseException):
+    """Not an OSError, which the reader would take as an unreadable file."""
+
+
+def hung(*_):
+    raise Hung
+
+
+signal.signal(signal.SIGALRM, hung)
+for env, want in rows:
+    env = {"XDG_DATA_HOME": home, "XDG_DATA_DIRS": share, "LC_ALL": "C.UTF-8", **env}
+    signal.alarm(10)
+    try:
+        got = sorted(name for name, _ in d.window_apps(env))
+    except Hung:
+        got = "nothing: it hung"
+    signal.alarm(0)
+    if got != want:
+        bad.append(f"under {env} the list holds {got}, not {want}")
+for line in bad:
+    print(line, file=sys.stderr)
+sys.exit(1 if bad else 0)
+EOF
+echo "a pipe hangs nothing, a relative folder is not read, and names follow the"
+echo "Desktop Entry Specification's order"
+
 # The window built offscreen, its event loop replaced by checks: one of names,
 # pseudo, rtl, remembers, steps or focus (DEMO-0086 INV-9, INV-11, INV-12,
 # INV-14 and INV-15, DEMO-0088).
@@ -10055,6 +10124,110 @@ def check_focus(window):
                        f"not to Stop and then {name_of(last)!r}")
 
 
+def check_stop_fails(window):
+    """DEMO-0384: a stop child that cannot start leaves Stop, and closing the
+    window, working."""
+    window.command.setText("xclock")
+    window.script = os.environ["STANDIN_LONG"]
+    window.start_run()
+    settle(lambda: window.record_child is not None
+           and window.record_child.state() == QtCore.QProcess.ProcessState.Running, 5)
+    made = window.child
+
+    def broken(args):
+        process = made(args)
+        process.setProgram(os.environ["STANDIN_LONG"] + ".missing")
+        return process
+
+    window.child = broken
+    window.close()
+    settle(lambda: window.stop_child is None, 5)
+    if window.stop_child is not None or window.closing:
+        bad.append("a stop that could not start left the window waiting on it")
+    elif "No such file" not in window.status.text():
+        bad.append(f"a stop that could not start was not reported: {window.status.text()!r}")
+    window.child = made
+    window.stop_run()
+    if window.stop_child is None:
+        bad.append("after a stop that could not start, Stop does nothing")
+    settle(lambda: window.stop_child is None, 5)
+    window.close()
+    if "before the window closes" not in window.status.text():
+        bad.append(f"closing during a run says {window.status.text()!r}")
+    window.record_child.kill()
+    settle(lambda: window.record_child is None and window.stop_child is None, 10)
+
+
+def check_crash(window):
+    """DEMO-0414: a record child that crashed is said to have, with no exit
+    status, which means nothing after a crash."""
+    window.command.setText("xclock")
+    run_with(window, os.environ["STANDIN_CRASH"])
+    text = window.error.toPlainText()
+    if "exit status" in text or "crash" not in text or "last words" not in text:
+        bad.append(f"after a crash the window says {text!r}")
+
+
+def check_folder(window):
+    """DEMO-0403, INV-13: the folder is judged off the window's thread, and
+    Record follows what it found."""
+    import threading
+    window.command.setText("xclock")
+    on_main = []
+
+    def spy(function):
+        def spied(*args, **kwargs):
+            if threading.current_thread() is threading.main_thread():
+                on_main.append(function.__name__)
+            return function(*args, **kwargs)
+        return spied
+
+    real = os.stat, os.path.isdir, os.path.exists, os.access, os.scandir, os.listdir
+    os.stat, os.path.isdir, os.path.exists, os.access, os.scandir, os.listdir = map(spy, real)
+    try:
+        here = os.path.dirname(os.environ["STANDIN"])
+        for folder, works in ((os.path.join(here, "missing"), False), (here, True)):
+            window.folder.setText(folder)
+            settle(lambda: window.record.isEnabled() == works
+                   and window.folder_problem.isVisibleTo(window) != works, 5)
+            if window.record.isEnabled() != works:
+                bad.append(f"Record is {'dis' if works else 'en'}abled for the folder {folder}")
+    finally:
+        os.stat, os.path.isdir, os.path.exists, os.access, os.scandir, os.listdir = real
+    if on_main:
+        bad.append(f"the folder was looked at on the window's thread: {sorted(set(on_main))}")
+    # Record waits while a look is out, and a folder typed meanwhile is looked
+    # at once that look answers.
+    gate, isdir = threading.Event(), os.path.isdir
+
+    def slow(path):
+        gate.wait(10)
+        return isdir(path)
+
+    os.path.isdir = slow
+    try:
+        window.folder.setText(os.path.join(here, "also-missing"))
+        QtWidgets.QApplication.processEvents()
+        window.folder.setText(os.path.dirname(here))
+        QtWidgets.QApplication.processEvents()
+        if window.record.isEnabled():
+            bad.append("Record is enabled before the folder has been looked at")
+        gate.set()
+        settle(window.record.isEnabled, 5)
+        if not window.record.isEnabled():
+            bad.append("a folder typed while a look was out was never looked at")
+    finally:
+        gate.set()
+        os.path.isdir = isdir
+
+
+def check_apps(window):
+    """DEMO-0404: the list is in the language's order, not by code point."""
+    names = [window.apps.item(row).text() for row in range(window.apps.count())]
+    if names != ["Äpfel", "beta", "Zebra"]:
+        bad.append(f"the list runs {names}, not Äpfel, beta, Zebra")
+
+
 def check(*_):
     window = next(w for w in QtWidgets.QApplication.topLevelWidgets() if hasattr(w, "said"))
     settle(window.apps.isEnabled)
@@ -10070,6 +10243,14 @@ def check(*_):
         check_steps(window)
     elif mode == "focus":
         check_focus(window)
+    elif mode == "stopfails":
+        check_stop_fails(window)
+    elif mode == "crash":
+        check_crash(window)
+    elif mode == "folder":
+        check_folder(window)
+    elif mode == "apps":
+        check_apps(window)
     window.close()
     return 0
 
@@ -10211,6 +10392,39 @@ EOF
     echo "from Record, focus goes to Stop, then to Open the video or to the error"
 else
     skipped "PySide6 cannot be imported, so the window was not built to follow its focus"
+fi
+
+step "the window: a run or a stop that goes wrong"
+# DEMO-0384, DEMO-0403, DEMO-0404, DEMO-0414. A stop that cannot start is
+# reported and leaves Stop working; a crashed run says so; the folder is looked
+# at off the window's thread; the app list is in the language's order.
+if [ -n "$have_pyside" ]; then
+    cat >"$tmp/standin-long.py" <<'EOF'
+import sys, time
+if sys.argv[1:2] != ["stop"]:
+    time.sleep(30)
+EOF
+    cat >"$tmp/standin-crash.py" <<'EOF'
+import os, signal, sys
+open(sys.argv[0] + ".got", "w").write('{"argv": [], "stdin": ""}')
+print("last words", file=sys.stderr, flush=True)
+os.kill(os.getpid(), signal.SIGKILL)
+EOF
+    window_check stopfails ./demoreel LC_ALL=C.UTF-8 STANDIN_LONG="$tmp/standin-long.py"
+    window_check crash ./demoreel LC_ALL=C.UTF-8 STANDIN_CRASH="$tmp/standin-crash.py"
+    window_check folder ./demoreel LC_ALL=C.UTF-8 STANDIN="$tmp/standin.py"
+    rm -rf "$tmp/apps-order"
+    mkdir -p "$tmp/apps-order/applications"
+    for name in Zebra Äpfel beta; do
+        printf '[Desktop Entry]\nType=Application\nExec=true\nName=%s\n' "$name" \
+            >"$tmp/apps-order/applications/$name.desktop"
+    done
+    window_check apps ./demoreel LC_ALL=en_US.UTF-8 XDG_DATA_HOME="$tmp/apps-order" \
+        XDG_DATA_DIRS="$tmp/apps-order/none"
+    echo "a failed stop is reported, a crash is named, the folder is judged off"
+    echo "the window's thread, and the apps are in the language's order"
+else
+    skipped "PySide6 cannot be imported, so the window's failures were not built"
 fi
 
 step "the window: recorded by demoreel, Record and Stop pressed"

@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: zh_TW\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 2ba496ebf6c0f728\n"
+"X-Demoreel-Review: reviewed 7d868e2567a7a605\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}：文字 {words} 與 {first} 同時顯示在同一位置，但一個有底色帶，另一個沒有。疊在一起的文字要嘛都有底色帶，要嘛都沒有。"
@@ -1741,3 +1741,10 @@ msgstr "無法判斷此 ffmpeg 是否有 libx264：查詢失敗。"
 
 msgid "could not tell whether this ffmpeg can read from a sound server: asking it failed."
 msgstr "無法判斷此 ffmpeg 能否從聲音伺服器讀取：查詢失敗。"
+
+msgid "The recording crashed or was killed before it finished. What it printed:"
+msgstr "錄影在完成前當機或被強制終止。它輸出的內容："
+
+#. translators: {reason} is the system's own, such as "No such file or directory".
+msgid "The recording could not be stopped: {reason}"
+msgstr "無法停止錄影：{reason}"

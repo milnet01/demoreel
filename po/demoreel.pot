@@ -669,11 +669,18 @@ msgstr ""
 msgid "Stopping…"
 msgstr ""
 
+#. translators: {reason} is the system's own, such as "No such file or directory".
+msgid "The recording could not be stopped: {reason}"
+msgstr ""
+
 #. translators: {time} is the time recorded so far, minutes:seconds, such as 1:05.
 msgid "recording for {time}"
 msgstr ""
 
 msgid "Finishing the video…"
+msgstr ""
+
+msgid "The recording crashed or was killed before it finished. What it printed:"
 msgstr ""
 
 msgid "The recording ended without saying how, with exit status {status}. What it printed:"

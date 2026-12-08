@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: he\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 82b4dece4343bc2b\n"
+"X-Demoreel-Review: reviewed b7029eda270e5616\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: הטקסט {words} מוצג יחד עם {first} באותו מקום, ולאחד יש פס ולשני אין. לטקסטים שנערמים יחד יש פס לכולם או לאף אחד."
@@ -1747,3 +1747,10 @@ msgstr "לא ניתן היה לדעת אם ל־ffmpeg הזה יש libx264: הב�
 
 msgid "could not tell whether this ffmpeg can read from a sound server: asking it failed."
 msgstr "לא ניתן היה לדעת אם ה־ffmpeg הזה יכול לקרוא משרת קול: הבדיקה נכשלה."
+
+msgid "The recording crashed or was killed before it finished. What it printed:"
+msgstr "ההקלטה קרסה או הופסקה בכוח לפני שהסתיימה. מה שהיא הדפיסה:"
+
+#. translators: {reason} is the system's own, such as "No such file or directory".
+msgid "The recording could not be stopped: {reason}"
+msgstr "לא ניתן לעצור את ההקלטה: {reason}"

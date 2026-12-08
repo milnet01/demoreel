@@ -283,7 +283,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B3).
   Lanes: record/display core.
 
-- 📋 [DEMO-0384] **In the window, a Stop that fails to start leaves Stop and closing the window dead.**
+- ✅ [DEMO-0384] **In the window, a Stop that fails to start leaves Stop and closing the window dead.**
   Review type: Codebase. Severity: bug. Batch: B5.
   demoreel:4225 - self.stop_child.finished.connect(self.stop_ended);
   only the record child connects errorOccurred (4200). A start failure
@@ -527,7 +527,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B3).
   Lanes: record/display core.
 
-- 📋 [DEMO-0401] **A .desktop entry that is a pipe makes the window's app list hang forever.**
+- ✅ [DEMO-0401] **A .desktop entry that is a pipe makes the window's app list hang forever.**
   Review type: Codebase. Severity: bug. Batch: B5.
   demoreel:3779 - with open(path, "rb") as file:; os.walk (3809) lists
   FIFOs, and nothing checks for a regular file before open.
@@ -540,7 +540,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B5).
   Lanes: window.
 
-- 📋 [DEMO-0402] **Relative entries in XDG_DATA_HOME or XDG_DATA_DIRS are read from the current folder.**
+- ✅ [DEMO-0402] **Relative entries in XDG_DATA_HOME or XDG_DATA_DIRS are read from the current folder.**
   Review type: Codebase. Severity: bug. Batch: B5.
   demoreel:3804 - dirs = [home, *(d for d in (env.get("XDG_DATA_DIRS")
   or ...).split(":") if d)]; no absolute-path filter.
@@ -552,7 +552,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B5).
   Lanes: window.
 
-- 📋 [DEMO-0403] **The window checks the folder on disk at every form change, on its own screen thread.**
+- ✅ [DEMO-0403] **The window checks the folder on disk at every form change, on its own screen thread.**
   Review type: Codebase. Severity: bug. Batch: B5.
   demoreel:4114 - None if os.path.isdir(folder) else tr("This is not a
   folder.")); runs on the GUI thread at every change, against DEMO-0086
@@ -567,7 +567,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B5).
   Lanes: window.
 
-- 📋 [DEMO-0404] **The window's app list sorts by code point and picks translated names in the wrong order.**
+- ✅ [DEMO-0404] **The window's app list sorts by code point and picks translated names in the wrong order.**
   Review type: Codebase. Severity: bug. Batch: B5.
   demoreel:3827 and 3824 - sorted(apps, key=lambda app:
   app[0].casefold()); Name[{c}] for c in languages follows gettext's
@@ -703,7 +703,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Debt; batch B4).
   Lanes: record/display core.
 
-- 📋 [DEMO-0414] **After the recording crashes, the window shows a meaningless exit status.**
+- ✅ [DEMO-0414] **After the recording crashes, the window shows a meaningless exit status.**
   Review type: Debt. Severity: bug. Batch: B5.
   demoreel:4292 - tr("The recording ended without saying how, with exit
   status {status}. ...", status=status); run_ended(self, status,
@@ -1444,7 +1444,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Debt; batch O3).
   Lanes: record/display core.
 
-- 📋 [DEMO-0461] **Window code: a misleading function-name rule and two confusing names.**
+- ✅ [DEMO-0461] **Window code: a misleading function-name rule and two confusing names.**
   Review type: Debt. Severity: other. Batch: B5.
   - demoreel:3704 (MEDIUM, refactor) - the comment says every window_*
   function is the window's; five (1176, 1186, 1191, 6611, 6636) are

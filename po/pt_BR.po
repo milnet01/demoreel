@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: pt_BR\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
-"X-Demoreel-Review: reviewed 5bdfcd8c7fe86bf6\n"
+"X-Demoreel-Review: reviewed 360dfedbc8060d69\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: o texto {words} está na tela com {first} no mesmo lugar, e um tem faixa e o outro não. Textos empilhados juntos têm todos faixa ou nenhum tem."
@@ -1747,3 +1747,10 @@ msgstr "não foi possível saber se este ffmpeg tem libx264: a consulta falhou."
 
 msgid "could not tell whether this ffmpeg can read from a sound server: asking it failed."
 msgstr "não foi possível saber se este ffmpeg consegue ler de um servidor de som: a consulta falhou."
+
+msgid "The recording crashed or was killed before it finished. What it printed:"
+msgstr "A gravação parou inesperadamente ou foi encerrada à força antes de terminar. O que ela imprimiu:"
+
+#. translators: {reason} is the system's own, such as "No such file or directory".
+msgid "The recording could not be stopped: {reason}"
+msgstr "Não foi possível parar a gravação: {reason}"

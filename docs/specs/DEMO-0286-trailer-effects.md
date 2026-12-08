@@ -146,7 +146,7 @@ from the matching `THEMES` entry. All sizes follow the frame.
   beside the names, read by `text_filters`' `dark` test. Without it, the test reads a name
   as a colour.
 - **`background_source` still returns one lavfi source**, now possibly a whole graph ending
-  in `[out0]`, so `scene_graph` and `window_graph` do not change. Each picture is drawn once
+  in `[out0]`, so `scene_graph` and `scene_window_graph` do not change. Each picture is drawn once
   with `geq`, repeated with `loop`, and bounded by `trim=end_frame`, keeping both rules of
   `.claude/rules/finishing-commands.md`.
 - **The same script makes the same film.** A gradient takes `seed` from the scene's number,

@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: nl\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 480fbc0749b0baa1\n"
+"X-Demoreel-Review: reviewed 27ab887bb40b8fb7\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: de tekst {words} staat tegelijk met {first} op dezelfde plek, en de ene heeft een band en de andere niet. Gestapelde teksten hebben allemaal een band of geen van alle."
@@ -1747,3 +1747,10 @@ msgstr "kon niet vaststellen of deze ffmpeg libx264 heeft: het navragen is mislu
 
 msgid "could not tell whether this ffmpeg can read from a sound server: asking it failed."
 msgstr "kon niet vaststellen of deze ffmpeg van een geluidsserver kan lezen: het navragen is mislukt."
+
+msgid "The recording crashed or was killed before it finished. What it printed:"
+msgstr "De opname is gecrasht of geforceerd beëindigd voordat ze klaar was. Wat ze afdrukte:"
+
+#. translators: {reason} is the system's own, such as "No such file or directory".
+msgid "The recording could not be stopped: {reason}"
+msgstr "De opname kon niet worden gestopt: {reason}"

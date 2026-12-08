@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ar\n"
 "Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
-"X-Demoreel-Review: reviewed ab7016209f478a85\n"
+"X-Demoreel-Review: reviewed 3ef2a69750fa3fd3\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: النص {words} يظهر مع {first} في المكان نفسه، وأحدهما له شريط والآخر بلا شريط. النصوص المكدّسة معًا لها كلها شريط أو لا شريط لأيٍّ منها."
@@ -1771,3 +1771,10 @@ msgstr "تعذّر معرفة ما إذا كان ffmpeg هذا يحتوي على
 
 msgid "could not tell whether this ffmpeg can read from a sound server: asking it failed."
 msgstr "تعذّر معرفة ما إذا كان ffmpeg هذا يستطيع القراءة من خادم صوت: فشل الاستعلام عنه."
+
+msgid "The recording crashed or was killed before it finished. What it printed:"
+msgstr "تعطّل التسجيل أو أُوقف قسرًا قبل أن ينتهي. ما طبعه:"
+
+#. translators: {reason} is the system's own, such as "No such file or directory".
+msgid "The recording could not be stopped: {reason}"
+msgstr "تعذّر إيقاف التسجيل: {reason}"

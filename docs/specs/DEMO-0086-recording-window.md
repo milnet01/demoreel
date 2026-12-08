@@ -197,11 +197,16 @@ error text.
 ### 4.5 Installed applications, and Flatpak
 
 The list reads `applications/` under `XDG_DATA_HOME` and each `XDG_DATA_DIRS`
-entry, defaults as the XDG Base Directory spec gives them. Flatpak apps are
+entry, defaults as the XDG Base Directory spec gives them, and a relative
+entry is ignored, as it says. Flatpak apps are
 there because Flatpak puts its `exports/share` directories in
 `XDG_DATA_DIRS`. An entry is listed when it is `Type=Application`, not
-`NoDisplay=true` or `Hidden=true`, and its `Exec` parses. The first file found
-for a desktop-file id wins, as the spec orders them.
+`NoDisplay=true` or `Hidden=true`, and its `Exec` parses. Only a regular file
+is read, so a pipe named `.desktop` cannot hold the list. The first file found
+for a desktop-file id wins, as the spec orders them. A name is looked up in
+the Desktop Entry Specification's order, `lang_COUNTRY@MODIFIER`,
+`lang_COUNTRY`, `lang@MODIFIER`, `lang`, and the list is sorted in the
+order of the user's language (`QCollator`), not by code point.
 
 `exec_to_argv(value) -> list[str] | None` turns an `Exec` value into argv,
 by the Desktop Entry Specification's rules
@@ -387,7 +392,9 @@ fallback, which the person can type into the field.
 - **INV-13** — Nothing on the window's thread waits on a child or a file.
   *Test:* the step of INV-6 also finds no `subprocess.run`, `.wait(`,
   `.communicate(`, `waitForFinished` or `waitForReadyRead` in the window's
-  functions.
+  functions, and step `the window: a run or a stop that goes wrong` finds no
+  `os.stat`, `isdir` or `exists` on the window's thread while the folder
+  field changes.
   *Breaks when:* a run, a stop or the app list is read synchronously. Partial:
   a slow call by another name escapes the walk; DEMO-0253 measures the rest.
 
@@ -419,11 +426,15 @@ fallback, which the person can type into the field.
 - **The child cannot start** (the interpreter has gone): the window shows
   `QProcess`'s own error and enables Record again.
 - **The child exits with no final event** (argparse error, SIGKILL): the
-  window shows the stderr it collected and the exit status.
+  window shows the stderr it collected and the exit status, or, after a crash
+  or a signal, that it crashed or was killed, since its exit status then means
+  nothing.
 - **A stdout line that is not JSON:** a demoreel bug by INV-2. The window shows
   it as text and goes on reading.
 - **Stop's own child fails** (the run had already ended): the record child's
   final event decides what the window shows.
+- **Stop's own child cannot start:** the window says why, and Stop and
+  closing the window work again.
 - **The window is killed:** INV-10. Each run finishes its video, and its
   state file lets `demoreel stop` read how it ended.
 - **No `MoviesLocation` folder:** the home folder.
@@ -508,7 +519,7 @@ window whose Stop was not connected.
 | INV-10 | `ci.sh` step `record --events: a run outlives its parent` |
 | INV-11 | `ci.sh` step `the window: every control is named and reachable` |
 | INV-12 | `ci.sh` step `the window: every control is named and reachable`, under the pseudo-locale |
-| INV-13 | Partial: `ci.sh` step `the window: no shell` names the known blocking calls only |
+| INV-13 | Partial: `ci.sh` step `the window: no shell` names the known blocking calls only; `the window: a run or a stop that goes wrong` watches the folder check |
 | INV-14 | `ci.sh` step `the window: every control is named and reachable` |
 | INV-15 | Partial: `ci.sh` step `the window: focus follows the run` checks where focus goes; the announcements, an AT-SPI listener run once by DEMO-0090 |
 | § 4.6, no fixed sizes | **nothing** automatic — DEMO-0090's check by hand under the magnifier, 2026-11-18 |

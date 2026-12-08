@@ -13,6 +13,7 @@ import ctypes
 import errno
 import fcntl
 import fractions
+import functools
 import itertools
 import json
 import math
@@ -564,8 +565,11 @@ def load_catalog(path, code):
     return code, book, messages, review[1] if review else "draft"
 
 
-def chosen_languages(env):
+def chosen_languages(env, desktop=False):
     """The catalog codes to try, best first; [] means English (§ 4.4).
+    With `desktop`, a language with a country and a modifier is tried in the
+    Desktop Entry Specification's order instead, lang_COUNTRY before
+    lang@MODIFIER (DEMO-0404).
 
     The C rule comes first, as in GNU gettext: under LC_ALL=C nothing is
     translated whatever LANGUAGE says. Python's gettext.find reads LANGUAGE
@@ -582,9 +586,14 @@ def chosen_languages(env):
         base, _, modifier = name.partition("@")
         language, _, country = base.partition(".")[0].partition("_")
         modifier = f"@{modifier}" if modifier else ""
-        codes += ([f"{language}_{country}{modifier}", f"{language}{modifier}",
-                   f"{language}_{country}", language] if country
-                  else [f"{language}{modifier}", language])
+        if not country:
+            codes += [f"{language}{modifier}", language]
+        elif desktop:
+            codes += [f"{language}_{country}{modifier}", f"{language}_{country}",
+                      f"{language}{modifier}", language]
+        else:
+            codes += [f"{language}_{country}{modifier}", f"{language}{modifier}",
+                      f"{language}_{country}", language]
     return list(dict.fromkeys(codes))
 
 
@@ -1185,7 +1194,7 @@ def xdotool(env, *args, check=False, stdin_text=None):
     return done
 
 
-def window_geometry(env, wid):
+def app_window_geometry(env, wid):
     """(x, y, width, height), or None if the window vanished before the query."""
     out = xdotool(env, "getwindowgeometry", "--shell", wid).stdout
     dims = dict(line.split("=", 1) for line in out.split() if "=" in line)
@@ -1195,12 +1204,12 @@ def window_geometry(env, wid):
         return None
 
 
-def window_area(env, wid):
-    geometry = window_geometry(env, wid)
+def app_window_area(env, wid):
+    geometry = app_window_geometry(env, wid)
     return geometry[2] * geometry[3] if geometry else 0
 
 
-def window_off_frame(env, window, width, height):
+def app_window_off_frame(env, window, width, height):
     """Say how the window no longer fills the frame, or return None if it does.
 
     demoreel sizes the window once, before recording. An app that then sets
@@ -1209,7 +1218,7 @@ def window_off_frame(env, window, width, height):
     each blank sample, and it warns rather than fails: a window that moved is
     still a video of the app.
     """
-    geometry = window_geometry(env, window)
+    geometry = app_window_geometry(env, window)
     if geometry is None or geometry == (0, 0, width, height):
         return None
     x, y, w, h = geometry
@@ -1305,7 +1314,7 @@ def wait_for_window(env, app, timeout):
     def biggest():
         ids = named_windows(env)
         if ids:
-            return max(ids, key=lambda wid: window_area(env, wid))
+            return max(ids, key=lambda wid: app_window_area(env, wid))
         if app.poll() is not None:
             # An app that forks and exits 0, as Kate 23.08 does, leaves its
             # window to a child in the same group: wait for that as for the app.
@@ -1342,7 +1351,7 @@ def wait_for_size(env, window, area, timeout=2.0):
     normally returns on the first check. The timeout is only for an app that
     refuses the size; recording goes ahead either way, as it always has.
     """
-    poll(lambda: window_area(env, window) == area, timeout, interval=0.05)
+    poll(lambda: app_window_area(env, window) == area, timeout, interval=0.05)
 
 
 # Every action verb, with the example a malformed step is told to follow.
@@ -3204,11 +3213,11 @@ class Checks:
         its own size again is warned about, so a resize fight cannot loop."""
         if self.moved is not None or window is None:
             return
-        moved = window_off_frame(env, window, width, height)
+        moved = app_window_off_frame(env, window, width, height)
         if moved and at is not None and not self.put_back:
             self.put_back = True
             fill_frame(env, window, width, height)
-            moved = window_off_frame(env, window, width, height)
+            moved = app_window_off_frame(env, window, width, height)
             if moved is None:
                 note(tr("the app resized its window {seconds}s into the video, "
                         "and demoreel put it back to fill the {frame} frame.\n"
@@ -3689,7 +3698,7 @@ def cmd_shot(a):
         for action in a.action:
             run_action(action, env)
         if window is not None:
-            moved = window_off_frame(env, window, width, height)
+            moved = app_window_off_frame(env, window, width, height)
             if moved:
                 note(moved)
         screen = rundir / "screen.png"
@@ -4047,7 +4056,10 @@ def desktop_entry(path):
     """The [Desktop Entry] group of a .desktop file as a dict of its keys, or
     None where the file cannot be read as one."""
     try:
-        with open(path, "rb") as file:
+        # Without O_NONBLOCK, a pipe named .desktop holds the open (DEMO-0401).
+        with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC), "rb") as file:
+            if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+                return None
             data = file.read(DESKTOP_FILE_LIMIT + 1)
         text = data.decode("utf-8")
     except (OSError, UnicodeDecodeError):
@@ -4065,15 +4077,20 @@ def desktop_entry(path):
     return entry
 
 
-def window_apps(env, languages):
-    """(name, argv) for each application the menus list, by name. The XDG
-    rules decide where to look, and the first file found for an id wins, even
-    one that hides it. Linux only: elsewhere, none."""
+def window_apps(env, order=str.casefold):
+    """(name, argv) for each application the menus list, sorted by `order`
+    of the name. The XDG rules decide where to look, and the first file found
+    for an id wins, even one that hides it. A relative folder is ignored, as
+    the XDG Base Directory Specification says (DEMO-0402). Linux only:
+    elsewhere, none."""
     if not sys.platform.startswith("linux"):
         return []
-    home = env.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    languages = chosen_languages(env, desktop=True)
+    home = env.get("XDG_DATA_HOME", "")
+    if not os.path.isabs(home):
+        home = os.path.join(os.path.expanduser("~"), ".local", "share")
     dirs = [home, *(d for d in (env.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share")
-                    .split(":") if d)]
+                    .split(":") if os.path.isabs(d))]
     seen, apps = set(), []
     for base in dirs:
         root = os.path.join(base, "applications")
@@ -4095,7 +4112,7 @@ def window_apps(env, languages):
                 name = next((entry[key] for key in [*(f"Name[{c}]" for c in languages), "Name"]
                              if entry.get(key)), app_id)
                 apps.append((desktop_string(name), argv))
-    return sorted(apps, key=lambda app: app[0].casefold())
+    return sorted(apps, key=lambda app: order(app[0]))
 
 
 def window_options(size, duration, gpu, cursor, audio):
@@ -4146,13 +4163,16 @@ def window_class(QtCore, QtGui, QtWidgets):
 
     class RecordingWindow(QtWidgets.QWidget):
         apps_read = QtCore.Signal(list)
+        folder_checked = QtCore.Signal(str, bool)
 
         def __init__(self, parser, script):
             super().__init__()
             self.script, self.runs = script, 0
             self.record_child = self.stop_child = None
             self.closing = False
-            self.events_kept, self.stderr_kept, self.final = b"", b"", None
+            # (folder, whether it is one) from the last look; a look is running.
+            self.folder_seen, self.folder_looking = None, False
+            self.events_unfinished, self.stderr_kept, self.final = b"", b"", None
             # What is announced to screen readers, made once so it is in the
             # language chosen (INV-12, INV-15).
             self.said = {"started": tr("Recording started."),
@@ -4161,6 +4181,7 @@ def window_class(QtCore, QtGui, QtWidgets):
             self.setWindowTitle("demoreel")
             self.build_form(parser)
             self.apps_read.connect(self.show_apps)
+            self.folder_checked.connect(self.folder_found)
             threading.Thread(target=self.read_apps, daemon=True).start()
             self.form_changed()
 
@@ -4386,8 +4407,13 @@ def window_class(QtCore, QtGui, QtWidgets):
             self.command_problem.setText(problem or "")
             self.command_problem.setVisible(bool(problem))
             folder = self.folder.text()
-            folder_problem = window_text_problem(folder) or (
-                None if os.path.isdir(folder) else tr("This is not a folder."))
+            folder_problem = window_text_problem(folder)
+            if folder_problem is None and self.folder_seen != (folder, True):
+                if self.folder_seen == (folder, False):
+                    folder_problem = tr("This is not a folder.")
+                else:
+                    folder_problem = ""  # not looked at yet: Record waits, unexplained
+                    self.look_at_folder()
             self.folder_problem.setText(folder_problem or "")
             self.folder_problem.setVisible(bool(folder_problem))
             steps = self.step_list()
@@ -4399,13 +4425,32 @@ def window_class(QtCore, QtGui, QtWidgets):
                  *(word for step in steps for word in ("-a", step)), "--", *argv])
                 if argv else "")
             self.copy.setEnabled(bool(argv))
-            self.record.setEnabled(bool(argv) and not folder_problem and not step_problem
+            self.record.setEnabled(bool(argv) and folder_problem is None and not step_problem
                                    and self.record_child is None)
+
+        def look_at_folder(self):
+            """Whether the folder is one, found on its own thread: a sleeping
+            or network drive can take seconds to say (INV-13, DEMO-0403). One
+            look at a time; folder_found starts the next if the field moved on."""
+            if self.folder_looking:
+                return
+            self.folder_looking = True
+            folder = self.folder.text()
+            threading.Thread(daemon=True, target=lambda: self.folder_checked.emit(
+                folder, os.path.isdir(folder))).start()
+
+        def folder_found(self, folder, is_folder):
+            self.folder_looking = False
+            self.folder_seen = (folder, is_folder)
+            self.form_changed()
 
         def read_apps(self):
             """On its own thread: reading every folder of entries can take a
             while, and the window must not wait for it (INV-13)."""
-            self.apps_read.emit(window_apps(os.environ, chosen_languages(os.environ)))
+            # The names in the order of the user's language, not by code point (DEMO-0404).
+            collator = QtCore.QCollator()
+            collator.setCaseSensitivity(QtCore.Qt.CaseSensitivity.CaseInsensitive)
+            self.apps_read.emit(window_apps(os.environ, functools.cmp_to_key(collator.compare)))
 
         def show_apps(self, apps):
             self.apps.clear()
@@ -4464,7 +4509,7 @@ def window_class(QtCore, QtGui, QtWidgets):
                 return
             self.runs += 1
             self.run_name = f"window-{os.getpid()}-{self.runs}"
-            self.events_kept, self.stderr_kept, self.final = b"", b"", None
+            self.events_unfinished, self.stderr_kept, self.final = b"", b"", None
             # On standard input, so typed text stays out of the process list.
             steps = self.step_list()
             child = self.child(["record", "--events", "-n", self.run_name, *self.options(),
@@ -4499,12 +4544,27 @@ def window_class(QtCore, QtGui, QtWidgets):
             self.status.setText(tr("Stopping…"))
             self.stop_child = self.child(["stop", self.run_name])
             self.stop_child.finished.connect(self.stop_ended)
+            self.stop_child.errorOccurred.connect(self.stop_failed)
             self.stop_child.start()
 
-        def stop_ended(self, status, _exit_status):
+        def stop_failed(self, error):
+            """A stop child that never started sends no finished: without
+            this, Stop and closing the window would wait on it for ever
+            (DEMO-0384). Both work again, and the reason is shown."""
+            if error != QtCore.QProcess.ProcessError.FailedToStart or self.stop_child is None:
+                return
+            why = self.stop_child.errorString()
             self.stop_child.deleteLater()
             self.stop_child = None
-            if status != 0 and self.record_child is not None:
+            self.closing = False
+            # translators: {reason} is the system's own, such as "No such file or directory".
+            self.status.setText(tr("The recording could not be stopped: {reason}", reason=why))
+
+        def stop_ended(self, exit_code, exit_status):
+            self.stop_child.deleteLater()
+            self.stop_child = None
+            if (exit_code != 0 or exit_status != QtCore.QProcess.ExitStatus.NormalExit) \
+                    and self.record_child is not None:
                 QtCore.QTimer.singleShot(WINDOW_STOP_RETRY_MS, self.stop_run)
             elif self.closing:
                 self.close()
@@ -4514,8 +4574,8 @@ def window_class(QtCore, QtGui, QtWidgets):
             self.stderr_kept = (self.stderr_kept + data)[-WINDOW_STDERR_KEPT:]
 
         def read_events(self):
-            self.events_kept += bytes(self.record_child.readAllStandardOutput())
-            *lines, self.events_kept = self.events_kept.split(b"\n")
+            self.events_unfinished += bytes(self.record_child.readAllStandardOutput())
+            *lines, self.events_unfinished = self.events_unfinished.split(b"\n")
             for line in filter(None, lines):
                 try:
                     event = json.loads(line)
@@ -4547,7 +4607,7 @@ def window_class(QtCore, QtGui, QtWidgets):
             if error == QtCore.QProcess.ProcessError.FailedToStart:
                 self.run_ended(None, None, why=self.record_child.errorString())
 
-        def run_ended(self, status, _exit_status, why=None):
+        def run_ended(self, exit_code, exit_status, why=None):
             """The record child has gone: show what it ended on."""
             if self.record_child is None:
                 return
@@ -4564,17 +4624,24 @@ def window_class(QtCore, QtGui, QtWidgets):
                 self.announce(self.said["done"])
             else:
                 text = final.get("text") if final.get("event") == "error" else None
+                if text is None and why is None:
+                    # After a crash, Qt's exit code means nothing (DEMO-0414).
+                    said = (tr("The recording crashed or was killed before it finished. "
+                               "What it printed:")
+                            if exit_status == QtCore.QProcess.ExitStatus.CrashExit
+                            else tr("The recording ended without saying how, with exit status "
+                                    "{status}. What it printed:", status=exit_code))
+                    printed = self.stderr_kept.decode("utf-8", "replace")
+                    why = "\n".join(filter(None, [said, printed]))
                 if text is None:
-                    text = why or "\n".join(filter(None, [
-                        tr("The recording ended without saying how, with exit status "
-                           "{status}. What it printed:", status=status),
-                        self.stderr_kept.decode("utf-8", "replace")]))
+                    text = why
                 self.status.setText(self.said["failed"])
                 self.error.setPlainText(text)
                 self.error.show()
                 self.error.setFocus()
                 self.announce(self.said["failed"])
             self.stop.setEnabled(False)  # after focus has moved, as in start_run
+            self.folder_seen = None  # look again: the folder may have gone during the run
             self.form_changed()
             if self.closing:
                 self.close()  # once the stop child has gone too
@@ -4595,7 +4662,8 @@ def window_class(QtCore, QtGui, QtWidgets):
             event.ignore()
             self.closing = True
             self.stop_run()
-            self.status.setText(tr("Finishing the video before the window closes…"))
+            if self.stop_child is not None:  # one that cannot start has said why
+                self.status.setText(tr("Finishing the video before the window closes…"))
 
     return RecordingWindow
 
@@ -6152,7 +6220,7 @@ def check_scene(scene, width, height, rate, workdir):
         die(tr("{where}: its texts leave no room for the picture between them. "
                "Give them a smaller size.", where=where))
     if scene.window is not None:
-        scene.box = window_box(scene, width, height)
+        scene.box = scene_window_box(scene, width, height)
         # A placed text takes no room, so only stacked ones can be to blame.
         if scene.box[2] < 2 or (scene.box[3] < 2 and not scene.stacks):
             die(tr("{where}: {path} is {size}, too narrow or too flat to show in a "
@@ -6609,8 +6677,8 @@ def scene_graph(scene, length, number, first_input, width, height, rate):
         inputs += ["-f", "lavfi", "-i",
                    background_source(scene, width, height, rate, length + 1 / rate,
                                      number)]
-        return inputs, [*rings, *window_graph(scene, length, number, first_input, head,
-                                              f"{shape}{tail}{out}", rate)]
+        return inputs, [*rings, *scene_window_graph(scene, length, number, first_input, head,
+                                                    f"{shape}{tail}{out}", rate)]
     inputs = ["-f", "lavfi", "-i",
               background_source(scene, width, height, rate, length, number)]
     if scene.path is None:
@@ -6889,7 +6957,7 @@ def refuse_window(where, value):
            value=value))
 
 
-def window_box(scene, width, height):
+def scene_window_box(scene, width, height):
     """(x, y, w, h) of a clip's window: fitted, its shape kept, into its share
     of the room a card leaves its picture, and centred there. Even sizes."""
     top, room_w, room_h = picture_room(scene, width, height)
@@ -6914,7 +6982,7 @@ def rounded(x0, y0, w, h, r):
             f"*between({x},0,{w - 1})*between({y},0,{h - 1})")
 
 
-def window_graph(scene, length, number, first_input, head, rest, rate):
+def scene_window_graph(scene, length, number, first_input, head, rest, rate):
     """Filter chains for a windowed clip, from the back: its background (the
     input after the clip), a blurred shadow dropped below the window, and the
     clip, which `head` starts, with its corners rounded. The mask and the
