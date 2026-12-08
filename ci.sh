@@ -8525,7 +8525,8 @@ sound_step() {
 }
 # The sinks a demoreel process loaded and still has, one name per line.
 run_sinks() {
-    pactl list short sinks | awk -v p="demoreel-$(id -u)-$1-" 'index($2, p) == 1 {print $2}'
+    pactl list short sinks \
+        | awk -v p="demoreel-$(id -u)-$(stat -L -c %i /proc/self/ns/pid)-$1-" 'index($2, p) == 1 {print $2}'
 }
 # Wait until the run named $1, with pid $2, is recording. The pid matters:
 # every run leaves its state file behind, so the last run's says "recording"
@@ -8588,7 +8589,7 @@ chmod +x "$tmp/tones.sh"
 cat >"$tmp/watch-sinks.py" <<'PY'
 import json, os, subprocess, sys, time
 run, pidfile = int(sys.argv[1]), sys.argv[2]
-prefix = f"demoreel-{os.getuid()}-{run}-"
+prefix = f"demoreel-{os.getuid()}-{os.stat('/proc/self/ns/pid').st_ino}-{run}-"
 ours, seen, wrong = None, set(), set()
 # A stream between connecting and being routed, or after it lets go, is
 # listed on PulseAudio's "no sink" index, PA_INVALID_INDEX. It plays nowhere,
@@ -11235,6 +11236,144 @@ d.end_process(done)
 assert not signalled, f"signalled a reused group: {signalled}"
 print("a run's children go with it, and a reused number is left alone")
 REUSEPY
+
+step "a sandboxed app's strays go with it, and teardown takes any path, descriptor and namespace"
+# DEMO-0382. Inside a Flatpak XAUTHORITY is /run/flatpak/Xauthority, so a stray
+# carried the run's marks only through its sink's name, and with no private
+# sink it carried none. A pactl that fails leaves the run without a sink; the
+# setsid sleep stands in for the sandbox's stray. Measured: it outlived the run.
+mkdir -p "$tmp/nopactl"
+printf '#!/bin/sh\nexit 1\n' >"$tmp/nopactl/pactl"
+chmod +x "$tmp/nopactl/pactl"
+cat >"$tmp/sandboxed.sh" <<'WRAP'
+#!/bin/sh
+XAUTHORITY=/run/flatpak/Xauthority setsid sleep 7775 &
+echo "$!" >"$0.stray"
+xclock &
+sleep 2
+exit 0
+WRAP
+chmod +x "$tmp/sandboxed.sh"
+sandboxed_left() {
+    local p
+    for p in $(pgrep -u "$(id -u)" -f '^sleep 7775$' || true); do
+        if grep -qz "^GATE_STRAY=${GATE_RUN}sandboxed$" "/proc/$p/environ" 2>/dev/null; then
+            echo "$p"
+        fi
+    done
+}
+GATE_STRAY="${GATE_RUN}sandboxed" PATH="$tmp/nopactl:$PATH" \
+    ./demoreel record -n "${GATE_RUN}sandboxed" -o "$tmp/sandboxed.mp4" -d 3 -s 320x240 \
+    -- "$tmp/sandboxed.sh" >/dev/null 2>"$tmp/sandboxed.err" || {
+    cat "$tmp/sandboxed.err" >&2
+    # shellcheck disable=SC2046  # each pid is its own word
+    kill -KILL $(sandboxed_left) 2>/dev/null || true
+    exit 1; }
+grep -q 'no private sound output' "$tmp/sandboxed.err" || {
+    echo "the run had a private sink, so it did not test a run without one:" >&2
+    cat "$tmp/sandboxed.err" >&2
+    # shellcheck disable=SC2046  # each pid is its own word
+    kill -KILL $(sandboxed_left) 2>/dev/null || true
+    exit 1; }
+[ -s "$tmp/sandboxed.sh.stray" ] || {
+    echo "the stand-in stray never started, so nothing was tested" >&2
+    exit 1; }
+left=$(sandboxed_left)
+if [ -n "$left" ]; then
+    echo "a stray with the sandbox's XAUTHORITY outlived a run with no sink: $left" >&2
+    # shellcheck disable=SC2086  # each pid is its own word
+    kill -KILL $left
+    exit 1
+fi
+# DEMO-0392, DEMO-0391, DEMO-0411, in-process: a state path that is not UTF-8,
+# a pidfd past 1023, and a sink named in another pid namespace.
+python3 - <<'SWEEPPY'
+import fcntl, importlib.machinery, importlib.util, os, resource, signal, subprocess, sys, time
+from pathlib import Path
+loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+failed = []
+
+def stray(auth):
+    # A process carrying the run's XAUTHORITY, in a session of its own.
+    return subprocess.Popen(["sleep", "7776"], start_new_session=True,
+                            env=dict(os.environ, XAUTHORITY=os.fsdecode(auth)))
+
+def swept(proc):
+    try:
+        proc.wait(timeout=10)
+        return True
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+        return False
+
+# DEMO-0392. A state path that is not UTF-8 raised in teardown.
+odd = Path(os.fsdecode(b"/nonexistent/demoreel-\xff.auth"))
+proc = stray(odd)
+time.sleep(0.2)
+try:
+    d.end_strays(odd, None)
+except Exception as exc:  # noqa: BLE001
+    failed.append(f"a state path that is not UTF-8 raised {exc!r}")
+if not swept(proc):
+    failed.append("a stray of a state path that is not UTF-8 was left running")
+
+# DEMO-0391. select() refuses a descriptor past 1023.
+soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+if hard != resource.RLIM_INFINITY and hard < 4096:
+    sys.exit(f"the descriptor limit's ceiling is {hard}, below the 4096 this needs")
+resource.setrlimit(resource.RLIMIT_NOFILE, (4096, hard))
+opened = os.pidfd_open
+def high(pid, *args):
+    fd = opened(pid, *args)
+    moved = fcntl.fcntl(fd, fcntl.F_DUPFD_CLOEXEC, 2000)  # the lowest free one past 2000
+    os.close(fd)
+    return moved
+os.pidfd_open = high
+plain = Path("/nonexistent/demoreel-high.auth")
+proc = stray(plain)
+time.sleep(0.2)
+try:
+    d.end_strays(plain, None)
+except Exception as exc:  # noqa: BLE001
+    failed.append(f"a pidfd past 1023 raised {exc!r}")
+os.pidfd_open = opened
+if not swept(proc):
+    failed.append("a stray held by a pidfd past 1023 was left running")
+
+# DEMO-0411. A sink's pid is judged only in the namespace that wrote it.
+dead = subprocess.Popen(["true"])
+dead.wait()
+ours = d.pid_namespace()
+other = ours + 1
+modules = "\n".join([
+    f"11\tmodule-null-sink\tsink_name={d.SINK_PREFIX}{other}-{dead.pid}-{'a' * 16}",
+    f"12\tmodule-null-sink\tsink_name={d.SINK_PREFIX}{ours}-{dead.pid}-{'b' * 16}",
+    f"13\tmodule-null-sink\tsink_name={d.SINK_PREFIX}{ours}-{os.getpid()}-{'c' * 16}",
+    # The name a demoreel from before DEMO-0411 gave, which no run else unloads.
+    f"14\tmodule-null-sink\tsink_name={d.SINK_PREFIX}{dead.pid}-{'d' * 16} sink_properties=x",
+])
+unloaded = []
+def pactl(*args):
+    if args[0] == "list":
+        return modules
+    unloaded.append(args[1])
+    return ""
+d.pactl = pactl
+try:
+    d.sweep_sinks()
+except Exception as exc:  # noqa: BLE001
+    failed.append(f"sweep_sinks raised {exc!r}")
+if unloaded != ["12", "14"]:
+    failed.append(f"sweep_sinks unloaded {unloaded}, not just the dead runs of this namespace")
+
+if failed:
+    print("\n".join(failed), file=sys.stderr)
+    sys.exit(1)
+print("teardown sweeps take any state path, any descriptor, and only this namespace's sinks")
+SWEEPPY
 
 step "a run finishes only what it recorded, and keeps its first error"
 # DEMO-0094. Finishing ran in a finally whether or not this run had recorded

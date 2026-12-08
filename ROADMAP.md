@@ -251,7 +251,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B1).
   Lanes: output paths.
 
-- 📋 [DEMO-0382] **After a Flatpak app's recording, its leftover processes may not be cleaned up when no private sound output exists.**
+- ✅ [DEMO-0382] **After a Flatpak app's recording, its leftover processes may not be cleaned up when no private sound output exists.**
   Review type: Codebase. Severity: bug. Batch: B2.
   demoreel:2082 - marks = {f"XAUTHORITY={auth}".encode()}. Inside the
   sandbox Flatpak sets XAUTHORITY=/run/flatpak/Xauthority, so only the
@@ -386,7 +386,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B3).
   Lanes: record/display core.
 
-- 📋 [DEMO-0391] **The leftover-process sweep can crash when a file handle number is above 1023.**
+- ✅ [DEMO-0391] **The leftover-process sweep can crash when a file handle number is above 1023.**
   Review type: Codebase. Severity: bug. Batch: B2.
   demoreel:2106 - return len(select.select(held, [], [], 0)[0]) ==
   len(held); select() raises ValueError for descriptors past 1023.
@@ -398,7 +398,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B2).
   Lanes: record/display core.
 
-- 📋 [DEMO-0392] **Cleanup crashes when the state folder's path is not valid UTF-8.**
+- ✅ [DEMO-0392] **Cleanup crashes when the state folder's path is not valid UTF-8.**
   Review type: Codebase. Severity: bug. Batch: B2.
   demoreel:2082 - f"XAUTHORITY={auth}".encode() is strict UTF-8; a
   surrogate-escaped path raises in teardown.
@@ -658,7 +658,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B7).
   Lanes: packaging/release chain.
 
-- 📋 [DEMO-0411] **The leftover sound-output sweep judges process ids from its own namespace.**
+- ✅ [DEMO-0411] **The leftover sound-output sweep judges process ids from its own namespace.**
   Review type: Codebase. Severity: bug. Batch: B2.
   demoreel:2191 - if found and not alive(int(found[1])): pids in a sink
   name from another pid namespace are judged here.
@@ -1144,7 +1144,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B10).
   Lanes: gate: core.
 
-- 💭 [DEMO-0447] **Speed: recording and check start-up do avoidable work (measure before changing).**
+- 📋 [DEMO-0447] **Speed: recording and check start-up do avoidable work (measure before changing).**
   Review type: Codebase. Severity: other. Batch: O2.
   - demoreel:1529 - a drag starts 60 xdotool processes a second while
   recording (measure with strace -c and the recorder's drop counters).
@@ -1167,7 +1167,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch O2).
   Lanes: record/display core.
 
-- 💭 [DEMO-0448] **Speed: film making repeats probes and draws more than it keeps (measure before changing).**
+- 📋 [DEMO-0448] **Speed: film making repeats probes and draws more than it keeps (measure before changing).**
   Review type: Codebase. Severity: other. Batch: O2.
   - demoreel:6863 with 6869 - a later piece redraws the whole earlier
   scene to keep only its crossfade tail.
@@ -1192,7 +1192,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch O2).
   Lanes: finishing/film.
 
-- 💭 [DEMO-0449] **Speed: Tab completion and the push path repeat work (measure before changing).**
+- 📋 [DEMO-0449] **Speed: Tab completion and the push path repeat work (measure before changing).**
   Review type: Codebase. Severity: other. Batch: O2.
   - completions/demoreel.bash:32 (also _demoreel:32, demoreel.fish:26) -
   every Tab after stop compiles the whole script with no bytecode (not
@@ -1270,7 +1270,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch O1).
   Lanes: gate: recording checks.
 
-- 💭 [DEMO-0453] **Gate cost: steps that wait out timeouts or render more than their claim needs (measure first).**
+- 📋 [DEMO-0453] **Gate cost: steps that wait out timeouts or render more than their claim needs (measure first).**
   Review type: Test. Severity: other. Batch: O1.
   - ci.sh:11848 - a window-less app with the default 20 s
   --startup-timeout in the 61.7 s retake step; similar flat cases pass

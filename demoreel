@@ -2067,9 +2067,17 @@ def end_process(proc):
             return
 
 
+# The variable that marks every process of a run for end_strays, as the run's
+# XAUTHORITY does outside a sandbox. Flatpak gives its sandbox an XAUTHORITY
+# of its own, /run/flatpak/Xauthority, and passes this one through (measured
+# 2026-12-08), so a Flatpak's strays carry it with no private sink (DEMO-0382).
+RUN_MARK = "DEMOREEL_RUN"
+
+
 def end_strays(auth, sound):
     """End the caller's processes that still carry this run's marks: its
-    XAUTHORITY path, and its sink's name when it has one (DEMO-0365).
+    XAUTHORITY path, RUN_MARK, and its sink's name when it has one
+    (DEMO-0365).
 
     A child the app starts in a session of its own is in no group of the
     app's, so end_process misses it. GIMP's Flatpak starts its image loaders
@@ -2080,7 +2088,9 @@ def end_strays(auth, sound):
     and given to a stranger in between is never signalled. Call it once the
     run's own processes have ended, the display included.
     """
-    marks = {f"XAUTHORITY={auth}".encode()}
+    # fsencode: a state path need not be UTF-8 (DEMO-0392).
+    marks = {b"XAUTHORITY=" + os.fsencode(auth),
+             RUN_MARK.encode() + b"=" + os.fsencode(auth)}
     if sound is not None:
         marks.add(f"PULSE_SINK={sound.sink}".encode())
     held = []
@@ -2102,9 +2112,14 @@ def end_strays(auth, sound):
         else:
             os.close(fd)
 
+    # A pidfd reads as ready once its process has exited. poll, not select:
+    # select refuses a descriptor past 1023 (DEMO-0391).
+    watcher = select.poll()
+    for fd in held:
+        watcher.register(fd, select.POLLIN)
+
     def ended():
-        # A pidfd reads as ready once its process has exited.
-        return len(select.select(held, [], [], 0)[0]) == len(held)
+        return len(watcher.poll(0)) == len(held)
 
     for sig in (signal.SIGTERM, signal.SIGKILL):
         if not held or poll(ended, 0):
@@ -2120,7 +2135,9 @@ def end_strays(auth, sound):
 # Every record and shot gives its app a sound output of its own, a null sink
 # that nothing plays, so the app's sound never reaches the speakers; --audio
 # records that sink's monitor (DEMO-0105, DEMO-0106). The name carries the
-# run's pid, which is how a sink left by a killed run is told from a live one's.
+# run's pid namespace, then its pid, which is how a sink left by a killed run
+# is told from a live one's; a pid means nothing outside its namespace
+# (DEMO-0411).
 SINK_PREFIX = f"demoreel-{os.getuid()}-"
 # volumedetect's loudest moment at or below this is a silent track. A null
 # sink with nothing playing records digital silence, far below it.
@@ -2174,22 +2191,33 @@ class Sound:
             self.index = None
 
 
+def pid_namespace():
+    """The number of this process's pid namespace, 0 where it cannot be read."""
+    try:
+        return os.stat("/proc/self/ns/pid").st_ino
+    except OSError:
+        return 0
+
+
 def sweep_sinks():
     """Unload every sink a dead run of this user left behind.
 
     A run killed with SIGKILL runs no finally, and its sink stays loaded
-    (measured). Only names starting with this user's prefix are touched, and
-    only those whose pid is gone. A pid reused by another process keeps its
-    sink until that process ends: a sink nothing plays to costs nothing, and
-    unloading a live run's would cut its sound off.
+    (measured). Only names starting with this user's prefix and this pid
+    namespace are touched, and only those whose pid is gone. A pid reused by
+    another process keeps its sink until that process ends: a sink nothing
+    plays to costs nothing, and unloading a live run's would cut its sound off.
     """
+    # This namespace's name, or the one a demoreel from before names carried
+    # their namespace left, demoreel-<uid>-<pid>-<token>, judged as then.
+    named = re.compile(rf"(?:^|\s)sink_name={re.escape(SINK_PREFIX)}"
+                       rf"(?:{pid_namespace()}-(\d+)|(\d+))-[0-9a-f]{{16}}(?:\s|$)")
     for line in pactl("list", "short", "modules").splitlines():
         fields = line.split("\t")
         if len(fields) < 3 or fields[1] != "module-null-sink":
             continue
-        found = re.search(rf"(?:^|\s)sink_name={re.escape(SINK_PREFIX)}(\d+)-",
-                          fields[2])
-        if found and not alive(int(found[1])):
+        found = named.search(fields[2])
+        if found and not alive(int(found[1] or found[2])):
             with contextlib.suppress(SoundUnavailable):
                 pactl("unload-module", fields[0])
 
@@ -2202,7 +2230,7 @@ def load_sink(name):
     it is checked after loading, as claim_name checks a run name.
     """
     sweep_sinks()
-    sink = f"{SINK_PREFIX}{os.getpid()}-{secrets.token_hex(8)}"
+    sink = f"{SINK_PREFIX}{pid_namespace()}-{os.getpid()}-{secrets.token_hex(8)}"
     label = re.sub(r"[^A-Za-z0-9._-]", "_", name)
     sound = Sound(sink, pactl(
         "load-module", "module-null-sink", f"sink_name={sink}",
@@ -2889,7 +2917,7 @@ class PrivateBus:
     It starts services it is asked for itself, never through the desktop's
     systemd, and gives them the run's environment: a file dialog's helpers
     then open on the private display, cannot reach the system bus either,
-    and carry the run's XAUTHORITY, which end_strays sweeps.
+    and carry the run's marks, which end_strays sweeps.
     """
 
     def __init__(self, proc, address, folder):
@@ -2962,7 +2990,7 @@ def launch(a, command, width, height, base, displaylog, appout, sound):
         wayland = None
     env = dict(os.environ, DISPLAY=display, WAYLAND_DISPLAY=NO_WAYLAND,
                XDG_SESSION_TYPE=SESSION_TYPE, XAUTHORITY=str(auth),
-               **(sound.env() if sound else {}))
+               **{RUN_MARK: str(auth)}, **(sound.env() if sound else {}))
     # The caller has no server to end until this returns, so whatever is not
     # ended here is leaked: a display that hangs on the first xdotool, and any
     # way the command cannot start, a script with no shebang among them.

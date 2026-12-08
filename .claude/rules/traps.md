@@ -79,7 +79,7 @@ something behaves unexpectedly:
   turn a missing command from an `OSError` into exit 1, and run a script with
   no shebang through `sh`. The daemon gets the app's environment, so a
   service it starts draws on the private display, cannot reach the system bus
-  either, and carries the run's `XAUTHORITY` for `end_strays`. Do not add
+  either, and carries the run's marks for `end_strays`. Do not add
   `--systemd-activation`: that starts services in the user's real session.
 - **The app is told `XDG_SESSION_TYPE=x11`, and that is what lets a Chromium
   or Electron app start.** Chromium picks Wayland when the inherited value is
