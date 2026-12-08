@@ -268,7 +268,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B2).
   Lanes: record/display core.
 
-- 📋 [DEMO-0383] **A relative XDG_RUNTIME_DIR puts the run's lock and state files under the current folder.**
+- ✅ [DEMO-0383] **A relative XDG_RUNTIME_DIR puts the run's lock and state files under the current folder.**
   Review type: Codebase. Severity: bug. Batch: B3.
   demoreel:762 - named = os.environ.get("XDG_RUNTIME_DIR") / if named:
   return Path(named). Breaks the absolute-path and one-lock-per-name
@@ -346,7 +346,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B1).
   Lanes: record/display core.
 
-- 📋 [DEMO-0388] **The wait, move and hold steps silently ignore extra words.**
+- ✅ [DEMO-0388] **The wait, move and hold steps silently ignore extra words.**
   Review type: Codebase. Severity: bug. Batch: B3.
   demoreel:1421 - return verb, {"seconds": step_seconds(args[0])}; no
   argument count is checked for wait, move or hold.
@@ -359,7 +359,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B3).
   Lanes: record/display core.
 
-- 📋 [DEMO-0389] **Releasing a held key or mouse button after the display has gone adds a timeout and hides the real error.**
+- ✅ [DEMO-0389] **Releasing a held key or mouse button after the display has gone adds a timeout and hides the real error.**
   Review type: Codebase. Severity: bug. Batch: B3.
   demoreel:1512 - xdotool(env, "keyup", v["key"]) in a finally (also
   mouseup at 1532), called even when the display is gone.
@@ -372,7 +372,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B3).
   Lanes: record/display core.
 
-- 📋 [DEMO-0390] **Recording with --gpu from cron or SSH fails because the compositor is not told where the runtime folder is.**
+- ✅ [DEMO-0390] **Recording with --gpu from cron or SSH fails because the compositor is not told where the runtime folder is.**
   Review type: Codebase. Severity: bug. Batch: B3.
   demoreel:1107 - env=dict(os.environ, WLR_BACKENDS="headless"). When
   runtime_dir() found /run/user/<uid> itself, cage gets no
@@ -499,7 +499,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B1).
   Lanes: output paths.
 
-- 📋 [DEMO-0399] **Reading the distro name ignores single quotes and the /usr/lib/os-release fallback.**
+- ✅ [DEMO-0399] **Reading the distro name ignores single quotes and the /usr/lib/os-release fallback.**
   Review type: Codebase. Severity: bug. Batch: B3.
   demoreel:2361 - return [i.strip('"') for i in ids] (single quotes
   kept); 2356 reads only /etc/os-release.
@@ -512,7 +512,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B3).
   Lanes: record/display core.
 
-- 📋 [DEMO-0400] **--framerate 0 and --size 0x0 are accepted at first and only fail after the display and app have started.**
+- ✅ [DEMO-0400] **--framerate 0 and --size 0x0 are accepted at first and only fail after the display and app have started.**
   Review type: Codebase. Severity: bug. Batch: B3.
   demoreel:7687 and 2499 - rec.add_argument("-r", "--framerate",
   type=int, default=30, ...); SIZE_RE ^(\d+)x(\d+)$ (36) accepts 0, and

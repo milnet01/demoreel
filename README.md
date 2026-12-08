@@ -959,8 +959,8 @@ you would only find out by watching it.
 |---|---|
 | `-o`, `--output` | Where to write the video. Without it, the file lands in the current folder, named after the app and the time. A link of your own at this path keeps writing to its target, and a `..` after a link goes up from where the link leads, as the system's own tools do. A file of yours replaced keeps its permissions. Another user's link or file on the path is refused, as is anything that is not an ordinary file, and a path holding a line break. |
 | `-d`, `--duration` | How many seconds to record, counted from when the scripted steps finish — so a run with `-a` steps lasts longer than this. `-d 0` means "keep going until I say stop, or until the app closes itself, whichever comes first". |
-| `-s`, `--size` | The size of the picture, like `1280x800`. Both numbers must be even. |
-| `-r`, `--framerate` | Frames per second. |
+| `-s`, `--size` | The size of the picture, like `1280x800`. Both numbers must be above zero, and even for a video. |
+| `-r`, `--framerate` | Frames per second, above zero. |
 | `-n`, `--name` | A name for this run, so `demoreel stop` knows which one you mean. Up to 64 plain letters, digits, dots, underscores and hyphens, starting with a letter, a digit or an underscore. |
 | `-a`, `--action` | A scripted step. Repeat it; they run in order. |
 | `--steps` | Read the scripted steps from a file, one per line, or from standard input with `--steps -`. Use it instead of `-a` when a step types something private. |
@@ -1009,7 +1009,7 @@ demoreel record --audio -o demo.mp4 -d 30 -- my-app
 ### Scripted steps
 
 `-a` takes one step at a time, and they run in the order you write them, while
-the recording is going:
+the recording is going. A step with a word too many is refused, not cut short:
 
 - `wait 2` — pause for two seconds
 - `move 400 300` — move the pointer
@@ -1022,7 +1022,8 @@ the recording is going:
   quoting around the whole step is removed.
 - `key Return` — press a key
 - `hold w 3` — hold a key down for three seconds, for an app that moves while
-  a key is held. It is let go however the step ends, a stop included.
+  a key is held. It is let go however the step ends, a stop included, unless
+  the display itself has stopped answering.
 - `drag 200 300 600 300` — press the button at the first point, slide to the
   second over half a second, and let go: a song dragged into order, say, or a
   pane widened. A fifth number sets the seconds, as in

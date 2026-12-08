@@ -9340,6 +9340,19 @@ else
         cat "$tmp/gpucur.err" >&2
         echo "record --gpu --cursor failed without saying why" >&2; exit 1; }
     echo "record --gpu refuses --cursor"
+    # DEMO-0390. From cron or SSH there is no XDG_RUNTIME_DIR. demoreel finds
+    # logind's folder for its own files, and cage and wf-recorder must be told
+    # it too: without it wlroots has nowhere to make its socket.
+    if [ -d "/run/user/$(id -u)" ] && [ -O "/run/user/$(id -u)" ]; then
+        env -u XDG_RUNTIME_DIR ./demoreel record --gpu -n "${GATE_RUN}gpu" \
+            -o "$tmp/gpunorun.mp4" -d 2 -s 320x240 -- vkcube >/dev/null 2>"$tmp/gpunorun.err" || {
+            cat "$tmp/gpunorun.err" >&2
+            echo "record --gpu failed with XDG_RUNTIME_DIR unset" >&2; exit 1; }
+        assert_frame_drawn "$tmp/gpunorun.mp4" 15 "vkcube never reached the frame on --gpu with XDG_RUNTIME_DIR unset"
+        echo "record --gpu records with XDG_RUNTIME_DIR unset"
+    else
+        skipped "this machine has no /run/user folder of the caller's, so --gpu without XDG_RUNTIME_DIR did not run"
+    fi
     # DEMO-0110. A blank --gpu run was told to "record it with --gpu instead".
     # Its advice must fit the backend that ran.
     if ./demoreel record --gpu -n "${GATE_RUN}gpu" -o "$tmp/gpublank.mp4" -d 2 \
@@ -12082,6 +12095,140 @@ if [ ! -d "/run/user/$(id -u)" ] || [ ! -O "/run/user/$(id -u)" ]; then
     skipped "this machine has no /run/user folder of the caller's, so taking one did not run"
 fi
 echo "a state directory that is a link, a file or another user's is refused, and /tmp is the last resort"
+
+step "environment and steps are read as written: a relative runtime folder, extra words, a gone display, os-release, a zero size or rate"
+# DEMO-0383, 0388, 0389, 0399, in-process. A relative XDG_RUNTIME_DIR put the
+# run's lock under the caller's folder; wait, move and hold dropped extra
+# words; a hold or drag on a display that stopped answering waited a second
+# timeout to release, and reported that instead of the first; and os-release's
+# single quotes, or a system with only /usr/lib/os-release, gave no family.
+python3 - <<'PARSEPY'
+import importlib.machinery, importlib.util, os, subprocess, sys, tempfile
+from pathlib import Path
+loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+failed = []
+
+# DEMO-0383. Not absolute is not a runtime folder (XDG Base Directory spec).
+saved = os.environ.get("XDG_RUNTIME_DIR")
+for value in ("rel", "./rel", "rel/x"):
+    os.environ["XDG_RUNTIME_DIR"] = value
+    got = d.runtime_dir()
+    if not got.is_absolute():
+        failed.append(f"XDG_RUNTIME_DIR={value!r} gave the runtime folder {got}")
+os.environ["XDG_RUNTIME_DIR"] = "/somewhere/absolute"
+if d.runtime_dir() != Path("/somewhere/absolute"):
+    failed.append(f"an absolute XDG_RUNTIME_DIR was not taken: {d.runtime_dir()}")
+if saved is None:
+    del os.environ["XDG_RUNTIME_DIR"]
+else:
+    os.environ["XDG_RUNTIME_DIR"] = saved
+
+# DEMO-0388. Extra words are refused, naming the step; the right count is read.
+for step in ("wait 2 3", "move 1 2 3", "hold a 1 2"):
+    try:
+        d.parse_step(step)
+    except SystemExit as exc:
+        if repr(step) not in str(exc.code):
+            failed.append(f"{step!r} was refused without naming it: {exc.code}")
+        continue
+    failed.append(f"{step!r} was accepted")
+for step in ("wait 2", "move 1 2", "hold a 1"):
+    try:
+        d.parse_step(step)
+    except SystemExit as exc:
+        failed.append(f"{step!r} was refused: {exc.code}")
+
+# DEMO-0389. The display stops answering in the middle of a drag: a move
+# times out, and the button's release must not wait a second timeout, or its
+# error replaces the first. A hold shares the guard. Nothing runs beside a
+# hold today, so its case marks the display gone during the wait by hand.
+calls = []
+def hung(cmd, **kw):
+    calls.append(cmd[1])
+    if cmd[1] == "getmouselocation":
+        return subprocess.CompletedProcess(cmd, 0, b"X=0 Y=0", b"")
+    if cmd[1] in ("keydown", "mousedown"):
+        if cmd[1] == "keydown":  # the display goes, and the run stops, mid-hold
+            d._display_gone.set()
+            d._stop.set()
+        return subprocess.CompletedProcess(cmd, 0, b"", b"")
+    raise subprocess.TimeoutExpired(cmd, 1)
+real_run = d.subprocess.run
+d.subprocess.run = hung
+env = {"DISPLAY": ":gate"}
+for step, release in (("hold a 5", "keyup"), ("drag 0 0 10 10 0.1", "mouseup")):
+    calls.clear()
+    d._display_gone.clear()
+    d._stop.clear()
+    try:
+        d.run_action(step, env)
+    except SystemExit as exc:
+        if step.startswith("hold") or "xdotool mousemove" not in str(exc.code):
+            failed.append(f"{step!r} on a gone display said: {exc.code}")
+    else:
+        if step.startswith("drag"):
+            failed.append(f"{step!r} on a hung display did not fail")
+    if release in calls:
+        failed.append(f"{step!r} tried {release} on a display known to be gone")
+    if not calls or calls[-1] == "getmouselocation":
+        failed.append(f"{step!r} never reached the display, so nothing was tested: {calls}")
+d.subprocess.run = real_run
+d._display_gone.clear()
+d._stop.clear()
+
+# DEMO-0399. Either quote is stripped; /usr/lib/os-release is the fallback.
+real_path = d.Path
+with tempfile.TemporaryDirectory() as tmp:
+    single = Path(tmp, "single")
+    single.write_text("NAME='Fedora Linux'\nID='fedora'\n")
+    like = Path(tmp, "like")
+    like.write_text("ID=nobara\nID_LIKE='rhel fedora'\n")
+    for files, what in (({"/etc/os-release": single}, "ID='fedora'"),
+                        ({"/etc/os-release": Path(tmp, "absent"),
+                          "/usr/lib/os-release": single}, "only /usr/lib/os-release"),
+                        ({"/etc/os-release": like}, "ID_LIKE='rhel fedora'")):
+        d.Path = lambda p, *rest, files=files: real_path(files.get(str(p), p), *rest)
+        family = d.distro_family()
+        d.Path = real_path
+        if family is None or family is not d.DISTRO_FAMILIES.get("fedora"):
+            failed.append(f"{what} gave the family {family!r}, not Fedora's")
+
+if failed:
+    print("\n".join(failed), file=sys.stderr)
+    sys.exit(1)
+print("a relative runtime folder is ignored, extra words refused, no release on a gone display, os-release read as written")
+PARSEPY
+# DEMO-0400. A zero size or rate is refused before the display starts. The
+# stand-in Xvfb leaves a mark if it is started at all.
+mkdir -p "$tmp/markxvfb"
+printf '#!/bin/sh\ntouch "%s"\nexit 1\n' "$tmp/xvfb-started" >"$tmp/markxvfb/Xvfb"
+chmod +x "$tmp/markxvfb/Xvfb"
+for args in "record -r 0" "record -r -5" "record -s 0x0" "record -s 0x480" "shot -s 640x0"; do
+    rm -f "$tmp/xvfb-started"
+    zero_name=()  # shot takes no run name
+    [ "${args%% *}" = shot ] || zero_name=(-n "${GATE_RUN}zero")
+    # shellcheck disable=SC2086  # each word is its own argument
+    if PATH="$tmp/markxvfb:$PATH" ./demoreel $args "${zero_name[@]}" -o "$tmp/zero.out" \
+            -- xclock >/dev/null 2>"$tmp/zero.err"; then
+        echo "$args recorded instead of refusing" >&2; exit 1
+    fi
+    [ ! -e "$tmp/xvfb-started" ] || {
+        cat "$tmp/zero.err" >&2
+        echo "$args started the display before refusing" >&2; exit 1; }
+    grep -qE 'above zero' "$tmp/zero.err" || {
+        cat "$tmp/zero.err" >&2
+        echo "$args did not say why it was refused" >&2; exit 1; }
+done
+# The control: a size and rate above zero do reach the display.
+rm -f "$tmp/xvfb-started"
+PATH="$tmp/markxvfb:$PATH" ./demoreel record -n "${GATE_RUN}zero" -r 30 -s 640x480 \
+    -o "$tmp/zero.mp4" -- xclock >/dev/null 2>&1 || true
+[ -e "$tmp/xvfb-started" ] || {
+    echo "the control never started the stand-in Xvfb, so the refusals proved nothing" >&2
+    exit 1; }
+echo "a zero or negative size or rate is refused before the display starts"
 
 step "the gate will not run as root"
 # DEMO-0094. Several steps stand a root-owned file or link in for another

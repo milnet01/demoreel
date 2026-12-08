@@ -98,7 +98,7 @@ while the app runs and is gone afterwards; that its system bus address leads now
 and that `--desktop-bus` passes the caller's two addresses through.
 
 **The run-state directory.** `state_dir()` uses a folder `demoreel-<uid>` in
-`XDG_RUNTIME_DIR` when that is set, then in `/run/user/<uid>` if the caller owns
+`XDG_RUNTIME_DIR` when that is set to an absolute path, then in `/run/user/<uid>` if the caller owns
 it, and in `/tmp` otherwise. The name in `/tmp` is predictable,
 so on a shared machine another user can create that path first. demoreel checks
 before using it: `lstat` rather than `stat`, so a planted symlink is seen rather

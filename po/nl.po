@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: nl\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 6a09a17fdcd80f83\n"
+"X-Demoreel-Review: reviewed 88fd9018f3c43526\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: de tekst {words} staat tegelijk met {first} op dezelfde plek, en de ene heeft een band en de andere niet. Gestapelde teksten hebben allemaal een band of geen van alle."
@@ -1738,3 +1738,6 @@ msgstr "Om de app in plaats daarvan de D-Bus van uw bureaublad te laten gebruike
 
 msgid "the video is in place, but how the run ended could not be saved in {path}: {reason}."
 msgstr "de video staat op zijn plek, maar hoe de run eindigde kon niet worden opgeslagen in {path}: {reason}."
+
+msgid "--size takes a width and a height above zero, not {size}."
+msgstr "--size verwacht een breedte en een hoogte boven nul, niet {size}."

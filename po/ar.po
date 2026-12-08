@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ar\n"
 "Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
-"X-Demoreel-Review: reviewed c79f76389c0d4052\n"
+"X-Demoreel-Review: reviewed f0f79394df3ec8d9\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: النص {words} يظهر مع {first} في المكان نفسه، وأحدهما له شريط والآخر بلا شريط. النصوص المكدّسة معًا لها كلها شريط أو لا شريط لأيٍّ منها."
@@ -1762,3 +1762,6 @@ msgstr "للسماح للتطبيق باستخدام D-Bus الخاص بسطح �
 
 msgid "the video is in place, but how the run ended could not be saved in {path}: {reason}."
 msgstr "الفيديو في مكانه، لكن تعذّر حفظ طريقة انتهاء التشغيل في {path}: {reason}."
+
+msgid "--size takes a width and a height above zero, not {size}."
+msgstr "يأخذ --size عرضًا وارتفاعًا أكبر من الصفر، لا {size}."

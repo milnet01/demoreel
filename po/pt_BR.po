@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: pt_BR\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
-"X-Demoreel-Review: reviewed be3fc03dcf3dbdec\n"
+"X-Demoreel-Review: reviewed 858021a4f0b1ba75\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: o texto {words} está na tela com {first} no mesmo lugar, e um tem faixa e o outro não. Textos empilhados juntos têm todos faixa ou nenhum tem."
@@ -1738,3 +1738,6 @@ msgstr "Para deixar o app usar o D-Bus da sua área de trabalho em vez disso, ex
 
 msgid "the video is in place, but how the run ended could not be saved in {path}: {reason}."
 msgstr "o vídeo está no lugar, mas não foi possível salvar em {path} como a execução terminou: {reason}."
+
+msgid "--size takes a width and a height above zero, not {size}."
+msgstr "--size recebe uma largura e uma altura maiores que zero, não {size}."

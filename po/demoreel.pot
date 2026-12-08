@@ -251,6 +251,12 @@ msgstr ""
 msgid "--size takes a width and a height in pixels, like 1600x1000, not {size}."
 msgstr ""
 
+msgid "--size takes a width and a height above zero, not {size}."
+msgstr ""
+
+msgid "--framerate takes a number above zero, not {rate}."
+msgstr ""
+
 msgid ""
 "--size needs even numbers for a video, since H.264 cannot encode an odd width or height.\n"
 "  Try {size}."
@@ -1031,9 +1037,6 @@ msgstr ""
 msgid ""
 "a video's width and height must be even, since H.264 cannot encode an odd one, and this film would be {size}.\n"
 "  Set the size with -s {even}."
-msgstr ""
-
-msgid "--framerate takes a number above zero, not {rate}."
 msgstr ""
 
 msgid "a film's frame rate is at most {most} a second, and this one would be {rate}."

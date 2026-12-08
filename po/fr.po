@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: fr\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
-"X-Demoreel-Review: reviewed f8e1dc3abbd9c16c\n"
+"X-Demoreel-Review: reviewed f1339e2dca83c8c6\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where} : le texte {words} est à l'écran avec {first} au même endroit, et l'un a un bandeau et l'autre non. Des textes empilés ont tous un bandeau, ou aucun."
@@ -1738,3 +1738,6 @@ msgstr "Pour que l'application utilise plutôt le D-Bus de votre bureau, relance
 
 msgid "the video is in place, but how the run ended could not be saved in {path}: {reason}."
 msgstr "la vidéo est en place, mais la façon dont la session s'est terminée n'a pas pu être enregistrée dans {path} : {reason}."
+
+msgid "--size takes a width and a height above zero, not {size}."
+msgstr "--size prend une largeur et une hauteur supérieures à zéro, et non {size}."

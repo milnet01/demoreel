@@ -766,10 +766,12 @@ def runtime_dir():
     cron, and SSH without PAM, have no such variable. Looking in /tmp from
     there, `stop` said nothing was running while a run recorded, and a second
     run could hold the same name. The middle answer is what the variable would
-    have said, so those sessions and the desktop's agree.
+    have said, so those sessions and the desktop's agree. A relative value is
+    ignored, as the XDG Base Directory spec says: it put the run's lock under
+    whatever folder the caller was in.
     """
     named = os.environ.get("XDG_RUNTIME_DIR")
-    if named:
+    if named and os.path.isabs(named):
         return Path(named)
     logind = Path(f"/run/user/{os.getuid()}")
     try:
@@ -1119,7 +1121,10 @@ def start_gpu_display(width, height, base, logfile):
         # file for the reason start_xvfb gives: a pipe nobody drains blocks.
         proc = subprocess.Popen(
             ["cage", "--", "sh", "-c", inner],
-            env=dict(os.environ, WLR_BACKENDS="headless"),
+            # From cron or SSH the variable is unset, and wlroots then has
+            # nowhere to make its socket. wf-recorder finds it there too.
+            env=dict(os.environ, WLR_BACKENDS="headless",
+                     XDG_RUNTIME_DIR=str(runtime_dir())),
             pass_fds=(write_fd,), stdout=subprocess.DEVNULL, stderr=log,
             start_new_session=True)
     os.close(write_fd)
@@ -1418,6 +1423,9 @@ def parse_step(spec):
     # A malformed step used to reach float() or args[1] unchecked and end
     # the run with a Python traceback.
     try:
+        # A word too many is a typo, not a word to drop: "wait 2 3" waited 2.
+        if len(args) > {"wait": 1, "hold": 2, "move": 2}.get(verb, len(args)):
+            raise IndexError
         if verb == "wait":
             return verb, {"seconds": step_seconds(args[0])}
         if verb == "hold":
@@ -1477,6 +1485,13 @@ def run_action(spec, env):
             die(tr("a {verb} step failed.\n  xdotool said: {text}", verb=verb,
                    text=last_said(done.stderr) or f"exit {done.returncode}"))
 
+    def release(*args):
+        # A key or button comes up however a step ends, but not on a display
+        # already known to be gone: that waits a whole timeout, then reports
+        # the release in place of what failed first.
+        if not _display_gone.is_set():
+            xdotool(env, *args)
+
     def move_to(x, y):
         # --sync waits for the pointer to move. On Ubuntu 24.04's xdotool
         # (3.20160805.1), a move to where it already is never returns, so two
@@ -1510,7 +1525,7 @@ def run_action(spec, env):
         try:
             _stop.wait(v["seconds"])
         finally:
-            xdotool(env, "keyup", v["key"])
+            release("keyup", v["key"])
     elif verb == "drag":
         (x1, y1), (x2, y2) = v["from"], v["to"]
         move_to(x1, y1)
@@ -1530,7 +1545,7 @@ def run_action(spec, env):
                 act("mousemove", str(round(x1 + (x2 - x1) * i / steps)),
                     str(round(y1 + (y2 - y1) * i / steps)))
         finally:
-            xdotool(env, "mouseup", v["button"])
+            release("mouseup", v["button"])
 
 
 # How ffmpeg encodes every video demoreel writes with it: the recording on
@@ -1735,7 +1750,8 @@ def start_wf_recorder(env, wayland, framerate, part, logfile, monitor=None):
     # Unbuffered, or a readline that pulls in several lines leaves the rest in
     # Python's buffer, where select cannot see them: the start line sat there
     # unread until the deadline and the run failed, one run in three.
-    proc = subprocess.Popen(cmd, env=dict(env, WAYLAND_DISPLAY=wayland),
+    proc = subprocess.Popen(cmd, env=dict(env, WAYLAND_DISPLAY=wayland,
+                                          XDG_RUNTIME_DIR=str(runtime_dir())),
                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, bufsize=0,
                             start_new_session=True)  # as ffmpeg's, DEMO-0115
@@ -2335,7 +2351,7 @@ PACKAGES = {
         "wf-recorder": "wf-recorder", "pactl": "libpulse", "PySide6": "pyside6",
         "dbus-daemon": "dbus"}),
 }
-# /etc/os-release ID or ID_LIKE -> its row in PACKAGES: the package manager,
+# os-release's ID or ID_LIKE -> its row in PACKAGES: the package manager,
 # or the distro where it names packages its own way. Mageia's ID_LIKE says
 # fedora, so its ID has to be found first, and os_release_ids puts ID first.
 DISTRO_FAMILIES = {"opensuse": "zypper", "suse": "zypper", "debian": "apt",
@@ -2383,18 +2399,32 @@ def packman_advice(library, family):
 
 
 def os_release_ids():
-    """/etc/os-release's ID, then its ID_LIKE names; [] if it cannot be read."""
-    try:
-        lines = Path("/etc/os-release").read_text().splitlines()
-    except OSError:
+    """os-release's ID, then its ID_LIKE names; [] if it cannot be read.
+
+    /usr/lib/os-release is the fallback os-release(5) names, and a value is
+    shell-quoted, with either quote: ID='fedora' is fedora.
+    """
+    for path in ("/etc/os-release", "/usr/lib/os-release"):
+        try:
+            lines = Path(path).read_text().splitlines()
+            break
+        except OSError:
+            continue
+    else:
         return []
     fields = dict(line.split("=", 1) for line in lines if "=" in line)
-    ids = [fields.get("ID", ""), *fields.get("ID_LIKE", "").split()]
-    return [i.strip('"') for i in ids]
+    ids = []
+    for key in ("ID", "ID_LIKE"):
+        try:
+            # Unquoted first, then split: ID_LIKE="rhel fedora" is two names.
+            ids += " ".join(shlex.split(fields.get(key, ""))).split()
+        except ValueError:
+            continue
+    return ids
 
 
 def distro_family():
-    """This distro's row in PACKAGES, from /etc/os-release; None if it is
+    """This distro's row in PACKAGES, from os-release; None if it is
     not one the table knows."""
     for name in os_release_ids():
         family = DISTRO_FAMILIES.get(name)
@@ -2537,6 +2567,12 @@ def prepare(a, recording):
         die(tr("--size takes a width and a height in pixels, like 1600x1000, "
                "not {size}.", size=repr(a.size)))
     width, height = int(match[1]), int(match[2])
+    if not width or not height:
+        die(tr("--size takes a width and a height above zero, not {size}.",
+               size=repr(a.size)))
+    rate = getattr(a, "framerate", None)
+    if rate is not None and rate <= 0:
+        die(tr("--framerate takes a number above zero, not {rate}.", rate=f"{rate:g}"))
     if recording and (width % 2 or height % 2):
         die(tr("--size needs even numbers for a video, since H.264 cannot encode "
                "an odd width or height.\n  Try {size}.",
