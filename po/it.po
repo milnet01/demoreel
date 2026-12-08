@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: it\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 3b4a1e0206e2d97c\n"
+"X-Demoreel-Review: reviewed 7ce9800b4e0f7916\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: il testo {words} è sullo schermo con {first} nello stesso punto, e uno ha la fascia e l'altro no. I testi impilati insieme hanno tutti la fascia o nessuno."
@@ -1741,3 +1741,9 @@ msgstr "il video è al suo posto, ma non è stato possibile salvare in {path} co
 
 msgid "--size takes a width and a height above zero, not {size}."
 msgstr "--size accetta una larghezza e un'altezza maggiori di zero, non {size}."
+
+msgid "could not tell whether this ffmpeg has libx264: asking it failed."
+msgstr "impossibile stabilire se questo ffmpeg ha libx264: la richiesta non è riuscita."
+
+msgid "could not tell whether this ffmpeg can read from a sound server: asking it failed."
+msgstr "impossibile stabilire se questo ffmpeg può leggere da un server audio: la richiesta non è riuscita."

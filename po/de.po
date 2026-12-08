@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: de\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed e1582e86a6edea64\n"
+"X-Demoreel-Review: reviewed cdf6e8c61b90e532\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: der Text {words} steht zur selben Zeit an derselben Stelle wie {first}, und einer hat ein Band, der andere nicht. Gestapelte Texte haben alle ein Band oder keiner."
@@ -1741,3 +1741,9 @@ msgstr "das Video liegt an seinem Platz, aber wie der Lauf endete, ließ sich ni
 
 msgid "--size takes a width and a height above zero, not {size}."
 msgstr "--size erwartet Breite und Höhe über null, nicht {size}."
+
+msgid "could not tell whether this ffmpeg has libx264: asking it failed."
+msgstr "es ließ sich nicht feststellen, ob dieses ffmpeg libx264 hat: Die Abfrage schlug fehl."
+
+msgid "could not tell whether this ffmpeg can read from a sound server: asking it failed."
+msgstr "es ließ sich nicht feststellen, ob dieses ffmpeg von einem Soundserver lesen kann: Die Abfrage schlug fehl."

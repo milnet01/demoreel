@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ko\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed ec111664274bbc88\n"
+"X-Demoreel-Review: reviewed 46eafe9581bf2894\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: 텍스트 {words}이(가) {first}와(과) 같은 자리에 함께 표시되는데, 하나는 띠가 있고 다른 하나는 없습니다. 함께 쌓이는 텍스트는 모두 띠가 있거나 모두 없어야 합니다."
@@ -1735,3 +1735,9 @@ msgstr "동영상은 제자리에 있지만, 실행이 어떻게 끝났는지를
 
 msgid "--size takes a width and a height above zero, not {size}."
 msgstr "--size에는 {size}이(가) 아니라 0보다 큰 너비와 높이를 주어야 합니다."
+
+msgid "could not tell whether this ffmpeg has libx264: asking it failed."
+msgstr "이 ffmpeg에 libx264가 있는지 알 수 없었습니다. 확인에 실패했습니다."
+
+msgid "could not tell whether this ffmpeg can read from a sound server: asking it failed."
+msgstr "이 ffmpeg이 사운드 서버에서 읽을 수 있는지 알 수 없었습니다. 확인에 실패했습니다."

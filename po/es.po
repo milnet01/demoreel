@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: es\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed e33a8c1339141b87\n"
+"X-Demoreel-Review: reviewed bf560d500404a74a\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: el texto {words} está en pantalla con {first} en el mismo lugar, y uno tiene banda y el otro no. Los textos apilados juntos tienen todos banda o ninguno."
@@ -1741,3 +1741,9 @@ msgstr "el vídeo está en su sitio, pero no se pudo guardar en {path} cómo ter
 
 msgid "--size takes a width and a height above zero, not {size}."
 msgstr "--size admite un ancho y un alto mayores que cero, no {size}."
+
+msgid "could not tell whether this ffmpeg has libx264: asking it failed."
+msgstr "no se pudo saber si este ffmpeg tiene libx264: la consulta falló."
+
+msgid "could not tell whether this ffmpeg can read from a sound server: asking it failed."
+msgstr "no se pudo saber si este ffmpeg puede leer de un servidor de sonido: la consulta falló."

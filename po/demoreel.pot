@@ -236,6 +236,9 @@ msgstr ""
 msgid "could not tell whether this ffmpeg has libx264: asking it took over {seconds}s."
 msgstr ""
 
+msgid "could not tell whether this ffmpeg has libx264: asking it failed."
+msgstr ""
+
 msgid "missing required program(s): {programs}"
 msgstr ""
 
@@ -362,6 +365,11 @@ msgid "--settle could not sample the display, so it cannot tell when the app has
 msgstr ""
 
 msgid ""
+"nothing was drawn within {seconds}s; taking the picture anyway.\n"
+"  If the app takes longer to show its first picture, raise --settle."
+msgstr ""
+
+msgid ""
 "nothing was drawn within {seconds}s; recording anyway.\n"
 "  If the app takes longer to show its first picture, raise --settle."
 msgstr ""
@@ -467,11 +475,6 @@ msgstr ""
 msgid "could not cut the --region rectangle out of the picture."
 msgstr ""
 
-msgid ""
-"nothing was drawn within {seconds}s; taking the picture anyway.\n"
-"  If the app takes longer to show its first picture, raise --settle."
-msgstr ""
-
 msgid "could not take the picture: the display did not answer within {seconds}s."
 msgstr ""
 
@@ -515,6 +518,9 @@ msgid "text on a card or a caption: ready"
 msgstr ""
 
 msgid "could not tell whether this ffmpeg can read from a sound server: asking it took over {seconds}s."
+msgstr ""
+
+msgid "could not tell whether this ffmpeg can read from a sound server: asking it failed."
 msgstr ""
 
 msgid "a private display did not start: {reason}"

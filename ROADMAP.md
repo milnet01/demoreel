@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=477 -->
+<!-- ants-roadmap-id-high-water: DEMO=478 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -410,7 +410,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B2).
   Lanes: record/display core.
 
-- 📋 [DEMO-0393] **The final copy for --gpu and --audio recordings has a fixed 60-second limit whatever the length.**
+- ✅ [DEMO-0393] **The final copy for --gpu and --audio recordings has a fixed 60-second limit whatever the length.**
   Review type: Codebase. Severity: bug. Batch: B4.
   demoreel:1841 - capture_output=True, timeout=6 * CALL_TIMEOUT); the
   comment at 1844 says a long recording's copy can outlast the bound.
@@ -457,7 +457,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B1).
   Lanes: output paths.
 
-- 📋 [DEMO-0396] **With --events and standard output closed, the first event crashes the run.**
+- ✅ [DEMO-0396] **With --events and standard output closed, the first event crashes the run.**
   Review type: Codebase. Severity: bug. Batch: B4.
   demoreel:7998 - if sys.stdout is not None: (only reconfigure is
   guarded); start_events (283) turns events on regardless and emit (298)
@@ -471,7 +471,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B4).
   Lanes: record/display core.
 
-- 📋 [DEMO-0397] **demoreel check reports a broken ffmpeg as one without libx264.**
+- ✅ [DEMO-0397] **demoreel check reports a broken ffmpeg as one without libx264.**
   Review type: Codebase. Severity: bug. Batch: B4.
   demoreel:2403 - return " libx264 " in encoders; the exit status of
   "ffmpeg -encoders" (2398) is not read.
@@ -671,7 +671,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B2).
   Lanes: record/display core.
 
-- 📋 [DEMO-0412] **demoreel check says --audio is ready when ffmpeg is missing.**
+- ✅ [DEMO-0412] **demoreel check says --audio is ready when ffmpeg is missing.**
   Review type: Debt. Severity: bug. Batch: B4.
   demoreel:2251 - except OSError: return True in has_pulse_input;
   audio_problems (3537) then lists nothing.
@@ -686,7 +686,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Debt; batch B4).
   Lanes: record/display core.
 
-- 📋 [DEMO-0413] **shot samples the screen even at --settle 0, unlike record, and can fail on that sample.**
+- ✅ [DEMO-0413] **shot samples the screen even at --settle 0, unlike record, and can fail on that sample.**
   Review type: Debt. Severity: bug. Batch: B4.
   demoreel:3418-3426 (vs settle() at 2970) - cmd_shot calls
   wait_until_drawn(env, display, width, height, a.settle)
@@ -734,7 +734,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Debt; batch B6).
   Lanes: finishing/film.
 
-- 📋 [DEMO-0416] **An error that ends a run does not clear the progress line first, so the message runs into it.**
+- ✅ [DEMO-0416] **An error that ends a run does not clear the progress line first, so the message runs into it.**
   Review type: Debt. Severity: bug. Batch: B4.
   demoreel:250 - def die(msg): sys.exit(f"demoreel:
   {to_terminal(msg)}"); note() calls progress(None) first (260), die
@@ -1751,6 +1751,17 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   **Layman:** Giving "demoreel record --steps" an endless or huge file makes it try to load all of it into memory.
   Kind: fix.
   Source: in-session-2026-12-07.
+
+- 📋 [DEMO-0478] **pactl runs without the session's XDG_RUNTIME_DIR, so --audio from cron or SSH likely finds no sound server.**
+  demoreel: pactl() runs pactl with the inherited environment. From cron or
+  SSH without PAM there is no XDG_RUNTIME_DIR, so libpulse cannot find
+  /run/user/<uid>/pulse/native. B3 (DEMO-0390) gave cage and wf-recorder
+  runtime_dir(); pactl, ffmpeg's pulse input and the app's sound env did not
+  get it. Not measured: first reproduce with env -u XDG_RUNTIME_DIR
+  demoreel record --audio, then fix and add a gate check.
+  **Layman:** Recording with sound may fail when demoreel is started by a timer or over SSH, because the sound tool is not told where the sound server is.
+  Kind: fix.
+  Source: user-request-2026-12-08.
 
 ## Backlog
 

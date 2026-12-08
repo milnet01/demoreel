@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: he\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed f1a40d0eab90fd6b\n"
+"X-Demoreel-Review: reviewed 82b4dece4343bc2b\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: הטקסט {words} מוצג יחד עם {first} באותו מקום, ולאחד יש פס ולשני אין. לטקסטים שנערמים יחד יש פס לכולם או לאף אחד."
@@ -479,7 +479,7 @@ msgid "{name}: ready"
 msgstr "{name}: מוכן"
 
 msgid "could not tell whether this ffmpeg can read from a sound server: asking it took over {seconds}s."
-msgstr "לא ניתן היה לדעת אם ffmpeg הזה יכול לקרוא משרת קול: הבדיקה ארכה יותר מ־{seconds} שניות."
+msgstr "לא ניתן היה לדעת אם ה־ffmpeg הזה יכול לקרוא משרת קול: הבדיקה ארכה יותר מ־{seconds} שניות."
 
 msgid "a private display did not start: {reason}"
 msgstr "תצוגה פרטית לא הופעלה: {reason}"
@@ -1741,3 +1741,9 @@ msgstr "הסרטון במקומו, אבל לא ניתן היה לשמור ב־{p
 
 msgid "--size takes a width and a height above zero, not {size}."
 msgstr "--size מקבל רוחב וגובה גדולים מאפס, ולא {size}."
+
+msgid "could not tell whether this ffmpeg has libx264: asking it failed."
+msgstr "לא ניתן היה לדעת אם ל־ffmpeg הזה יש libx264: הבדיקה נכשלה."
+
+msgid "could not tell whether this ffmpeg can read from a sound server: asking it failed."
+msgstr "לא ניתן היה לדעת אם ה־ffmpeg הזה יכול לקרוא משרת קול: הבדיקה נכשלה."

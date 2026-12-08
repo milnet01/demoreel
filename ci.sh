@@ -10446,6 +10446,114 @@ if plain.returncode != 0 or "\r" in plain.stderr or "left" in plain.stderr:
 print("a terminal gets the countdown and summary; a pipe gets neither")
 TTYPY
 
+step "a run reports cleanly: an error clears the countdown, --events with stdout closed, shot --settle 0, a long final copy"
+# DEMO-0416. An error during a countdown was printed on the countdown's line.
+# DEMO-0393. The copy that finishes a --gpu or --audio take had 60s whatever
+# the take's size. DEMO-0413. shot sampled the display at --settle 0, which
+# asks for no wait, and failed when that sample did. DEMO-0396. With stdout
+# closed, --events' first event ended the run in a traceback.
+python3 - "$tmp" <<'REPORTPY'
+import importlib.machinery, importlib.util, os, pty, select, subprocess, sys
+from pathlib import Path
+
+tmp = sys.argv[1]
+failed = []
+
+master, slave = pty.openpty()
+child = subprocess.Popen([sys.executable, "-c",
+    "import importlib.machinery as m, importlib.util as u\n"
+    "l = m.SourceFileLoader('demoreel', './demoreel')\n"
+    "d = u.module_from_spec(u.spec_from_loader('demoreel', l))\n"
+    "l.exec_module(d)\n"
+    "d.progress('7s left')\n"
+    "d.die('gate stop')\n"], stderr=slave)
+os.close(slave)
+seen = b""
+while select.select([master], [], [], 30)[0]:
+    try:
+        chunk = os.read(master, 4096)
+    except OSError:  # EIO once the child has closed its end
+        break
+    if not chunk:
+        break
+    seen += chunk
+else:
+    child.kill()
+    failed.append(f"the child printing a countdown and an error hung: {seen!r}")
+child.wait()
+os.close(master)
+if b"7s left\r\x1b[Kdemoreel: gate stop" not in seen:
+    failed.append(f"an error did not clear the countdown line first: {seen!r}")
+
+loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+
+# A stand-in copy that takes 2s, against a base bound cut to 1.2s: a 40 MB
+# take must get the extra time, and a tiny one must still be held to the base.
+bindir = Path(tmp, "slowcopy")
+bindir.mkdir()
+(bindir / "ffmpeg").write_text('#!/bin/sh\nfor a; do last=$a; done\nsleep 2\nprintf x >"$last"\n')
+(bindir / "ffmpeg").chmod(0o755)
+saved_path, saved_timeout = os.environ["PATH"], d.CALL_TIMEOUT
+os.environ["PATH"] = f"{bindir}:{saved_path}"
+d.CALL_TIMEOUT = 0.2
+for size, should_finish in ((40_000_000, True), (100, False)):
+    part = Path(tmp, f"slowcopy-{size}.part.mp4")
+    with open(part, "wb") as f:
+        f.truncate(size)
+    try:
+        d.finish_part(part, Path(tmp, f"slowcopy-{size}.mp4"), Path(tmp, f"slowcopy-{size}.log"),
+                      ["-i", str(part), "-c", "copy"])
+    except SystemExit as exc:
+        if should_finish:
+            failed.append(f"a {size}-byte take's 2s copy failed: {exc.code}")
+    else:
+        if not should_finish:
+            failed.append(f"a {size}-byte take's 2s copy beat a 1.2s bound, so no bound held")
+        elif part.read_bytes() != b"x":
+            failed.append(f"a {size}-byte take's copy did not replace the part")
+os.environ["PATH"], d.CALL_TIMEOUT = saved_path, saved_timeout
+
+# A sampler that fails: --settle 0 must not ask it, and --settle 1 must still
+# fail on it. Whether --settle 0's picture is drawn yet is not the question.
+asked = []
+def broken(*args, **kwargs):
+    asked.append(args)
+    raise d.SampleError("the gate's sampler is broken")
+d.wait_until_drawn = broken
+for settle in ("0", "1"):
+    asked.clear()
+    a = d.build_parser().parse_args(["shot", "-o", f"{tmp}/settle{settle}.png", "-s", "320x240",
+                                     "--settle", settle, "--", "xclock"])
+    try:
+        d.cmd_shot(a)
+    except SystemExit as exc:
+        said = str(exc.code)
+    else:
+        said = ""
+    if settle == "0" and asked:
+        failed.append(f"shot --settle 0 sampled the display: {said}")
+    if settle == "1" and (not asked or "could not sample" not in said):
+        failed.append(f"shot --settle 1 with a broken sampler did not fail on it: {said!r}")
+
+if failed:
+    print("\n".join(failed), file=sys.stderr)
+    sys.exit(1)
+print("an error clears the countdown; a long take's copy gets the time its size needs; shot --settle 0 samples nothing")
+REPORTPY
+set +e
+./demoreel record --events -n "${GATE_RUN}main" -o "$tmp/nostdout.mp4" -d 1 -s 320x240 -- xclock \
+    >&- 2>"$tmp/nostdout.err"
+nostdout_status=$?
+set -e
+[ "$nostdout_status" -eq 0 ] && [ -s "$tmp/nostdout.mp4" ] && ! grep -q Traceback "$tmp/nostdout.err" || {
+    echo "record --events with stdout closed exited $nostdout_status:" >&2
+    cat "$tmp/nostdout.err" >&2
+    exit 1
+}
+echo "record --events with stdout closed finishes its video"
+
 step "a held key is let go when a stop cuts the hold short"
 # DEMO-0098. `hold KEY SECONDS` presses a key and waits. If a stop ends the
 # wait and the keyup is skipped, the key stays down on the display for the
@@ -10703,7 +10811,7 @@ demoreel.display_problem = lambda: []  # a display is not what this tests
 demoreel.cmd_check(None)
 SLOWPY
 ! grep -q 'record and shot: ready' "$tmp/check-slow.err" \
-    && ! grep -q 'has no libx264' "$tmp/check-slow.err" \
+    && ! grep -q 'this ffmpeg has no libx264' "$tmp/check-slow.err" \
     && [ "$(grep -c 'could not tell whether this ffmpeg has libx264' "$tmp/check-slow.err")" -ge 3 ] || {
     echo "check did not say it could not tell whether ffmpeg has libx264:" >&2
     cat "$tmp/check-slow.err" >&2
@@ -10740,6 +10848,56 @@ else
         cat "$tmp/check.err" >&2; exit 1; }
     echo "check says --audio is ready here, and not ready without a sound server"
 fi
+
+step "check says it could not tell when ffmpeg fails, and --audio is not ready without ffmpeg"
+# DEMO-0397. An ffmpeg that fails when asked for its encoders lists none, and
+# check read that as "no libx264". It must say it could not tell, with what
+# ffmpeg said, and the same for its devices on the --audio line. DEMO-0412:
+# with no ffmpeg at all, the --audio line said ready.
+mkdir -p "$tmp/failx264"
+printf '#!/bin/sh\ncase "$*" in *-encoders*|*-devices*) echo "ffmpeg: gate-broken library" >&2; exit 1 ;;\n*) exec %s "$@" ;; esac\n' \
+    "$(command -v ffmpeg)" >"$tmp/failx264/ffmpeg"
+chmod +x "$tmp/failx264/ffmpeg"
+PATH="$tmp/failx264:$PATH" python3 - 2>"$tmp/check-fail.err" <<'FAILPY' || true
+import importlib.machinery, importlib.util
+
+loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
+demoreel = importlib.util.module_from_spec(
+    importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(demoreel)
+demoreel.display_problem = lambda: []  # a display is not what this tests
+demoreel.cmd_check(None)
+FAILPY
+! grep -q 'record and shot: ready' "$tmp/check-fail.err" \
+    && ! grep -q 'this ffmpeg has no libx264' "$tmp/check-fail.err" \
+    && [ "$(grep -c 'could not tell whether this ffmpeg has libx264: asking it failed' "$tmp/check-fail.err")" -ge 3 ] \
+    && grep -q 'gate-broken library' "$tmp/check-fail.err" || {
+    echo "check did not say it could not tell whether a failing ffmpeg has libx264:" >&2
+    cat "$tmp/check-fail.err" >&2
+    exit 1
+}
+if command -v pactl >/dev/null; then
+    ! grep -q -- '--audio: ready' "$tmp/check-fail.err" \
+        && grep -q 'could not tell whether this ffmpeg can read from a sound server: asking it failed' \
+            "$tmp/check-fail.err" || {
+        echo "check did not say it could not tell whether a failing ffmpeg reads sound:" >&2
+        cat "$tmp/check-fail.err" >&2
+        exit 1
+    }
+    mkdir -p "$tmp/noffmpeg"
+    ln -sf "$(command -v pactl)" "$tmp/noffmpeg/pactl"
+    PATH="$tmp/noffmpeg" "$py" ./demoreel check 2>"$tmp/check-noffmpeg.err" || true
+    sed -n '/--audio:/,/^demoreel: edit/p' "$tmp/check-noffmpeg.err" >"$tmp/check-noffmpeg.audio"
+    grep -q -- '--audio: NOT READY' "$tmp/check-noffmpeg.audio" \
+        && grep -q 'missing ffmpeg' "$tmp/check-noffmpeg.audio" || {
+        echo "check without ffmpeg did not say --audio is not ready for want of it:" >&2
+        cat "$tmp/check-noffmpeg.err" >&2
+        exit 1
+    }
+else
+    skipped "no pactl, so check's --audio line for a failing or missing ffmpeg did not run"
+fi
+echo "check says it could not tell when ffmpeg fails, and --audio names a missing ffmpeg"
 
 step "check reads the encoders of the libavcodec a program loads"
 # DEMO-0171. check said --gpu was ready because ffmpeg had libx264, while the

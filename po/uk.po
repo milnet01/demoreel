@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: uk\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
-"X-Demoreel-Review: reviewed 810cdd32b48f424f\n"
+"X-Demoreel-Review: reviewed e10f9960db036eaf\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: текст {words} показано разом із {first} в одному місці, і один має смугу, а інший ні. Тексти в одній стопці мають смугу всі або жоден."
@@ -1747,3 +1747,9 @@ msgstr "відео на місці, але не вдалося зберегти 
 
 msgid "--size takes a width and a height above zero, not {size}."
 msgstr "--size приймає ширину й висоту, більші за нуль, а не {size}."
+
+msgid "could not tell whether this ffmpeg has libx264: asking it failed."
+msgstr "не вдалося визначити, чи має цей ffmpeg libx264: запит не вдався."
+
+msgid "could not tell whether this ffmpeg can read from a sound server: asking it failed."
+msgstr "не вдалося визначити, чи вміє цей ffmpeg читати зі звукового сервера: запит не вдався."

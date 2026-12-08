@@ -53,6 +53,10 @@ BLANK_THRESHOLD = 0.999
 CALL_TIMEOUT = 10
 TYPE_DELAY_MS = 60
 TYPE_SECONDS_PER_CHAR = 2 * TYPE_DELAY_MS / 1000
+# The final copy of a --gpu or --audio take reads and writes the whole file,
+# so its bound grows by a second for each this many bytes: a slow USB disk's
+# pace, well under any internal disk's (DEMO-0393).
+SLOWEST_COPY = 5_000_000
 
 # Both backends need this. Unset, wl_display_connect() falls back to the
 # hardcoded $XDG_RUNTIME_DIR/wayland-0, which exists on a Wayland session — so
@@ -257,6 +261,8 @@ def to_terminal(msg):
 
 
 def die(msg):
+    # A countdown on the line would run into the message (DEMO-0416).
+    progress(None)
     sys.exit(f"demoreel: {to_terminal(msg)}")
 
 
@@ -1855,11 +1861,12 @@ def finish_part(part, output, logfile, inputs):
         copy = subprocess.run(  # noqa: PLW1510 - a failed copy is handled below
             ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
              *inputs, "-movflags", "+faststart", "-y", str(done)],
-            capture_output=True, timeout=6 * CALL_TIMEOUT)
+            capture_output=True,
+            timeout=6 * CALL_TIMEOUT + part.stat().st_size / SLOWEST_COPY)
         failed, said = copy.returncode != 0, copy.stderr
     except subprocess.TimeoutExpired as exc:
-        # A long recording's copy can outlast the bound. It runs in cmd_record's
-        # finally block, where a traceback would hide the kept part file.
+        # A hung copy. It runs in cmd_record's finally block, where a traceback
+        # would hide the kept part file.
         failed, said = True, (exc.stderr or b"") + (
             f"\nffmpeg did not finish within {exc.timeout:g}s\n".encode())
     except SystemExit as exc:
@@ -2283,17 +2290,10 @@ def private_sound(audio, name):
 
 
 def has_pulse_input():
-    """Whether this ffmpeg can read from a sound server; None if it was too
-    slow to say. A run goes ahead on None, as on has_libx264's; `check` says
+    """Whether this ffmpeg can read from a sound server; CannotTell if it
+    does not say. A run goes ahead then, as on has_libx264's; `check` says
     it could not tell, never ready (DEMO-0203)."""
-    try:
-        devices = subprocess.run(["ffmpeg", "-hide_banner", "-devices"],
-                                 capture_output=True, text=True, errors="replace",
-                                 timeout=CALL_TIMEOUT, check=False).stdout
-    except subprocess.TimeoutExpired:
-        return None
-    except OSError:
-        return True
+    devices = ffmpeg_lists("-devices")
     return re.search(r"^ D\S* +pulse\b", devices, re.MULTILINE) is not None
 
 
@@ -2452,26 +2452,55 @@ def install_hint(programs):
     return hint
 
 
-def has_libx264():
-    """Whether this ffmpeg has libx264; None if it cannot tell. A run goes
-    ahead on None and lets the recording say what is wrong; `check` says it
-    could not tell, never ready (DEMO-0202)."""
+class CannotTell(Exception):
+    """ffmpeg did not answer a question about itself: it took over
+    CALL_TIMEOUT (`said` None), or it could not run or failed, with what it
+    said. A failed ffmpeg lists nothing, which is not the same as having
+    nothing (DEMO-0397)."""
+
+    def __init__(self, said=None):
+        super().__init__(said)
+        self.said = said
+
+    def it_said(self):
+        """What ffmpeg said, as a line to append to a message; "" if nothing."""
+        return "\n  " + tr("It said: {text}", text=self.said) if self.said else ""
+
+
+def ffmpeg_lists(what):
+    """What `ffmpeg -hide_banner WHAT` lists, such as -encoders; CannotTell
+    if it does not say."""
     try:
-        encoders = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"],
-                                  capture_output=True, text=True, errors="replace",
-                                  timeout=CALL_TIMEOUT, check=False).stdout
+        done = subprocess.run(["ffmpeg", "-hide_banner", what],
+                              capture_output=True, text=True, errors="replace",
+                              timeout=CALL_TIMEOUT, check=False)
     except subprocess.TimeoutExpired:
-        return None
-    return " libx264 " in encoders
+        raise CannotTell from None
+    except OSError as exc:
+        raise CannotTell(str(exc)) from None
+    if done.returncode != 0:
+        raise CannotTell(last_said(done.stderr))
+    return done.stdout
+
+
+def has_libx264():
+    """Whether this ffmpeg has libx264; CannotTell if it does not say. A run
+    goes ahead then and lets the recording say what is wrong; `check` says it
+    could not tell, never ready (DEMO-0202)."""
+    return " libx264 " in ffmpeg_lists("-encoders")
 
 
 def x264_problem(uses):
     """Why check cannot call this ffmpeg ready for libx264, with `uses` the
     sentence saying what needs it; None if it has libx264."""
-    found = has_libx264()
-    if found is None:
+    try:
+        found = has_libx264()
+    except CannotTell as exc:
+        if exc.said is None:
+            return tr("could not tell whether this ffmpeg has libx264: asking it "
+                      "took over {seconds}s.", seconds=CALL_TIMEOUT)
         return tr("could not tell whether this ffmpeg has libx264: asking it "
-                  "took over {seconds}s.", seconds=CALL_TIMEOUT)
+                  "failed.") + exc.it_said()
     return None if found else uses + x264_advice(distro_family())
 
 
@@ -3192,15 +3221,22 @@ class Checks:
             note(moved)
 
 
-def settle(a, env, display, width, height):
-    """--settle: wait for the app's first picture before recording."""
+def settle(a, env, display, width, height, picture=False):
+    """--settle: wait for the app's first picture before recording, or before
+    taking `shot`'s picture. --settle 0 samples nothing (DEMO-0413)."""
     try:
         drawn = not a.settle or wait_until_drawn(env, display, width,
                                                  height, a.settle)
     except SampleError as exc:
         die(tr("--settle could not sample the display, so it cannot tell "
                "when the app has drawn.") + f"\n  {exc}")
-    if not drawn:
+    if drawn:
+        return
+    if picture:
+        note(tr("nothing was drawn within {seconds}s; taking the picture "
+                "anyway.\n  If the app takes longer to show its first picture, "
+                "raise --settle.", seconds=a.settle))
+    else:
         note(tr("nothing was drawn within {seconds}s; recording anyway.\n"
                 "  If the app takes longer to show its first picture, raise --settle.",
                 seconds=a.settle))
@@ -3419,12 +3455,14 @@ def cmd_record(a):
         write_state(statefile, state)
         # Only now: asking ffmpeg took up to 0.2s at load 21, before the run
         # could be stopped, and a stop sent in that time missed it (DEMO-0165).
-        if has_libx264() is False:
-            die(tr("this ffmpeg cannot encode H.264 with libx264, which every "
-                   "recording uses.") + x264_advice(distro_family()))
-        if a.audio and has_pulse_input() is False:
-            die(tr("--audio needs an ffmpeg that can read from a sound server, "
-                   "and this one has no pulse input."))
+        with contextlib.suppress(CannotTell):
+            if not has_libx264():
+                die(tr("this ffmpeg cannot encode H.264 with libx264, which every "
+                       "recording uses.") + x264_advice(distro_family()))
+        with contextlib.suppress(CannotTell):
+            if a.audio and not has_pulse_input():
+                die(tr("--audio needs an ffmpeg that can read from a sound server, "
+                       "and this one has no pulse input."))
         sound = private_sound(a.audio, a.name)
         server, app, display, auth, env, wayland, bus = launch(
             a, command, width, height, state_dir() / a.name, displaylog, appout,
@@ -3647,15 +3685,7 @@ def cmd_shot(a):
             server, app, display, auth, env, _, bus = launch(
                 a, command, width, height, rundir / "shot", displaylog, appout, sound)
         window = place_window(env, app, a, width, height, picture=True)
-        try:
-            drawn = wait_until_drawn(env, display, width, height, a.settle)
-        except SampleError as exc:
-            die(tr("--settle could not sample the display, so it cannot tell "
-                   "when the app has drawn.") + f"\n  {exc}")
-        if not drawn:
-            note(tr("nothing was drawn within {seconds}s; taking the picture "
-                    "anyway.\n  If the app takes longer to show its first picture, "
-                    "raise --settle.", seconds=a.settle))
+        settle(a, env, display, width, height, picture=True)
         for action in a.action:
             run_action(action, env)
         if window is not None:
@@ -3765,17 +3795,24 @@ def cmd_check(a):
 def audio_problems():
     """Why record --audio cannot run here; [] if it can. Sweeps leftover
     sinks on the way, as every run does."""
-    if shutil.which("pactl") is None:
-        return [tr("missing {programs}", programs="pactl") + install_hint(["pactl"])]
+    # ffmpeg as well: without it, nothing below can say no (DEMO-0412).
+    missing = [p for p in ("ffmpeg", "pactl") if shutil.which(p) is None]
+    if missing:
+        return [tr("missing {programs}", programs=", ".join(missing))
+                + install_hint(missing)]
     problems = []
-    pulse = has_pulse_input()
-    if pulse is None:
-        problems.append(tr("could not tell whether this ffmpeg can read from a sound "
-                           "server: asking it took over {seconds}s.",
-                           seconds=CALL_TIMEOUT))
-    elif not pulse:
-        problems.append(tr("--audio needs an ffmpeg that can read from a sound server, "
-                           "and this one has no pulse input."))
+    try:
+        if not has_pulse_input():
+            problems.append(tr("--audio needs an ffmpeg that can read from a sound "
+                               "server, and this one has no pulse input."))
+    except CannotTell as exc:
+        if exc.said is None:
+            problems.append(tr("could not tell whether this ffmpeg can read from a "
+                               "sound server: asking it took over {seconds}s.",
+                               seconds=CALL_TIMEOUT))
+        else:
+            problems.append(tr("could not tell whether this ffmpeg can read from a "
+                               "sound server: asking it failed.") + exc.it_said())
     try:
         sweep_sinks()
     except SoundUnavailable as exc:
@@ -7199,9 +7236,10 @@ def make_film(scenes, raw_output, size=None, rate=None, also_read=(), music=None
     place only when it is whole, so a failure leaves nothing at -o.
     """
     finishing_tools()
-    if has_libx264() is False:
-        die(tr("this ffmpeg cannot encode H.264 with libx264, which every video "
-               "uses.") + x264_advice(distro_family()))
+    with contextlib.suppress(CannotTell):
+        if not has_libx264():
+            die(tr("this ffmpeg cannot encode H.264 with libx264, which every video "
+                   "uses.") + x264_advice(distro_family()))
     output = finishing_output(
         raw_output, [*(s.path for s in scenes if s.path), *also_read,
                      *(part.path for s in scenes for part in s.slices),
@@ -8250,17 +8288,20 @@ def build_parser():
 
 
 def main():
-    # Started with stderr closed, Python leaves sys.stderr None, and the first
-    # note would end the run. Opening this also fills file descriptor 2, which
-    # the next file opened would otherwise take, and children write there.
+    # Started with stdout or stderr closed, Python leaves it None, and the first
+    # event or note would end the run (DEMO-0396). Opening /dev/null also fills
+    # the descriptor, which the next file opened would otherwise take, and
+    # children write there. stdout first, so with stdin open each takes its
+    # own number.
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w")  # noqa: SIM115 - lives to exit
     if sys.stderr is None:
         sys.stderr = open(os.devnull, "w")  # noqa: SIM115 - lives to exit
     # The language is chosen before the parser exists: argparse translates its
     # group titles as the parser is built (§ 4.6).
     use_languages(chosen_languages(os.environ))
     # The path on stdout is the file's own bytes, whether or not they are UTF-8.
-    if sys.stdout is not None:
-        sys.stdout.reconfigure(errors="surrogateescape")
+    sys.stdout.reconfigure(errors="surrogateescape")
     # An inherited WAYLAND_SOCKET names a connection libwayland takes ahead
     # of WAYLAND_DISPLAY, and winit when that is empty. Every process demoreel
     # starts must go without it: with it, a winit app aborted at start and

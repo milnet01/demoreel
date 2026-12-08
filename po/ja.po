@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ja\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed da2e1241c864d469\n"
+"X-Demoreel-Review: reviewed e24575caa046273f\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: テキスト {words} は {first} と同時に同じ位置に表示されますが、一方には帯があり、もう一方にはありません。重ねて並べるテキストは、すべて帯ありか、すべて帯なしのどちらかでなければなりません。"
@@ -1735,3 +1735,9 @@ msgstr "動画は所定の場所にありますが、実行の終了状態を {p
 
 msgid "--size takes a width and a height above zero, not {size}."
 msgstr "--size には 0 より大きい幅と高さを指定します。{size} は使えません。"
+
+msgid "could not tell whether this ffmpeg has libx264: asking it failed."
+msgstr "この ffmpeg に libx264 があるか判断できませんでした。問い合わせに失敗しました。"
+
+msgid "could not tell whether this ffmpeg can read from a sound server: asking it failed."
+msgstr "この ffmpeg がサウンドサーバーから読み取れるか判断できませんでした。問い合わせに失敗しました。"

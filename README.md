@@ -134,7 +134,7 @@ demoreel check
 ```
 
 It records nothing. It says `ready`, or names what is missing and the command
-that installs it.
+that installs it, or says it could not tell and why.
 
 **To remove it**, use your package manager:
 
