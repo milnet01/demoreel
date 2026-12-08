@@ -132,8 +132,8 @@ stop agreeing.
   `REFUSED_FORMATS`, since README promises any video ffmpeg can read. Do not
   swap it for `-protocol_whitelist` alone: a playlist opens a file, measured.
   The list of a film's pieces is demoreel's own, and takes neither.
-- **A film has its limits in one place.** `check_length` and `FILM_RATE_MOST` are
-  checked before anything is made, and the disk beside `-o` is watched while it
+- **A film has its limits in one place.** `check_length`, `FILM_RATE_MOST`,
+  `SOUND_INPUTS_MOST` and `music_loop_most` are checked before anything is made, and the disk beside `-o` is watched while it
   is. Each is in README, so a change moves both.
 - **"The picture changed" is one test, `NEW_FRAME` (640), for `motion` and
   the `--gpu` note.** Below 640 x264's sharpening after a change counts as new

@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: he\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed b7029eda270e5616\n"
+"X-Demoreel-Review: reviewed aad87d3c625dc466\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: הטקסט {words} מוצג יחד עם {first} באותו מקום, ולאחד יש פס ולשני אין. לטקסטים שנערמים יחד יש פס לכולם או לאף אחד."
@@ -1754,3 +1754,23 @@ msgstr "ההקלטה קרסה או הופסקה בכוח לפני שהסתיימ
 #. translators: {reason} is the system's own, such as "No such file or directory".
 msgid "The recording could not be stopped: {reason}"
 msgstr "לא ניתן לעצור את ההקלטה: {reason}"
+
+#. translators: font is an edit-script word and stays in English.
+msgid "{where}: font takes a font's name or the path to its file, and this one is empty."
+msgstr "{where}: font מקבל שם של גופן או נתיב לקובץ שלו, והערך הזה ריק."
+
+msgid "{where}: fc-match gives {path} as the font's file, and there is no file there."
+msgstr "{where}: fc-match מציין את {path} כקובץ הגופן, ואין שם קובץ."
+
+msgid ""
+"{where}: {path} is shorter than the film, so it repeats, and repeating holds all of it in memory. This machine can hold {most} s of music that repeats, and this is {seconds} s.\n"
+"  Use shorter music, or music at least as long as the film."
+msgstr ""
+"{where}: {path} קצר מהסרט, ולכן הוא חוזר על עצמו, והחזרה מחזיקה את כולו בזיכרון. המחשב הזה יכול להחזיק {most} ש׳ של מוזיקה חוזרת, וזו באורך {seconds} ש׳.\n"
+"  יש להשתמש במוזיקה קצרה יותר, או במוזיקה שאורכה לפחות כאורך הסרט."
+
+msgid "this film's sound needs too many files open at once: the clips that keep their sound, the sound lines and the music. It needs {count}, and one ffmpeg may open at most {most}."
+msgstr "הקול של הסרט הזה צריך יותר מדי קבצים פתוחים בבת אחת: הקליפים ששומרים על הקול שלהם, שורות הקול והמוזיקה. הוא צריך {count}, ו־ffmpeg אחד רשאי לפתוח לכל היותר {most}."
+
+msgid "putting the frames together took over {seconds}s, so it was stopped."
+msgstr "חיבור הפריימים ארך יותר מ־{seconds} שניות, ולכן הוא נעצר."

@@ -701,6 +701,10 @@ msgstr ""
 msgid "{option} belongs to a --text, and none comes before it. caption never cuts the video; use trim."
 msgstr ""
 
+#. translators: font is an edit-script word and stays in English.
+msgid "{where}: font takes a font's name or the path to its file, and this one is empty."
+msgstr ""
+
 msgid "{where}: there is no font file {path}"
 msgstr ""
 
@@ -710,6 +714,9 @@ msgstr ""
 msgid ""
 "{where}: this machine has no font named {font}; the nearest it offers is {nearest}.\n"
 "  `fc-list : family` lists the names it has."
+msgstr ""
+
+msgid "{where}: fc-match gives {path} as the font's file, and there is no file there."
 msgstr ""
 
 msgid "{where}: the font file {path} has a character in its path that ffmpeg's filters cannot carry. Copy it to a plainer path."
@@ -1067,6 +1074,11 @@ msgstr ""
 msgid "{where}: {path} has no sound in it."
 msgstr ""
 
+msgid ""
+"{where}: {path} is shorter than the film, so it repeats, and repeating holds all of it in memory. This machine can hold {most} s of music that repeats, and this is {seconds} s.\n"
+"  Use shorter music, or music at least as long as the film."
+msgstr ""
+
 #. translators: {state} is on or off, and stays in English.
 msgid "{where}: a level with normalise {state} is between {low} and {high} dB, not {value}."
 msgstr ""
@@ -1159,6 +1171,9 @@ msgstr ""
 msgid "  sound {name} at {start}"
 msgstr ""
 
+msgid "this film's sound needs too many files open at once: the clips that keep their sound, the sound lines and the music. It needs {count}, and one ffmpeg may open at most {most}."
+msgstr ""
+
 msgid "making {output}, {seconds} seconds at {size}"
 msgstr ""
 
@@ -1217,6 +1232,9 @@ msgid "{option} takes a whole number of at least {least}, not {value}."
 msgstr ""
 
 msgid "a sheet holds at most {most} frames, and these times ask for more. Take a longer --every, or fewer --at times."
+msgstr ""
+
+msgid "putting the frames together took over {seconds}s, so it was stopped."
 msgstr ""
 
 msgid "could not put the frames together into one picture."

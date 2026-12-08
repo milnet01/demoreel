@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ar\n"
 "Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
-"X-Demoreel-Review: reviewed 3ef2a69750fa3fd3\n"
+"X-Demoreel-Review: reviewed 1578ce8e98bd7fe0\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: النص {words} يظهر مع {first} في المكان نفسه، وأحدهما له شريط والآخر بلا شريط. النصوص المكدّسة معًا لها كلها شريط أو لا شريط لأيٍّ منها."
@@ -1778,3 +1778,23 @@ msgstr "تعطّل التسجيل أو أُوقف قسرًا قبل أن ينت�
 #. translators: {reason} is the system's own, such as "No such file or directory".
 msgid "The recording could not be stopped: {reason}"
 msgstr "تعذّر إيقاف التسجيل: {reason}"
+
+#. translators: font is an edit-script word and stays in English.
+msgid "{where}: font takes a font's name or the path to its file, and this one is empty."
+msgstr "{where}: يأخذ font اسم خط أو مسار ملفه، وهذه القيمة فارغة."
+
+msgid "{where}: fc-match gives {path} as the font's file, and there is no file there."
+msgstr "{where}: يعطي fc-match المسار {path} على أنه ملف الخط، ولا يوجد ملف هناك."
+
+msgid ""
+"{where}: {path} is shorter than the film, so it repeats, and repeating holds all of it in memory. This machine can hold {most} s of music that repeats, and this is {seconds} s.\n"
+"  Use shorter music, or music at least as long as the film."
+msgstr ""
+"{where}: {path} أقصر من الفيلم، لذا يتكرر، والتكرار يُبقيه كله في الذاكرة. يتسع هذا الجهاز لـ {most} ث من الموسيقى المتكررة، وهذه {seconds} ث.\n"
+"  استخدم موسيقى أقصر، أو موسيقى لا تقل مدتها عن مدة الفيلم."
+
+msgid "this film's sound needs too many files open at once: the clips that keep their sound, the sound lines and the music. It needs {count}, and one ffmpeg may open at most {most}."
+msgstr "يحتاج صوت هذا الفيلم إلى ملفات كثيرة جدًا مفتوحة في وقت واحد: المقاطع التي تحتفظ بصوتها، وأسطر الصوت، والموسيقى. يحتاج إلى {count}، ولا يجوز لـ ffmpeg واحد أن يفتح أكثر من {most}."
+
+msgid "putting the frames together took over {seconds}s, so it was stopped."
+msgstr "استغرق جمع الإطارات أكثر من {seconds} ثانية، لذا أُوقف."

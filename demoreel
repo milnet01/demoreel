@@ -4777,6 +4777,10 @@ def text_font(name=None, where=None):
     """
     if name in _text_fonts:
         return _text_fonts[name]
+    if name is not None and not name.strip():
+        # translators: font is an edit-script word and stays in English.
+        die(tr("{where}: font takes a font's name or the path to its file, and "
+               "this one is empty.", where=where))
     families = ""
     if name and "/" in name:
         found = str(Path(name).expanduser())
@@ -4806,6 +4810,9 @@ def text_font(name=None, where=None):
                    "nearest it offers is {nearest}.\n"
                    "  `fc-list : family` lists the names it has.", where=where,
                    font=repr(asked), nearest=repr(families.split(",")[0])))
+        if not Path(found).is_file():
+            die(tr("{where}: fc-match gives {path} as the font's file, and there is "
+                   "no file there.", where=where, path=found))
     usable = bool(found) and Path(found).is_file() \
         and not set(found) & FILTER_CANNOT_CARRY
     if name and not usable:
@@ -5516,6 +5523,13 @@ def rate_text(rate):
     return str(round(rate)) if abs(rate - round(rate)) < 0.01 else f"{rate:.3f}"
 
 
+def frames_seconds(count, rate):
+    """The -t that keeps `count` frames, half a frame past the last, at the
+    rate ffmpeg is given (rate_text). From the float rate instead, at
+    30000/1001 a film lost its last frame past about 1.5 M frames (DEMO-0386)."""
+    return float((count + fractions.Fraction(1, 2)) / fractions.Fraction(rate_text(rate)))
+
+
 class TextUnavailable(Exception):
     """This machine cannot draw text. `reason` says why, and `checked` whether
     `demoreel check` tests the cause on its own. A structure rather than a
@@ -5524,6 +5538,12 @@ class TextUnavailable(Exception):
     def __init__(self, reason, checked):
         super().__init__(reason)
         self.reason, self.checked = reason, checked
+
+
+def die_text_unavailable(exc):
+    """Die with why this machine cannot draw text, and where `check` tests it."""
+    die(exc.reason + ("\n  " + tr("`demoreel check` tests this on its own.")
+                      if exc.checked else ""))
 
 
 def text_size(textfile, fontsize, font=None, border=0, room=0):
@@ -5590,9 +5610,9 @@ def _drawn_size(textfile, fontsize, font, border, strip):
 def advance_width(words, textfile, fontsize, font, border, room):
     """The width drawtext lays `words` out in, spaces at the ends included.
 
-    text_size measures ink, and a space draws none, but a placed text is
-    centred on drawtext's text_w, which counts them: twelve leading spaces put
-    a line wholly past the edge while its ink measured as fitting (DEMO-0354).
+    text_size measures ink, and a space draws none, but every text is centred
+    on drawtext's text_w, which counts them: twelve leading spaces put a line
+    wholly past the edge while its ink measured as fitting (DEMO-0354, DEMO-0385).
     So the words are measured between two bars, less the two bars alone.
     """
     def measured(line, name):
@@ -5610,6 +5630,11 @@ LINE_BREAKS = re.compile("[\n\r\f\v]")
 # do not stop one: a card lasting 1e9 seconds wrote until the disk was full.
 FILM_SECONDS_MOST = 24 * 60 * 60
 FILM_RATE_MOST = 1000
+# The most files the film's sound is made from: the clips that keep theirs, the
+# sound lines and the music, each opened at once by one ffmpeg. Each held about
+# 1.2 MB, and at 1100 an ffmpeg under the usual limit of 1024 open files failed
+# with "Too many open files" (measured 2026-12-08, ffmpeg 9.1).
+SOUND_INPUTS_MOST = 500
 # A film stops before it takes the disk beside it below this. A look comes every
 # 0.25 s, and a film writes less than this in that time, so ffmpeg is stopped
 # before it fails on a full disk, and other programs keep what is left.
@@ -5761,8 +5786,7 @@ def check_log(scene, height, workdir):
     try:
         text_size(files[0], fontsize, mono_font())
     except TextUnavailable as exc:
-        die(exc.reason + ("\n  " + tr("`demoreel check` tests this on its own.")
-                          if exc.checked else ""))
+        die_text_unavailable(exc)
     scene.drawn = {"files": files, "fontsize": fontsize}
 
 
@@ -5861,12 +5885,11 @@ def check_texts(scene, length, width, height, workdir):
         room = width - 2 * round(CARD_MARGIN * width)
         try:
             wide, tall = text_size(textfile, fontsize, font, border, room)
-            if placed and words != words.strip():
+            if words != words.strip():
                 wide = max(wide, advance_width(words, textfile, fontsize, font,
                                                border, room))
         except TextUnavailable as exc:
-            die(exc.reason + ("\n  " + tr("`demoreel check` tests this on its own.")
-                              if exc.checked else ""))
+            die_text_unavailable(exc)
         if wide > room:
             die(tr("{where}: the text {words} is {wide} pixels wide at size "
                    "{size}, and the frame has room for {room}.\n  Shorten it, "
@@ -5999,9 +6022,11 @@ def check_label(part, room, height, workdir):
     part.textfile.write_text(words, encoding="utf-8", errors="replace")
     try:
         wide, _ = text_size(part.textfile, part.fontsize, room=room)
+        if words != words.strip():
+            wide = max(wide, advance_width(words, part.textfile, part.fontsize,
+                                           None, 0, room))
     except TextUnavailable as exc:
-        die(exc.reason + ("\n  " + tr("`demoreel check` tests this on its own.")
-                          if exc.checked else ""))
+        die_text_unavailable(exc)
     if wide > room:
         die(tr("{where}: the label {words} is {wide} pixels wide at size {size}, and "
                "its slice has room for {room}.\n  Shorten it, or give it a smaller "
@@ -6471,6 +6496,13 @@ def music_loudness(music):
     return mean, peak
 
 
+def music_loop_most():
+    """The most samples of music aloop may hold: what its size option takes,
+    and a quarter of this machine's memory at 8 bytes a sample (two channels
+    of floats), so the rest of the film's ffmpeg has room under memory_cap."""
+    return min(2 ** 31 - 1, memory_cap() // 2 // 8)
+
+
 def check_music(music, total):
     """Check the music against a film `total` seconds long, measure it, and
     set the gain each level needs. Dies naming the line or option."""
@@ -6481,6 +6513,14 @@ def check_music(music, total):
     if music.length <= 0:
         die(tr("{where}: {path} has no length ffmpeg can tell.", where=music.where,
                path=music.path))
+    if music.length < total and math.ceil(music.length * SOUND_RATE) > music_loop_most():
+        die(tr("{where}: {path} is shorter than the film, so it repeats, and "
+               "repeating holds all of it in memory. This machine can hold {most} s "
+               "of music that repeats, and this is {seconds} s.\n  Use "
+               "shorter music, or music at least as long as the film.",
+               where=music.where, path=music.path,
+               most=f"{music_loop_most() / SOUND_RATE:.0f}",
+               seconds=f"{music.length:.0f}"))
     normalised = music.normalise == "on"
     low, high = (-60, 0) if normalised else (-60, 20)
     if music.level is None:
@@ -7394,6 +7434,11 @@ def make_film(scenes, raw_output, size=None, rate=None, also_read=(), music=None
         for number, entry in enumerate(effects):
             chains.append(sound_graph(entry, inputs.count("-i") + 1, number, total))
             inputs += media_input(entry["path"])
+        if inputs.count("-i") > SOUND_INPUTS_MOST:
+            die(tr("this film's sound needs too many files open at once: the clips "
+                   "that keep their sound, the sound lines and the music. It needs "
+                   "{count}, and one ffmpeg may open at most {most}.",
+                   count=inputs.count("-i"), most=SOUND_INPUTS_MOST))
         mixed = [*([sound] if clip_sound else []), *(["[m]"] if music else []),
                  *(f"[e{number}]" for number in range(len(effects)))]
         if len(mixed) > 1:
@@ -7433,7 +7478,7 @@ def make_film(scenes, raw_output, size=None, rate=None, also_read=(), music=None
             run_film_ffmpeg(
                 ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
                  *more, "-filter_complex", ";".join(graph), "-map", film,
-                 "-frames:v", str(count), "-t", f"{(count + 0.5) / rate:.4f}",
+                 "-frames:v", str(count), "-t", f"{frames_seconds(count, rate):.4f}",
                  "-an", *ENCODER, *NO_TAGS, "-y", str(piece_file)],
                 count / rate, cap, piece_file, count)
         if piece_files != [part]:
@@ -7448,7 +7493,10 @@ def make_film(scenes, raw_output, size=None, rate=None, also_read=(), music=None
                  *picture, *inputs,
                  *(["-filter_complex", ";".join(chains)] if chains else []),
                  "-map", "0:v", "-c:v", "copy", *audio,
-                 "-t", f"{total + 0.5 / rate:.4f}", "-movflags", "+faststart",
+                 # The sound is timed at the float rate and atrim ends it at
+                 # total; the picture at rate_text's. The longer cuts neither.
+                 "-t", f"{max(frames_seconds(origins[-1], rate), total + 0.5 / rate):.4f}",
+                 "-movflags", "+faststart",
                  *NO_TAGS, "-y", str(part)],
                 total, cap, part, origins[-1])
         peak = loudest(part) if mixed else None
@@ -7808,8 +7856,7 @@ def title_filter(words, workdir):
     try:
         wide, _ = text_size(textfile, fontsize, font, border, room)
     except TextUnavailable as exc:
-        die(exc.reason + ("\n  " + tr("`demoreel check` tests this on its own.")
-                          if exc.checked else ""))
+        die_text_unavailable(exc)
     if wide > room:
         die(tr("the title {words} is {wide} pixels wide, and the thumbnail has "
                "room for {room}. Shorten it.", words=repr(words), wide=wide,
@@ -7900,6 +7947,14 @@ def cmd_sheet(a):
     try:
         # Inside the try, or a refusal here leaves workdir behind (DEMO-0359).
         part = new_part(output)
+        # Asked first, as a film's texts are: a machine that cannot draw text
+        # is said so, not left to a failed frame (DEMO-0408).
+        label = workdir / "label.txt"
+        label.write_text(f"{max(times):.3f}", encoding="utf-8")
+        try:
+            text_size(label, size, font, room=tile)
+        except TextUnavailable as exc:
+            die_text_unavailable(exc)
         # Each frame is cut, scaled and labelled as it is taken, so the last
         # ffmpeg reads small pictures one at a time: given a hundred full
         # frames as a hundred inputs, it failed under a 6 GB address-space
@@ -7920,7 +7975,8 @@ def cmd_sheet(a):
                  *single_picture(part), "-y", str(part)],
                 capture_output=True, text=True, errors="replace", timeout=6 * CALL_TIMEOUT)
         except subprocess.TimeoutExpired:
-            made = subprocess.CompletedProcess([], 1, "", "")
+            die(tr("putting the frames together took over {seconds}s, so it was "
+                   "stopped.", seconds=6 * CALL_TIMEOUT))
         if made.returncode != 0 or not has_data(part):
             said = last_said(made.stderr, lines=2)
             die(tr("could not put the frames together into one picture.")

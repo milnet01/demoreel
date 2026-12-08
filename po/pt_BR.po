@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: pt_BR\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
-"X-Demoreel-Review: reviewed 360dfedbc8060d69\n"
+"X-Demoreel-Review: reviewed 0628ce521a2ec13d\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: o texto {words} está na tela com {first} no mesmo lugar, e um tem faixa e o outro não. Textos empilhados juntos têm todos faixa ou nenhum tem."
@@ -1754,3 +1754,23 @@ msgstr "A gravação parou inesperadamente ou foi encerrada à força antes de t
 #. translators: {reason} is the system's own, such as "No such file or directory".
 msgid "The recording could not be stopped: {reason}"
 msgstr "Não foi possível parar a gravação: {reason}"
+
+#. translators: font is an edit-script word and stays in English.
+msgid "{where}: font takes a font's name or the path to its file, and this one is empty."
+msgstr "{where}: font recebe o nome de uma fonte ou o caminho do arquivo dela, e este valor está vazio."
+
+msgid "{where}: fc-match gives {path} as the font's file, and there is no file there."
+msgstr "{where}: o fc-match indica {path} como o arquivo da fonte, e não há arquivo nenhum ali."
+
+msgid ""
+"{where}: {path} is shorter than the film, so it repeats, and repeating holds all of it in memory. This machine can hold {most} s of music that repeats, and this is {seconds} s.\n"
+"  Use shorter music, or music at least as long as the film."
+msgstr ""
+"{where}: {path} é mais curto que o filme, então se repete, e repetir mantém todo o som dele na memória. Esta máquina comporta {most} s de música repetida, e esta tem {seconds} s.\n"
+"  Use uma música mais curta, ou uma música pelo menos tão longa quanto o filme."
+
+msgid "this film's sound needs too many files open at once: the clips that keep their sound, the sound lines and the music. It needs {count}, and one ffmpeg may open at most {most}."
+msgstr "o som deste filme precisa de arquivos demais abertos ao mesmo tempo: os clipes que mantêm o som, as linhas de som e a música. Ele precisa de {count}, e um ffmpeg pode abrir no máximo {most}."
+
+msgid "putting the frames together took over {seconds}s, so it was stopped."
+msgstr "juntar os quadros levou mais de {seconds}s, então foi interrompido."

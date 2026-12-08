@@ -6819,6 +6819,168 @@ SHORTPY
     assert_absent "a film one frame short leaves nothing at -o" "$ft/out/short.mp4"
     echo "a one-frame scene keeps its frame, and a short film names its counts"
     }
+    fin_s108() {
+    # DEMO-0385. A space draws nothing and takes room, and every centred text
+    # is centred on the width that counts it. 120 spaces fit no frame here,
+    # though the words alone do.
+    local pad
+    pad=$(printf '%*s' 120 '')
+    edit_refuses "spaces at a stacked text's edges" <<CASES
+2|card 2\n  text "${pad}Hi" size 6
+2|card 2\n  text "Hi${pad}" size 6 band on
+CASES
+    grep -qF 'pixels wide' "$fe" || fail "spaces at a text's edge: refused for its width: $(cat "$fe")"
+    edit_refuses "spaces at a slice label's edges" <<CASES
+2|split\n  slice A.mp4 label "${pad}a"\n  slice A.mp4
+CASES
+    grep -qF 'pixels wide' "$fe" || fail "spaces at a label's edge: refused for its width: $(cat "$fe")"
+    # The controls: the same words without the spaces fit.
+    printf 'card 2\n  text "Hi" size 6\n' | ed_ok sp1.mp4
+    printf 'split\n  slice A.mp4 label "a"\n  slice A.mp4\n' | ed_ok sp2.mp4
+    echo "spaces at the edges of a stacked text and a label were measured with the words"
+    }
+    fin_s109() {
+    # DEMO-0386. ffmpeg is given the rate to three places, and a -t worked out
+    # from the float lost a piece's last frame past about 1.5 M frames. The
+    # first clip sets the rate; four long cards make two pieces and a join.
+    # Nothing is encoded: each call's -t is held against the frames it must
+    # keep, at the rate ffmpeg is given, and the join's against the sound,
+    # which is timed at the clip's own rate: at 29.995, given as 30, a -t from
+    # the picture alone cut the sound's end.
+    ff -f lavfi -i "testsrc2=s=320x240:r=5999/200:d=2" "${x264[@]}" "$ft/R.mp4"
+    cat > "$ft/rate.py" <<'RATEPY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("demoreel", sys.argv[1])
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+import fractions, re
+clip, rate = sys.argv[3], fractions.Fraction(sys.argv[4])
+open("long.txt", "w").write(f"clip {clip}\n" + "card 13000\n" * 4)
+calls = []
+def stand_in(cmd, seconds, cap, made_file, frames=None):
+    calls.append((cmd[cmd.index("-t") + 1], frames, "copy" in cmd))
+    if "copy" in cmd:
+        raise SystemExit(0)
+d.run_film_ffmpeg = stand_in
+total = []
+real_note = d.note
+def note(message):
+    found = re.search(r", ([0-9.]+) seconds at ", message)
+    if found:
+        total.append(float(found[1]))
+    real_note(message)
+d.note = note
+sys.argv = ["demoreel", "edit", "long.txt", "-o", sys.argv[2]]
+try:
+    d.main()
+except SystemExit as exc:
+    if exc.code:
+        raise
+per = fractions.Fraction(d.rate_text(float(rate)))
+if len(calls) < 3 or not total:
+    sys.exit(f"expected two pieces, a join and a planned length, got {calls} {total}")
+for t, frames, join in calls:
+    kept = fractions.Fraction(t) * per
+    print(f"-t {t} keeps {float(kept):.3f} frames' time at {per} for {frames} frames")
+    # A piece's -t is its frames' own; the join's may run past them, to the sound's end.
+    if not frames - 0.75 < kept or (not join and kept >= frames + 1):
+        sys.exit(f"-t {t} at {per} frames a second does not keep {frames} frames whole")
+    if join and float(t) < total[0]:
+        sys.exit(f"the join's -t {t} cuts the sound, which lasts {total[0]}")
+RATEPY
+    local clip
+    for clip in "N.mp4 30000/1001" "R.mp4 5999/200"; do
+        rc=0
+        # shellcheck disable=SC2086 # the name and its rate, two words
+        ( cd "$ft" && python3 rate.py "$DR" "$ft/out/long.mp4" $clip ) >"$fo" 2>"$fe" || rc=$?
+        expect_ok "a 14-hour film from a clip at ${clip#* }: every -t against its frames and sound"
+        cat "$fo"
+    done
+    }
+    fin_s110() {
+    # DEMO-0405. An empty font name is refused, not swapped for the default.
+    edit_refuses "an empty font name" <<'CASES'
+2|card 2\n  text "A" font ""
+CASES
+    grep -qF 'font takes' "$fe" || fail "an empty font name: the message should say so: $(cat "$fe")"
+    # DEMO-0415. A file fc-match names that is not there is said so, not
+    # blamed on a character in its path.
+    mkdir -p "$ft/fc"
+    printf '#!/bin/sh\nprintf "%%s\\n%%s" /no/such/folder/Plain.ttf "Plain Sans"\n' > "$ft/fc/fc-match"
+    chmod +x "$ft/fc/fc-match"
+    printf 'card 2\n  text "A" font "Plain Sans"\n' > "$ft/s.txt"
+    FIN_PATH="$ft/fc:$PATH" run edit s.txt -o "$ft/out/x.mp4"
+    expect_refused "a font file fc-match names and that is not there" "/no/such/folder/Plain.ttf"
+    if grep -qF 'cannot carry' "$fe"; then
+        fail "a missing font file was blamed on its path's characters: $(cat "$fe")"
+    fi
+    echo "an empty font name and a missing font file were each refused for what they are"
+    }
+    fin_s111() {
+    # DEMO-0406 and DEMO-0407. A film whose sound would fail ffmpeg is refused
+    # before its picture is made. The limits are lowered here so a few clips
+    # reach them; a stand-in says when an encode would start.
+    ff -f lavfi -i "sine=d=3" "$ft/three.wav"
+    ff -f lavfi -i "sine=d=1" "$ft/one.wav"
+    cat > "$ft/lim.py" <<'LIMPY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("demoreel", sys.argv[1])
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+d.SOUND_INPUTS_MOST = 3
+d.music_loop_most = lambda: 100000
+def stand_in(*args, **kwargs):
+    print("ENCODED")
+    raise SystemExit(9)
+d.run_film_ffmpeg = stand_in
+sys.argv = ["demoreel", "edit", sys.argv[2], "-o", sys.argv[3]]
+d.main()
+LIMPY
+    lim() {  # script what [words]
+        printf '%b\n' "$1" > "$ft/l.txt"
+        rc=0
+        ( cd "$ft" && python3 lim.py "$DR" l.txt "$ft/out/l.mp4" ) >"$fo" 2>"$fe" || rc=$?
+    }
+    lim 'clip A.mp4\nclip A.mp4\nclip A.mp4\nclip A.mp4'
+    expect_refused "four clips' sound where three may be mixed" "at most 3"
+    grep -q ENCODED "$fo" && fail "four clips' sound: the picture was started before the refusal"
+    lim 'clip A.mp4\nclip A.mp4\nclip A.mp4'
+    grep -q ENCODED "$fo" || { show_err; fail "control: three clips' sound reaches the encode"; }
+    lim 'card 10\nmusic three.wav'
+    expect_refused "3 s of music to repeat, where 2.08 s may be held" "repeating holds all of it in memory"
+    grep -q ENCODED "$fo" && fail "repeated music: the picture was started before the refusal"
+    lim 'card 10\nmusic one.wav'
+    grep -q ENCODED "$fo" || { show_err; fail "control: 1 s of music to repeat reaches the encode"; }
+    lim 'card 2\nmusic three.wav'
+    grep -q ENCODED "$fo" || { show_err; fail "control: music longer than the film is not repeated"; }
+    echo "too many sounds and too long a repeat were refused before the picture, and the controls reached it"
+    }
+    fin_s112() {
+    # DEMO-0408. sheet says why it failed: no text drawing, or a slow last step.
+    SHIM_MODE=nodraw FIN_PATH="$ft/shim:$PATH" run sheet A.mp4 --every 2 -o "$ft/out/nd.png"
+    expect_refused "sheet with no drawtext" "cannot draw text"
+    assert_absent "sheet with no drawtext" "$ft/out/nd.png"
+    cat > "$ft/slow.py" <<'SLOWPY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("demoreel", sys.argv[1])
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+import subprocess
+real = subprocess.run
+def slow(cmd, *args, **kwargs):
+    if any("tile=" in str(word) for word in cmd):
+        raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout"))
+    return real(cmd, *args, **kwargs)
+d.subprocess.run = slow
+sys.argv = ["demoreel", "sheet", "A.mp4", "--every", "2", "-o", sys.argv[2]]
+d.main()
+SLOWPY
+    rc=0
+    ( cd "$ft" && python3 slow.py "$DR" "$ft/out/slow.png" ) >"$fo" 2>"$fe" || rc=$?
+    expect_refused "sheet whose last step times out" "took over"
+    assert_absent "sheet whose last step times out" "$ft/out/slow.png"
+    echo "sheet named a missing drawtext and a step that ran out of time"
+    }
     fin_step "the checks' own comparisons refuse a measurement that came back empty or as words" fin_s0
     # The slowest check, in its two halves, goes first, so it cannot start late
     # and set the batch's end.
@@ -6937,6 +7099,11 @@ SHORTPY
     fin_step "a drawn background ends where the plan says" fin_s105
     fin_step "edit refuses a background it has no name for" fin_s106
     fin_step "a one-frame scene keeps its frame, and a short film says so" fin_s107
+    fin_step "spaces at a text's edges count on every centred text" fin_s108
+    fin_step "a film's -t keeps its last frame and its sound, at 30000/1001 and at 29.995" fin_s109
+    fin_step "an empty font name and a missing font file are refused for what they are" fin_s110
+    fin_step "too many sounds and too long a repeat are refused before the picture" fin_s111
+    fin_step "sheet names a missing drawtext and a slow last step" fin_s112
     fin_run
     [ "$fin_failed" -eq 0 ] || { echo "$fin_failed finishing check(s) failed" >&2; exit 1; }
 }

@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ko\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed f7192a9dd6e6f579\n"
+"X-Demoreel-Review: reviewed 6c0c4b5a34e6ef59\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: 텍스트 {words}이(가) {first}와(과) 같은 자리에 함께 표시되는데, 하나는 띠가 있고 다른 하나는 없습니다. 함께 쌓이는 텍스트는 모두 띠가 있거나 모두 없어야 합니다."
@@ -1748,3 +1748,23 @@ msgstr "녹화가 끝나기 전에 비정상적으로 종료되었거나 강제�
 #. translators: {reason} is the system's own, such as "No such file or directory".
 msgid "The recording could not be stopped: {reason}"
 msgstr "녹화를 멈출 수 없습니다: {reason}"
+
+#. translators: font is an edit-script word and stays in English.
+msgid "{where}: font takes a font's name or the path to its file, and this one is empty."
+msgstr "{where}: font에는 글꼴 이름이나 글꼴 파일의 경로를 적는데, 이것은 비어 있습니다."
+
+msgid "{where}: fc-match gives {path} as the font's file, and there is no file there."
+msgstr "{where}: fc-match가 글꼴 파일로 {path}을(를) 알려 주었지만, 그곳에 파일이 없습니다."
+
+msgid ""
+"{where}: {path} is shorter than the film, so it repeats, and repeating holds all of it in memory. This machine can hold {most} s of music that repeats, and this is {seconds} s.\n"
+"  Use shorter music, or music at least as long as the film."
+msgstr ""
+"{where}: {path}은(는) 영상보다 짧아서 반복되는데, 반복하려면 소리 전체를 메모리에 담아 두어야 합니다. 이 컴퓨터가 담을 수 있는 반복 음악은 {most}초이고, 이것은 {seconds}초입니다.\n"
+"  더 짧은 음악이나, 영상보다 짧지 않은 음악을 쓰십시오."
+
+msgid "this film's sound needs too many files open at once: the clips that keep their sound, the sound lines and the music. It needs {count}, and one ffmpeg may open at most {most}."
+msgstr "이 영상의 소리에는 한 번에 열어야 하는 파일이 너무 많습니다: 소리를 유지하는 클립, 소리 줄, 음악. 필요한 수는 {count}이고, ffmpeg 하나는 최대 {most}까지 열 수 있습니다."
+
+msgid "putting the frames together took over {seconds}s, so it was stopped."
+msgstr "프레임들을 합치는 데 {seconds}초 넘게 걸려 중지했습니다."

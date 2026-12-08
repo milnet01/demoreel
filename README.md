@@ -373,9 +373,10 @@ What they share:
   loses a little.** `edit` encodes each frame once however many scenes the film
   has, which is the reason to use it for anything more than one step.
 - **A film has limits a person will not reach by accident.** It lasts at most 24
-  hours, at most 1000 frames a second, and stops if the disk beside `-o` falls
-  below 16 MiB free. A scene or a rate over a limit is refused before anything is
-  made, and the message names the limit.
+  hours, at most 1000 frames a second, takes its sound from at most 500 files
+  (clips that keep their sound, sound lines and the music), and stops if the disk
+  beside `-o` falls below 16 MiB free. A film over a limit is refused before
+  anything is made, and the message names the limit.
 - **A file's name is only a name.** `12:30:05.mp4`, `-report.mp4` and `a%d.png`
   are read as those files. In a shell, a name starting with a dash goes after
   `--`, as in `demoreel motion -- -report.mp4`.
@@ -667,6 +668,9 @@ music theme.ogg level -32 fade-out 4
 ```
 
 - The music repeats to fill the film, with no gap, and stops at its end.
+  Repeating holds the whole file's sound in memory, about 23 MB a minute, so
+  music that would take more than a quarter of the machine's memory is refused
+  unless it is at least as long as the film.
 - `level -30` — the level the music averages in the film, in dB below full
   scale, between `-60` and `0`. It is `-30` unless given: low enough to sit
   under an app's own sound. demoreel measures the file first and turns it to

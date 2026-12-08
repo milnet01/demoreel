@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: zh_CN\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 97e8a801e2442067\n"
+"X-Demoreel-Review: reviewed 28cb0355d50a81e8\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}：文字 {words} 与 {first} 同时显示在同一位置，但一个有底条，另一个没有。叠在一起的文字要么都有底条，要么都没有。"
@@ -1748,3 +1748,23 @@ msgstr "录制在完成前崩溃或被强制终止。它输出的内容："
 #. translators: {reason} is the system's own, such as "No such file or directory".
 msgid "The recording could not be stopped: {reason}"
 msgstr "无法停止录制：{reason}"
+
+#. translators: font is an edit-script word and stays in English.
+msgid "{where}: font takes a font's name or the path to its file, and this one is empty."
+msgstr "{where}：font 需要字体名称或字体文件的路径，而这里是空的。"
+
+msgid "{where}: fc-match gives {path} as the font's file, and there is no file there."
+msgstr "{where}：fc-match 给出的字体文件是 {path}，但那里没有文件。"
+
+msgid ""
+"{where}: {path} is shorter than the film, so it repeats, and repeating holds all of it in memory. This machine can hold {most} s of music that repeats, and this is {seconds} s.\n"
+"  Use shorter music, or music at least as long as the film."
+msgstr ""
+"{where}：{path} 比影片短，所以会重复播放，而重复播放要把它的全部声音放在内存里。这台机器最多能放 {most} 秒重复的音乐，而这段是 {seconds} 秒。\n"
+"  请用更短的音乐，或至少和影片一样长的音乐。"
+
+msgid "this film's sound needs too many files open at once: the clips that keep their sound, the sound lines and the music. It needs {count}, and one ffmpeg may open at most {most}."
+msgstr "这部影片的声音需要同时打开太多文件：保留声音的片段、声音行和音乐。它需要 {count} 个，而一个 ffmpeg 最多只能打开 {most} 个。"
+
+msgid "putting the frames together took over {seconds}s, so it was stopped."
+msgstr "拼合这些帧用时超过 {seconds} 秒，因此已被停止。"

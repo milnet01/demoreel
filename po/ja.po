@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ja\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed db43c6feef72ffac\n"
+"X-Demoreel-Review: reviewed fd7dd94cf4c4bf9b\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: テキスト {words} は {first} と同時に同じ位置に表示されますが、一方には帯があり、もう一方にはありません。重ねて並べるテキストは、すべて帯ありか、すべて帯なしのどちらかでなければなりません。"
@@ -1748,3 +1748,23 @@ msgstr "録画はクラッシュしたか強制終了されたため、完了し
 #. translators: {reason} is the system's own, such as "No such file or directory".
 msgid "The recording could not be stopped: {reason}"
 msgstr "録画を停止できませんでした: {reason}"
+
+#. translators: font is an edit-script word and stays in English.
+msgid "{where}: font takes a font's name or the path to its file, and this one is empty."
+msgstr "{where}: font にはフォント名かフォントファイルのパスを指定しますが、これは空です。"
+
+msgid "{where}: fc-match gives {path} as the font's file, and there is no file there."
+msgstr "{where}: fc-match はフォントのファイルとして {path} を示しましたが、そこにファイルはありません。"
+
+msgid ""
+"{where}: {path} is shorter than the film, so it repeats, and repeating holds all of it in memory. This machine can hold {most} s of music that repeats, and this is {seconds} s.\n"
+"  Use shorter music, or music at least as long as the film."
+msgstr ""
+"{where}: {path} は映像より短いので繰り返されますが、繰り返すには音全体をメモリに保持します。このマシンが保持できる繰り返しの音楽は {most} 秒までで、これは {seconds} 秒です。\n"
+"  もっと短い音楽か、映像と同じ長さ以上の音楽を使ってください。"
+
+msgid "this film's sound needs too many files open at once: the clips that keep their sound, the sound lines and the music. It needs {count}, and one ffmpeg may open at most {most}."
+msgstr "この映像の音声には、同時に開くファイルが多すぎます(音声を残すクリップ、サウンド行、音楽)。必要なのは {count} 個で、1 つの ffmpeg が開けるのは最大 {most} 個です。"
+
+msgid "putting the frames together took over {seconds}s, so it was stopped."
+msgstr "フレームをまとめるのに {seconds}秒以上かかったため、停止しました。"

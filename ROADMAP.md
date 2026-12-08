@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=478 -->
+<!-- ants-roadmap-id-high-water: DEMO=479 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -298,7 +298,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B5).
   Lanes: window.
 
-- 📋 [DEMO-0385] **Stacked texts and split labels with spaces at their edges are measured too narrow and can be cut off.**
+- ✅ [DEMO-0385] **Stacked texts and split labels with spaces at their edges are measured too narrow and can be cut off.**
   Review type: Codebase. Severity: bug. Batch: B6.
   demoreel:5515 - "if placed and words != words.strip():" adds
   advance_width only for placed texts; stacked texts and slice labels
@@ -312,7 +312,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B6).
   Lanes: finishing/film.
 
-- 📋 [DEMO-0386] **A very long film piece at 29.97 frames a second can lose its last frame to rounding.**
+- ✅ [DEMO-0386] **A very long film piece at 29.97 frames a second can lose its last frame to rounding.**
   Review type: Codebase. Severity: bug. Batch: B6.
   demoreel:5907 - rate = first["rate"] if first and first["rate"] else
   30; -t at 7086 divides by the float while ffmpeg gets rate_text's
@@ -580,7 +580,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B5).
   Lanes: window.
 
-- 📋 [DEMO-0405] **A script line "font" with an empty name silently uses the default font.**
+- ✅ [DEMO-0405] **A script line "font" with an empty name silently uses the default font.**
   Review type: Codebase. Severity: bug. Batch: B6.
   demoreel:4444 - family, colon, rest = (name or
   "sans:bold").partition(":"); "" falls to the default.
@@ -592,7 +592,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B6).
   Lanes: finishing/film.
 
-- 📋 [DEMO-0406] **The final sound step opens every clip at once, so a very long list fails only after the picture is made.**
+- ✅ [DEMO-0406] **The final sound step opens every clip at once, so a very long list fails only after the picture is made.**
   Review type: Codebase. Severity: bug. Batch: B6.
   demoreel:7008 - inputs += ["-vn", *clip_input(scene)] for every
   sound-keeping clip into one ffmpeg.
@@ -605,7 +605,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B6).
   Lanes: finishing/film.
 
-- 📋 [DEMO-0407] **Long looping music is held whole in memory without a size check before encoding.**
+- ✅ [DEMO-0407] **Long looping music is held whole in memory without a size check before encoding.**
   Review type: Codebase. Severity: bug. Batch: B6.
   demoreel:6205 -
   chain.append(f"aloop=loop=-1:size={math.ceil(music.length *
@@ -619,7 +619,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B6).
   Lanes: finishing/film.
 
-- 📋 [DEMO-0408] **sheet never checks that text can be drawn, and reports a timeout as a general failure.**
+- ✅ [DEMO-0408] **sheet never checks that text can be drawn, and reports a timeout as a general failure.**
   Review type: Codebase. Severity: bug. Batch: B6.
   demoreel:7548 and 7560 - drawtext is used with no text_font/drawtext
   check; on TimeoutExpired, made = subprocess.CompletedProcess([], 1,
@@ -719,7 +719,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Debt; batch B5).
   Lanes: window.
 
-- 📋 [DEMO-0415] **A font file that does not exist is reported as having a bad character in its path.**
+- ✅ [DEMO-0415] **A font file that does not exist is reported as having a bad character in its path.**
   Review type: Debt. Severity: bug. Batch: B6.
   demoreel:4465 - usable = bool(found) and Path(found).is_file() and not
   set(found) & FILTER_CANNOT_CARRY; one die (4468) says "has a character
@@ -1762,6 +1762,13 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   **Layman:** Recording with sound may fail when demoreel is started by a timer or over SSH, because the sound tool is not told where the sound server is.
   Kind: fix.
   Source: user-request-2026-12-08.
+
+- 📋 [DEMO-0479] **A film whose first clip runs just under a whole frame rate draws its picture at the whole rate and times its sound at the clip's, so they drift apart.**
+  Severity: bug. demoreel: rate_text gives "30" for any rate within 0.01 of a whole number, so a first clip at 29.995 (5999/200) makes the pieces at 30 frames a second, while lengths, total, atrim and the music's fade-out use 29.995. Measured 2026-12-08 in ci.sh's "a film's -t keeps its last frame and its sound" stand-in: a 52002 s film's picture lasted 51993.35 s, 8.65 s short of its sound, about 0.6 s an hour. B6 (DEMO-0386) keeps the sound whole by giving the join the longer -t; the picture still ends early.
+  Fix: one rate for both: time lengths and total from Fraction(rate_text(rate)), or give ffmpeg the clip's own rational.
+  **Layman:** A long film made from a clip whose frame rate is a hair under 30 can end its picture before its sound.
+  Kind: fix.
+  Source: B6 review lane, 2026-12-08.
 
 ## Backlog
 

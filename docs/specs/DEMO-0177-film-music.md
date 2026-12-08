@@ -199,6 +199,8 @@ The music stream `[m]` is built from the music file in this order:
 
 `aloop` holds the music's whole sound in memory, and only runs when that
 sound is shorter than the film, so what it holds is bounded by the film's length.
+Music whose loop would pass `aloop`'s `size` limit (2^31 - 1 samples) or a
+quarter of the machine's memory is refused before the film is made (DEMO-0407).
 
 ### 4.5 The mix and the output
 
