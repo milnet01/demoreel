@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=480 -->
+<!-- ants-roadmap-id-high-water: DEMO=481 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -755,7 +755,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Debt; batch B4).
   Lanes: record/display core.
 
-- 📋 [DEMO-0417] **The check for the finishing-commands line passes on another line, so that line could vanish unnoticed.**
+- ✅ [DEMO-0417] **The check for the finishing-commands line passes on another line, so that line could vanish unnoticed.**
   Review type: Test. Severity: bug. Batch: B8.
   ci.sh:3639 - finl=$(grep -iE
   'edit|trim|caption|join|card|motion|poster|finishing' ...) also
@@ -771,7 +771,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B8).
   Lanes: gate: finishing checks.
 
-- 📋 [DEMO-0418] **The planted-link test plants links at names demoreel no longer uses, so two of its checks cannot fail.**
+- ✅ [DEMO-0418] **The planted-link test plants links at names demoreel no longer uses, so two of its checks cannot fail.**
   Review type: Test. Severity: bug. Batch: B8.
   ci.sh:5323 - for cmd in "poster A.mp4 -t 0.1 -o
   $dir/po.png:.po.demoreel-part.png" ...; new_part now names parts
@@ -858,7 +858,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B9).
   Lanes: gate: recording checks.
 
-- 📋 [DEMO-0424] **Odd file names are tested on only some finishing commands.**
+- ✅ [DEMO-0424] **Odd file names are tested on only some finishing commands.**
   Review type: Test. Severity: bug. Batch: B8.
   ci.sh:5033 (with 5051-5052, 5105-5106) - for name in '12:30:05.mp4'
   '-report.mp4' 'a%d.mp4'; do - protocol-shaped names reach only edit
@@ -899,7 +899,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B9).
   Lanes: gate: recording checks.
 
-- 📋 [DEMO-0427] **Four "-o is an input" refusals do not check why they were refused.**
+- ✅ [DEMO-0427] **Four "-o is an input" refusals do not check why they were refused.**
   Review type: Test. Severity: bug. Batch: B8.
   ci.sh:2589-2595 - expect_refused "caption with -o the input" (and
   join, card, edit) carry no expected words; only trim has them (2586).
@@ -911,7 +911,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B8).
   Lanes: gate: finishing checks.
 
-- 📋 [DEMO-0428] **The "encodes once" count has no control showing its pattern matches anything.**
+- ✅ [DEMO-0428] **The "encodes once" count has no control showing its pattern matches anything.**
   Review type: Test. Severity: bug. Batch: B8.
   ci.sh:3440-3442 - grep -cE -- '-i [^ ]*(demoreel-piece|pieces\.txt)'
   with no positive control.
@@ -923,7 +923,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B8).
   Lanes: gate: finishing checks.
 
-- 📋 [DEMO-0429] **The no-text check only checks the line changed, not that it says NOT READY.**
+- ✅ [DEMO-0429] **The no-text check only checks the line changed, not that it says NOT READY.**
   Review type: Test. Severity: bug. Batch: B8.
   ci.sh:3648 - [ "$txtl2" != "$txtl" ] only.
   Fix: require NOT READY in the line.
@@ -934,7 +934,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B8).
   Lanes: gate: finishing checks.
 
-- 📋 [DEMO-0430] **The film-length check matches 10.4 anywhere, so 10.45 or 110.4 pass.**
+- ✅ [DEMO-0430] **The film-length check matches 10.4 anywhere, so 10.45 or 110.4 pass.**
   Review type: Test. Severity: bug. Batch: B8.
   ci.sh:3450 - grep -q '10\.4' "$fe" unanchored.
   Fix: anchor the number in the plan line.
@@ -945,7 +945,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B8).
   Lanes: gate: finishing checks.
 
-- 📋 [DEMO-0431] **Each --framerate refusal passes with either of two messages.**
+- ✅ [DEMO-0431] **Each --framerate refusal passes with either of two messages.**
   Review type: Test. Severity: bug. Batch: B8.
   ci.sh:5218 - grep -qE 'frame rate is at most 1000|--framerate takes a
   number above zero' for every value.
@@ -957,7 +957,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B8).
   Lanes: gate: finishing checks.
 
-- 📋 [DEMO-0432] **The finished-path check tests that a file exists, not that it is the one asked for.**
+- ✅ [DEMO-0432] **The finished-path check tests that a file exists, not that it is the one asked for.**
   Review type: Test. Severity: bug. Batch: B8.
   ci.sh:5335 - [ -s "$written" ] only.
   Fix: compare $written with the -o given.
@@ -1242,7 +1242,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B9).
   Lanes: gate: recording checks.
 
-- 📋 [DEMO-0451] **Missing finishing and gate tests: check's finishing line never goes NOT READY, music refusal, and summary skips.**
+- ✅ [DEMO-0451] **Missing finishing and gate tests: check's finishing line never goes NOT READY, music refusal, and summary skips.**
   Review type: Test. Severity: other. Batch: B8.
   - demoreel:3520 - no check drives check's finishing-commands line to
   NOT READY (fin_s28 removes only drawtext).
@@ -1275,6 +1275,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-tests (1-review-tests.md) #36-42.
   Verified: quotes read at 9209-9211, 7477-7479, 7682-7684, 7630-7634;
   others lane-read.
+  2026-12-10: a gate failure first noted here as a fixed wait was
+  DEMO-0481 (the private bus socket name too long), not load.
   **Layman:** Some checks wait a fixed number of seconds and can fail just because the computer is busy, not because anything is wrong.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch O1).
@@ -3045,6 +3047,23 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   **Layman:** In a recording that shows the mouse pointer, the pointer can appear as a black X instead of the usual arrow.
   Kind: fix.
   Source: rolodex session, inbox message 3131, 2026-12-09.
+
+- 📋 [DEMO-0481] **A long state directory stops every record and shot: the private D-Bus socket name is too long.**
+  start_private_bus (DEMO-0371) has dbus-daemon listen in the run's folder
+  (unix:dir=<state dir>/<run folder>). A unix socket path holds at most
+  108 bytes, so a long XDG_RUNTIME_DIR fails the run before the app starts:
+  "dbus-daemon did not start ... Failed to start message bus: Socket name
+  too long", advising --desktop-bus, which gives up the private bus.
+  Measured 2026-12-10: the full gate run with TMPDIR on
+  /mnt/Emulators/.claude/Scratchpad/demoreel/b8/gate-tmp failed "the test
+  tones play only on a run's private output" this way (the step's shot
+  uses XDG_RUNTIME_DIR under $tmp). Fix: a short socket folder (a 0700
+  directory made under /tmp or the runtime root, keyed to the run), or
+  check the length and say so in words. Add a gate case with a long
+  XDG_RUNTIME_DIR.
+  **Layman:** If the folder demoreel keeps its files in has a long name, recording fails at the start instead of working.
+  Kind: fix.
+  Source: gate-failure-2026-12-10.
 
 ## Standing chores
 

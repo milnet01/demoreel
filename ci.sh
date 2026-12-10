@@ -2506,12 +2506,18 @@ FINPY
     cat > "$ft/shim/ffmpeg" <<'SHIM'
 #!/bin/sh
 # Logs every call, then runs the real ffmpeg. SHIM_MODE=nodraw also makes text
-# drawing unavailable, as on an ffmpeg built without it.
+# drawing unavailable, as on an ffmpeg built without it; SHIM_MODE=nox264 leaves
+# libx264 out of the encoders it lists.
 echo "$*" >> "$SHIM_LOG"
 if [ "$SHIM_MODE" = nodraw ]; then
     case " $* " in
         *" -filters "*) "$REAL_FFMPEG" "$@" | grep -v drawtext; exit 0 ;;
         *drawtext*) echo "shim: no drawtext here" >&2; exit 1 ;;
+    esac
+fi
+if [ "$SHIM_MODE" = nox264 ]; then
+    case " $* " in
+        *" -encoders "*) "$REAL_FFMPEG" "$@" | grep -v libx264; exit 0 ;;
     esac
 fi
 exec "$REAL_FFMPEG" "$@"
@@ -2586,13 +2592,13 @@ SHIM
         expect_refused "trim with -o $target (the input itself)" "also a file this command reads"
     done
     run caption in.mp4 -o in.mp4 --text hi
-    expect_refused "caption with -o the input"
+    expect_refused "caption with -o the input" "also a file this command reads"
     run join in.mp4 in2.mp4 -o in2.mp4
-    expect_refused "join with -o one of its inputs"
+    expect_refused "join with -o one of its inputs" "also a file this command reads"
     run card -o in.mp4 -d 1 --like in.mp4
-    expect_refused "card with -o the file --like reads"
+    expect_refused "card with -o the file --like reads" "also a file this command reads"
     run edit self.txt -o in.mp4
-    expect_refused "edit with -o a clip the script reads"
+    expect_refused "edit with -o a clip the script reads" "also a file this command reads"
     assert_eq "an input is left untouched by a refused command" "$before" "$(snap)"
     for bad in out.mov out.txt out noext.MP4x; do
         run trim in.mp4 -o "$ft/out/$bad" --to 2
@@ -3438,6 +3444,10 @@ SCRIPT
     # which failed this step at random.
     encodes=$(grep -cw 'libx264' "$ft/log/ffmpeg.calls" || true)
     assert_cmp "edit: ffmpeg runs that encode H.264 (four scenes)" "$encodes" ">=" 1
+    # The pattern has to find the run that joins the pieces, or the count
+    # below reads 0 whatever is encoded again.
+    again=$(grep -cE -- '-i [^ ]*(demoreel-piece|pieces\.txt)' "$ft/log/ffmpeg.calls" || true)
+    assert_cmp "control: ffmpeg runs that read a piece or the list of pieces" "$again" ">=" 1
     again=$(grep -w 'libx264' "$ft/log/ffmpeg.calls" \
               | grep -cE -- '-i [^ ]*(demoreel-piece|pieces\.txt)' || true)
     assert_eq "edit: runs that encode a piece again" 0 "$again"
@@ -3448,8 +3458,8 @@ SCRIPT
     expected: a line starting 'demoreel: scene $scene: '
     actual:   $(cat "$fe")"
     done
-    grep -q '10\.4' "$fe" || fail "edit: the plan should say the film ends at 10.4
-    expected: '10.4' on stderr
+    grep -q '^demoreel: scene 4: card spin\.png, 7\.500 to 10\.400$' "$fe" || fail "edit: the plan should say the film ends at 10.4
+    expected: 'demoreel: scene 4: card spin.png, 7.500 to 10.400' on stderr
     actual:   $(cat "$fe")"
     # The scenes, in order (a frame from inside each).
     assert_is_frame "edit scene 1 (clip A from 1): frame 20 is A's frame 30" "$ft/out/E1.mp4" 20 "$ft/A.mp4" 30
@@ -3632,24 +3642,32 @@ card 1
     # never change its exit status, which still says only whether the default
     # backend can record." The shim makes drawing text impossible while
     # recording still works.
+    local fin_line='edit, trim, caption, join, card, motion, poster, thumbnail and sheet'
     run check
     rc_plain=$rc; cp "$fo" "$ft/log/check.out"; cat "$fe" >> "$ft/log/check.out"
     : > "$ft/log/ffmpeg.calls"
     SHIM_MODE=nodraw FIN_PATH="$ft/shim:$PATH" run check
     rc_nodraw=$rc; cp "$fo" "$ft/log/check.nodraw"; cat "$fe" >> "$ft/log/check.nodraw"
-    finl=$(grep -iE 'edit|trim|caption|join|card|motion|poster|finishing' "$ft/log/check.out" || true)
-    [ -n "$finl" ] || fail "check: expected a line about the finishing commands (edit, trim, ...)
+    finl=$(grep -F "$fin_line: " "$ft/log/check.out" || true)
+    [ -n "$finl" ] || fail "check: expected a line starting '$fin_line: '
     actual output: $(cat "$ft/log/check.out")"
-    txtl=$(grep -i 'text' "$ft/log/check.out" || true)
+    txtl=$(grep -F 'text on a card or a caption: ' "$ft/log/check.out" || true)
     [ -n "$txtl" ] || fail "check: expected a line about drawing text
     actual output: $(cat "$ft/log/check.out")"
     grep -q 'record' "$ft/log/check.out" || fail "check: the line about recording is gone
     actual output: $(cat "$ft/log/check.out")"
-    txtl2=$(grep -i 'text' "$ft/log/check.nodraw" || true)
-    [ -n "$txtl2" ] && [ "$txtl2" != "$txtl" ] || fail "check with no way to draw text: its text line should say so
+    txtl2=$(grep -F 'text on a card or a caption: NOT READY' "$ft/log/check.nodraw" || true)
+    [ -n "$txtl2" ] && [ "$txtl2" != "$txtl" ] || fail "check with no way to draw text: its text line should say NOT READY
     with text:    $txtl
     without text: $txtl2"
     assert_eq "check: exit status with no way to draw text is the one it has with it" "$rc_plain" "$rc_nodraw"
+    # With no libx264, the finishing commands' own line goes NOT READY and says why.
+    SHIM_MODE=nox264 FIN_PATH="$ft/shim:$PATH" run check
+    cp "$fo" "$ft/log/check.nox264"; cat "$fe" >> "$ft/log/check.nox264"
+    grep -qF "$fin_line: NOT READY" "$ft/log/check.nox264" || fail "check with no libx264: expected '$fin_line: NOT READY'
+    actual output: $(cat "$ft/log/check.nox264")"
+    grep -qF 'this ffmpeg has no libx264, which every video uses.' "$ft/log/check.nox264" || fail "check with no libx264: the finishing line should say why
+    actual output: $(cat "$ft/log/check.nox264")"
     echo "check reported the finishing commands and their text; the exit status stayed $rc_plain"
     }
     fin_s29() {
@@ -5152,7 +5170,9 @@ CAPPY
     FIN_PATH="$ft/watch:$PATH" run edit s.txt -o "$ft/out/w.mp4"
     expect_ok "a film under watch"
     for name in "poster A.mp4 -t 0.1 -o $ft/out/w.png" "thumbnail A.mp4 -t 0.1 -o $ft/out/w.jpg" \
-                "sheet A.mp4 --at 0.1 -o $ft/out/w.png" "motion A.mp4"; do
+                "sheet A.mp4 --at 0.1 -o $ft/out/w.png" "motion A.mp4" \
+                "trim A.mp4 --to 0.5 -o $ft/out/w.mp4" "caption A.mp4 --text x -o $ft/out/w.mp4" \
+                "join A.mp4 B.mp4 -o $ft/out/w.mp4" "card -d 1 --like B.mp4 -o $ft/out/w.mp4"; do
         # shellcheck disable=SC2086  # each case is several words
         FIN_PATH="$ft/watch:$PATH" run $name
         expect_ok "$name under watch"
@@ -5264,8 +5284,11 @@ LIMITPY
         run card "--framerate=$line" -d 1 -o "$ft/out/fast.mp4"
         expect_refused "--framerate $line"
         assert_absent "--framerate $line leaves nothing" "$ft/out/fast.mp4"
-        grep -qE 'frame rate is at most 1000|--framerate takes a number above zero' "$fe" || {
-            show_err; fail "--framerate $line: did not say why"; }
+        case $line in
+            0 | -1) want='--framerate takes a number above zero' ;;
+            *) want='frame rate is at most 1000' ;;
+        esac
+        grep -qF -- "$want" "$fe" || { show_err; fail "--framerate $line: did not say '$want'"; }
     done
     # A clip whose own rate is what crafted the film's.
     mkdir -p "$ft/fast"
@@ -5361,30 +5384,25 @@ NOSIZE
     }
     fin_s71() {
     # DEMO-0094. A part's name was the output's, so it could be planted first:
-    # the link's target was truncated, and the link itself moved to -o.
-    local dir="$ft/out/parts" victim sum planted cmd written
+    # the link's target was truncated, and the link itself moved to -o. A part's
+    # name is now made up each run (new_part), so nothing can be planted at it
+    # from here: CLAIMPY below plants at a stubbed name and holds the refusal.
+    local dir="$ft/out/parts" cmd written
     mkdir -p "$dir"
-    victim="$ft/victim"
-    printf precious >"$victim"
-    sum=$(sha256sum <"$victim")
-    # Four scenes make a film of two pieces (PIECE_SCENES), so piece0 is used.
+    # Four scenes make a film of two pieces (PIECE_SCENES), so a piece is used.
     ffmpeg -nostdin -v error -i "$ft/A.mp4" -t 1 -c copy -y "$ft/short.mp4"
-    for cmd in "poster A.mp4 -t 0.1 -o $dir/po.png:.po.demoreel-part.png" \
-               "thumbnail A.mp4 -t 0.1 -o $dir/th.jpg:.th.demoreel-part.jpg" \
-               "sheet A.mp4 --at 0.1 -o $dir/sh.png:.sh.demoreel-part.png" \
-               "trim A.mp4 --to 0.5 -o $dir/tr.mp4:.tr.demoreel-part.mp4" \
-               "join short.mp4 short.mp4 short.mp4 short.mp4 -o $dir/jo.mp4:.jo.demoreel-piece0.mp4"; do
-        planted="$dir/${cmd##*:}"
-        ln -s "$victim" "$planted"
+    for cmd in "poster A.mp4 -t 0.1 -o $dir/po.png" \
+               "thumbnail A.mp4 -t 0.1 -o $dir/th.jpg" \
+               "sheet A.mp4 --at 0.1 -o $dir/sh.png" \
+               "trim A.mp4 --to 0.5 -o $dir/tr.mp4" \
+               "join short.mp4 short.mp4 short.mp4 short.mp4 -o $dir/jo.mp4"; do
         # shellcheck disable=SC2086  # each case is several words
-        run ${cmd%%:*}
-        expect_ok "control: ${cmd%%:*}"
-        assert_eq "${cmd%%:*} left the planted link's target alone" "$sum" "$(sha256sum <"$victim")"
-        written=$(sed -n '1p' "$fo")
-        [ -s "$written" ] || fail "${cmd%%:*}: stdout names no finished file: '$written'"
-        [ ! -L "$written" ] || fail "${cmd%%:*}: the finished file is a link"
-        [ -L "$planted" ] || fail "${cmd%%:*}: the planted link was moved"
-        rm "$planted"
+        run $cmd
+        expect_ok "control: ${cmd%% *}"
+        expect_stdout_path "${cmd%% *}" "${cmd##* -o }"
+        written=${cmd##* -o }
+        [ -s "$written" ] || fail "${cmd%% *}: $written is empty"
+        [ ! -L "$written" ] || fail "${cmd%% *}: the finished file is a link"
     done
     assert_eq "a finished command leaves no part" 0 "$(find "$dir" -name '.demoreel-*' | wc -l)"
     # A failed command leaves no part and no output, and what was there stays.
@@ -6044,6 +6062,11 @@ CASES
     run trim A.mp4 --to 1 --music silent.wav -o "$ft/out/silent.mp4"
     expect_refused "music with no sound in it" "silent all through"
     assert_absent "silent music leaves nothing" "$ft/out/silent.mp4"
+    # A script's music line is refused the same way, naming its line.
+    printf 'clip A.mp4 to 1\nmusic silent.wav\n' > "$ft/s.txt"
+    run edit s.txt -o "$ft/out/silent.mp4"
+    expect_refused "a script's music with no sound in it" "line 2: silent.wav is silent all through."
+    assert_absent "a script's silent music leaves nothing" "$ft/out/silent.mp4"
     echo "music that is silent all through is refused"
     }
     fin_s83() {
@@ -8132,6 +8155,23 @@ esac
 case $sum in *"all good"*) echo "--summary showed the passing step too:" >&2
     echo "$sum" >&2; exit 1 ;; esac
 echo "--summary named the failed step and left the passing one out"
+
+step "--summary lists the parts that skipped"
+# A skip is not a pass, and the gate's last line sends the reader here for them.
+sum=$("$0" --summary /dev/stdin <<'EOF'
+=== a step with a part it could not run ===
+skipped: the made-up part
+=== all checks passed; 1 part SKIPPED, which ./ci.sh --summary lists ===
+EOF
+)
+want=$(printf '%s\n' "skipped:" "  === a step with a part it could not run ===: skipped: the made-up part")
+case $sum in
+    *"$want"*) ;;
+    *) echo "--summary did not list the skipped part:" >&2; echo "$sum" >&2; exit 1 ;;
+esac
+case $sum in *"SKIPPED, which"*"SKIPPED, which"*)
+    echo "--summary listed the last line as a skip:" >&2; echo "$sum" >&2; exit 1 ;; esac
+echo "--summary listed the part that did not run under its step"
 
 step "--summary ranks the steps by time"
 # DEMO-0277. The slow step is listed first, and a check that ran beside the
