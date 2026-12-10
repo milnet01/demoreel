@@ -59,6 +59,14 @@ drift=$(git -C "$root" diff --name-only "$tag" -- "${shipped[@]}"
 $drift
 Commit them in a release, or run from a checkout of $tag."
 
+# gh fetches the files and checks their build records, so it is checked
+# first, or a missing gh reads as a release with no files (DEMO-0409).
+check_records=true
+if $dry && [ -n "$from" ]; then check_records=false; fi
+if $check_records; then
+    command -v gh >/dev/null || die "gh is not installed, and it fetches the release's files and checks their build records"
+fi
+
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 tarball=demoreel-$v.tar.gz
@@ -67,7 +75,7 @@ if [ -n "$from" ]; then
 else
     gh release download "$tag" --repo milnet01/demoreel --dir "$stage" \
         --pattern "$tarball" --pattern PKGBUILD \
-        || die "release $tag has no $tarball and PKGBUILD attached yet"
+        || die "could not download $tarball and PKGBUILD from release $tag; gh's own message is above"
 fi
 
 # INV-11: the tarball is the one the release's PKGBUILD names.
@@ -79,10 +87,9 @@ grep -q "^sha256sums=('$sum')$" "$stage/PKGBUILD" \
 # What says they are release.yml's, from the signed commit, is the tag's
 # signature and each file's build record.
 "$root/ci.sh" --verify-tag "$tag" || die "the tag $tag did not pass"
-if $dry && [ -n "$from" ]; then
+if ! $check_records; then
     echo "obs-submit: dry run from a folder, so no build record was checked for its files."
 else
-    command -v gh >/dev/null || die "gh is not installed, and it checks the build records"
     commit=$(git -C "$root" rev-parse "refs/tags/$tag^{commit}")
     for f in "$tarball" PKGBUILD; do
         gh attestation verify "$stage/$f" --repo milnet01/demoreel \

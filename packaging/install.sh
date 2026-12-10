@@ -75,6 +75,19 @@ case ${1:-} in
 esac
 
 old_files=$(listed file) made=$(listed dir) placed=''
+# The list is written on every exit, a failed one included, so --uninstall
+# also takes away what an install that stopped part way made (DEMO-0410).
+# Until the old files are dealt with, they stay on it too.
+keep_old=$old_files
+write_manifest() {
+    [ -z "${DESTDIR:-}" ] || return 0
+    mkdir -p "$(dirname "$manifest")" 2>/dev/null || return 0
+    {
+        sort -u <<<"$placed$keep_old" | sed '/^$/d; s/^/file /'
+        sort -u <<<"$made" | sed '/^$/d; s/^/dir /'
+    } > "$manifest" 2>/dev/null || true
+}
+trap write_manifest EXIT
 # Each folder above `place` that is not there yet, up to the prefix.
 new_folders() {
     local dir
@@ -94,6 +107,7 @@ done
 while read -r place; do
     [ -n "$place" ] && ! grep -qxF -- "$place" <<<"$placed" && rm -f "$root/$place" || true
 done <<<"$old_files"
+keep_old=''
 # A catalog dropped from po/ since the last install goes with the old ones.
 rm -rf "$root/share/demoreel/po"
 for po in "$src"/po/*.po; do
@@ -102,9 +116,3 @@ done
 made+=$'\n'$(new_folders bin/demoreel)
 mkdir -p "$root/bin"
 ln -sfn ../share/demoreel/demoreel "$root/bin/demoreel"
-if [ -z "${DESTDIR:-}" ]; then
-    {
-        sed '/^$/d; s/^/file /' <<<"$placed"
-        sort -u <<<"$made" | sed '/^$/d; s/^/dir /'
-    } > "$manifest"
-fi

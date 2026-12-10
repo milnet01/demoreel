@@ -20,9 +20,9 @@ there, never to the workflow. `./ci.sh --docs` is the documentation-only
 subset, which a documentation-only push selects. `./ci.sh --finishing` runs
 only the finishing commands' checks, which need no display; it is for working
 on them, and the full gate runs them too. `./ci.sh --release-chain` runs only
-the checks of tab completion, the release tag, the OBS scripts, attaching files
-and `.githooks/pre-push`, against stand-ins and scratch repositories, so nothing
-can reach a real remote. The full gate runs them too. A workflow runs only on
+the checks of tab completion, an install from source that fails part way, the
+release tag, the OBS scripts, attaching files and `.githooks/pre-push`, against
+stand-ins and scratch repositories, so nothing can reach a real remote. The full gate runs them too. A workflow runs only on
 GitHub, so keep its logic in `ci.sh`, where those checks can reach it.
 
 To read a gate's saved output, such as a `cc-job` log, run `./ci.sh --summary

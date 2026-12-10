@@ -7139,6 +7139,7 @@ chain_run() {
     done
     mkdir -p "$ct"
     chain_tab_checks "$ct/tab"
+    chain_install_checks "$ct/install"
     if ! command -v git >/dev/null || ! command -v ssh-keygen >/dev/null; then
         step "the release chain's scratch repositories"
         skipped "they need git and ssh-keygen, so their checks did not run"
@@ -7154,6 +7155,28 @@ chain_run() {
         OSC_STUB="$ct/osc" chain_obs_checks "$ct/tag"
     PATH="$ct/bin:$PATH" GH_STUB="$ct/gh" chain_attach_checks "$ct/attach"
     GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 chain_hook_checks "$ct/hook"
+}
+
+# An install from source that fails part way leaves nothing --uninstall misses
+# (DEMO-0410). The copy of install.sh lacks one file it places, so it stops
+# after making folders; no root is needed under a prefix in scratch.
+chain_install_checks() {
+    local at=$1 src=$1/src prefix=$1/prefix rc=0 left
+    step "an install from source that fails part way is undone by --uninstall"
+    mkdir -p "$src/packaging" "$prefix"
+    cp packaging/install.sh "$src/packaging/"
+    printf 'script\n' > "$src/demoreel"
+    printf 'page\n' > "$src/demoreel.1"
+    PREFIX=$prefix "$src/packaging/install.sh" >/dev/null 2>&1 || rc=$?
+    # The control: the install did fail, after making folders, or nothing here is tested.
+    [ "$rc" != 0 ] && [ -d "$prefix/share/man/man1" ] || {
+        echo "FAIL: the broken install did not stop after making folders (exit $rc)" >&2; exit 1; }
+    PREFIX=$prefix "$src/packaging/install.sh" --uninstall || {
+        echo "FAIL: --uninstall failed after a failed install" >&2; exit 1; }
+    left=$(cd "$prefix" && find . -mindepth 1 | sort)
+    [ -z "$left" ] || {
+        echo "FAIL: --uninstall left what the failed install made:" >&2; echo "$left" >&2; exit 1; }
+    echo "a failed install left nothing behind its --uninstall"
 }
 
 # A stand-in gh, so no check here can reach GitHub. It answers from GH_STUB:
@@ -7400,6 +7423,26 @@ chain_obs_checks() {
         git tag -d v1.2.0 >/dev/null
         git tag -s -m signed v1.2.0
     )
+    # With no gh, the script says gh is missing, not that the release lacks
+    # its files (DEMO-0409). The PATH is this one less every folder holding a
+    # gh, whose other programs are linked into one folder in its place.
+    local no_gh=$at/no-gh dir path_without_gh=''
+    mkdir -p "$no_gh"
+    while read -r dir; do
+        [ -n "$dir" ] || continue
+        if [ -e "$dir/gh" ]; then
+            find "$dir" -maxdepth 1 ! -name gh ! -path "$dir" -exec ln -sfn -t "$no_gh" {} + 2>/dev/null || true
+        else
+            path_without_gh=$dir:$path_without_gh
+        fi
+    done < <(tr ':' '\n' <<<"$PATH" | tac)
+    path_without_gh=$no_gh:$path_without_gh
+    if PATH=$path_without_gh command -v gh >/dev/null; then
+        echo "FAIL: the PATH without gh still finds one" >&2; exit 1
+    fi
+    chain_expect_refusal "a submit with no gh" "gh is not installed" \
+        env PATH="$path_without_gh" packaging/obs/obs-submit.sh
+    [ ! -e "$stub/calls" ] || { echo "FAIL: osc was called anyway:" >&2; cat "$stub/calls" >&2; exit 1; }
     (cd "$repo" && packaging/obs/obs-submit.sh) >/dev/null 2>&1 || {
         echo "FAIL: a good release was refused" >&2; exit 1; }
     grep -qx 'demoreel-1.2.0.tar.gz' "$stub/committed" || {

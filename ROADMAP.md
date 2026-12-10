@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=479 -->
+<!-- ants-roadmap-id-high-water: DEMO=480 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -632,7 +632,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B6).
   Lanes: finishing/film.
 
-- 📋 [DEMO-0409] **The OBS submit script uses gh before checking it is installed, so any gh failure reads as missing release files.**
+- ✅ [DEMO-0409] **The OBS submit script uses gh before checking it is installed, so any gh failure reads as missing release files.**
   Review type: Codebase. Severity: bug. Batch: B7.
   packaging/obs/obs-submit.sh:68 - gh release download "$tag" ... || die
   "release $tag has no $tarball and PKGBUILD attached yet"; the gh check
@@ -640,12 +640,15 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: check for gh before line 68 and keep gh's own error text.
   Raised by: review-code (2-review-code.md) #36.
   Verified: code read at 60-93.
+  Fixed 2026-12-10 (B7): obs-submit checks for gh before it downloads,
+  and a failed download no longer guesses the cause. ./ci.sh
+  --release-chain runs it with gh off PATH.
   **Layman:** If the GitHub tool is missing, the release script says the release files are missing instead.
   Kind: fix.
   Source: full-review-2026-12-06 (Codebase; batch B7).
   Lanes: packaging/release chain.
 
-- 📋 [DEMO-0410] **install.sh writes its list of installed files only at the end, so a failed install leaves folders nothing removes.**
+- ✅ [DEMO-0410] **install.sh writes its list of installed files only at the end, so a failed install leaves folders nothing removes.**
   Review type: Codebase. Severity: bug. Batch: B7.
   packaging/install.sh:105 - the manifest is written at 105-110, after
   every file is placed.
@@ -653,6 +656,9 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   trap.
   Raised by: review-code (2-review-code.md) #37.
   Verified: code read at 90-110.
+  Fixed 2026-12-10 (B7): install.sh writes its list on every exit, a
+  failed one included. ./ci.sh --release-chain installs from a copy
+  missing a file, then checks --uninstall leaves nothing.
   **Layman:** If installing from source fails part way, the folders it made are never cleaned up by uninstall.
   Kind: fix.
   Source: full-review-2026-12-06 (Codebase; batch B7).
@@ -1109,7 +1115,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch O6).
   Lanes: docs: specs.
 
-- 📋 [DEMO-0445] **Fedora 43 reached end of life on 2 December 2026 but is still a build target, and Fedora 45 is missing.**
+- ✅ [DEMO-0445] **Fedora 43 reached end of life on 2 December 2026 but is still a build target, and Fedora 45 is missing.**
   Review type: Codebase. Severity: other. Batch: B7.
   packaging/obs/targets - "Fedora_43 Fedora:43/standard
   docker.io/library/fedora:43 dnf 1 ...". Fedora's announcement
@@ -1123,6 +1129,10 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: check-dependencies (0-check-dependencies.md) (left
   unconfirmed there).
   Verified: one web search each, 2026-12-06; targets file read.
+  Fixed 2026-12-10 (B7): targets lists Fedora_45 in place of Fedora_43;
+  README follows. OBS itself changes only when
+  packaging/obs/obs-setup.sh runs, and ./ci.sh --obs-check for Fedora_45
+  waits on that.
   **Layman:** One Linux version the project builds packages for is no longer supported, and the newest one is not on the list.
   Kind: fix.
   Source: full-review-2026-12-06 (Codebase; batch B7).
@@ -3028,6 +3038,13 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   **Layman:** If your system's runtime folder has a long path, recording fails at the start because a socket name gets too long.
   Kind: fix.
   Source: found-in-session-2026-12-08 (batch B1 red run).
+
+- 📋 [DEMO-0480] **With --cursor, an app's widgets that set no pointer of their own show X's bare root cursor, a black X, instead of an arrow.**
+  Severity: bug. Xvfb's root window has no cursor set, so a GTK4 app recorded with record --cursor shows the X11 default 'X' over every widget that sets no cursor of its own. Reported by the rolodex session 2026-12-09 (inbox message 3131), on demoreel 1.0.0; XCURSOR_THEME=Adwaita did not help. Its workaround was in the app (set_cursor_from_name('default')).
+  Fix to try: set the root window's cursor to left_ptr (as xsetroot -cursor_name left_ptr does) once the display is up, on both backends, then check a GTK4 frame shows an arrow. Measure first whether it needs --cursor only or every run.
+  **Layman:** In a recording that shows the mouse pointer, the pointer can appear as a black X instead of the usual arrow.
+  Kind: fix.
+  Source: rolodex session, inbox message 3131, 2026-12-09.
 
 ## Standing chores
 

@@ -8,8 +8,8 @@
 # output must contain, which runs to the end of the line.
 openSUSE_Tumbleweed  openSUSE:Factory/snapshot  docker.io/opensuse/tumbleweed:latest  zypper  1  Packman
 openSUSE_Leap_16.0   openSUSE:Leap:16.0/standard  docker.io/opensuse/leap:16.0  zypper  1  Packman
+Fedora_45            Fedora:45/standard  docker.io/library/fedora:45  dnf  1  dnf swap ffmpeg-free ffmpeg
 Fedora_44            Fedora:44/standard  docker.io/library/fedora:44  dnf  1  dnf swap ffmpeg-free ffmpeg
-Fedora_43            Fedora:43/standard  docker.io/library/fedora:43  dnf  1  dnf swap ffmpeg-free ffmpeg
 Debian_13            Debian:13/standard  docker.io/library/debian:13  apt  0  record and shot: ready
 Debian_12            Debian:12/standard  docker.io/library/debian:12  apt  0  record and shot: ready
 xUbuntu_26.04        Ubuntu:26.04/universe  docker.io/library/ubuntu:26.04  apt  0  record and shot: ready
