@@ -1,0 +1,13 @@
+# Names typos reads as misspellings, each one meant (check-code, 2026-12-06).
+[default.extend-identifiers]
+# ci.sh's short variables: the file a command's stdout goes to, the names
+# of the side-by-side steps in --summary, and a count of dark pixels.
+fo = "fo"
+pn = "pn"
+nd = "nd"
+# ffmpeg's noise filter option, all streams.
+alls = "alls"
+# The first three bytes of "café", written as bytes in a window-title check.
+caf = "caf"
+# A misspelt placeholder a translation check plants on purpose.
+ouput = "ouput"

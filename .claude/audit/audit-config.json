@@ -32,6 +32,27 @@
       "applies_to": "The signal handler.",
       "verdict": "false positive",
       "reason": "signal.signal hands the handler two positional arguments. The name is a signature the interpreter requires, not a variable anyone forgot to use."
+    },
+    {
+      "tools": ["vulture"],
+      "rules": ["unused variable 'table'"],
+      "applies_to": "The loop in mo_image that builds id_table and str_table.",
+      "verdict": "false positive",
+      "reason": "table is each list in turn, and table += extends that list in place. vulture reads the augmented assignment as a new local nobody reads."
+    },
+    {
+      "tools": ["vulture"],
+      "rules": ["unused method 'closeEvent'"],
+      "applies_to": "The recording window's class.",
+      "verdict": "false positive",
+      "reason": "Qt calls closeEvent by name when the window closes. No code here calls it."
+    },
+    {
+      "tools": ["vulture"],
+      "rules": ["unused attribute '_'"],
+      "applies_to": "argparse._ = _argparse_gettext in main().",
+      "verdict": "false positive",
+      "reason": "argparse looks up its own module-level _ to translate its messages, so setting it is how its help and errors are translated."
     }
   ],
 

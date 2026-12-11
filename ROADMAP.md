@@ -786,7 +786,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B8).
   Lanes: gate: finishing checks.
 
-- 📋 [DEMO-0419] **The catalog-name check passes for the wrong reason: the copied catalog is refused for its header.**
+- ✅ [DEMO-0419] **The catalog-name check passes for the wrong reason: the copied catalog is refused for its header.**
   Review type: Test. Severity: bug. Batch: B10.
   ci.sh:12493 - if catalog_check reads "$tmp/tr/cat/name/z-z.po"
   2>/dev/null; then - the copy of zz.po keeps "Language: zz", so
@@ -968,7 +968,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B8).
   Lanes: gate: finishing checks.
 
-- 📋 [DEMO-0433] **The run-name check cannot see a record call made through a variable.**
+- ✅ [DEMO-0433] **The run-name check cannot see a record call made through a variable.**
   Review type: Test. Severity: bug. Batch: B10.
   ci.sh:8127 - re.search(r'/demoreel"?' r" record\b(?! --help)", line)
   misses "$dr_path" record (11929).
@@ -980,7 +980,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B10).
   Lanes: gate: core.
 
-- 📋 [DEMO-0434] **The workflow-permission check misses a write grant written on one line in braces.**
+- ✅ [DEMO-0434] **The workflow-permission check misses a write grant written on one line in braces.**
   Review type: Test. Severity: bug. Batch: B10.
   ci.sh:13132 - the pattern needs write at end of line, so permissions:
   { packages: write } is missed, against "however it is spelled"
@@ -993,7 +993,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B10).
   Lanes: gate: core.
 
-- 📋 [DEMO-0435] **The key-header search hides a grep error when there is no .git folder.**
+- ✅ [DEMO-0435] **The key-header search hides a grep error when there is no .git folder.**
   Review type: Test. Severity: bug. Batch: B10.
   ci.sh:13150 - found=$(grep -rnE -- "$key_header" . || true), while the
   git branch (13148) refuses an error.
@@ -1005,7 +1005,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B10).
   Lanes: gate: core.
 
-- 📋 [DEMO-0436] **The documented-flags check skips check and window help.**
+- ✅ [DEMO-0436] **The documented-flags check skips check and window help.**
   Review type: Test. Severity: bug. Batch: B10.
   ci.sh:7781-7786 - reads record/shot/stop/finishing/top help, not check
   or window; latent (neither takes options today).
@@ -1017,7 +1017,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B10).
   Lanes: gate: core.
 
-- 📋 [DEMO-0437] **The docs-glob step prints the same line whether it compared anything or not.**
+- ✅ [DEMO-0437] **The docs-glob step prints the same line whether it compared anything or not.**
   Review type: Test. Severity: bug. Batch: B10.
   ci.sh:7672-7678 - with ants.gate.docsGlob unset nothing is compared,
   yet "docs glob:" prints.
@@ -1029,7 +1029,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B10).
   Lanes: gate: core.
 
-- 📋 [DEMO-0438] **The clean-scan push test does not show the stand-in scanner ran.**
+- ✅ [DEMO-0438] **The clean-scan push test does not show the stand-in scanner ran.**
   Review type: Test. Severity: bug. Batch: B10.
   ci.sh:7323 - checks only that the push succeeded; a "not installed"
   route would pass.
@@ -1041,7 +1041,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B10).
   Lanes: gate: release chain.
 
-- 📋 [DEMO-0439] **Earlier pushes in the hook test use the machine's real secret scanner if one is installed.**
+- ✅ [DEMO-0439] **Earlier pushes in the hook test use the machine's real secret scanner if one is installed.**
   Review type: Test. Severity: bug. Batch: B10.
   ci.sh:7236-7305 - pushes run the host's gitleaks when installed
   (pre-push:65).
@@ -1138,7 +1138,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B7).
   Lanes: packaging/release chain.
 
-- 📋 [DEMO-0446] **Small analyser gaps: the bash completion is not linted by the gate, and three tool false positives are not calibrated.**
+- ✅ [DEMO-0446] **Small analyser gaps: the bash completion is not linted by the gate, and three tool false positives are not calibrated.**
   Review type: Codebase. Severity: other. Batch: B10.
   - ci.sh:8108 - shell_scripts=(ci.sh .githooks/pre-push
   packaging/install.sh packaging/obs/*.sh) leaves out
@@ -1608,7 +1608,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Debt; batch O5).
   Lanes: packaging/release chain.
 
-- 📋 [DEMO-0468] **A ci.sh comment says the GitHub workflow pipes paths into --docs-mode, but it calls --docs-mode-between.**
+- ✅ [DEMO-0468] **A ci.sh comment says the GitHub workflow pipes paths into --docs-mode, but it calls --docs-mode-between.**
   Review type: Debt. Severity: other. Batch: B10.
   ci.sh:420-424 - "The GitHub workflow does not: it pipes the changed
   paths into ./ci.sh --docs-mode below". .github/workflows/ci.yml:120
@@ -3004,6 +3004,13 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   2026-12-02: again on run 46970640436 (1b7432a), both attempts three
   minutes apart: appdata.xml.gz "not found on medium". The ci job
   passed; the local gate's packages step passed the same tree.
+  2026-12-11 (B10): the packages container now reads openSUSE's
+  repositories up to three times, two minutes apart, then turns off
+  their refresh so no later install reads a mirror mid-update
+  (zypper_refresh in ci.sh, with a stand-in check). Not yet seen against
+  a real half-updated mirror, so this stays open until a GitHub packages
+  run either passes one or fails again; if it fails again, try the
+  snapshot repository next.
   **Layman:** When openSUSE's download server is half-updated, the openSUSE package test cannot install anything, and the run shows as failed though nothing is wrong.
   Kind: fix.
   Source: found-2026-11-18 DEMO-0092.
@@ -3129,6 +3136,13 @@ closes, so it sits outside every version heading.
   upload-artifact v7.0.2, download-artifact v8.0.2, attest v4.2.2)
   are each at their latest release, and each SHA resolves to its
   commented tag. The item stays open as the standing chore.
+  Checked (2026-12-11): ruff moved 0.17.4 -> 0.17.7, its latest release,
+  in ci.sh and in the machine's pipx install together; tried first in a
+  throwaway venv, `ruff check . demoreel` clean, parity image rebuilt,
+  full gate green. The five actions (checkout v7.0.1, cache v6.1.0,
+  upload-artifact v7.0.2, download-artifact v8.0.2, attest v4.2.2) are
+  each still their latest release. The item stays open as the standing
+  chore.
   **Layman:** Two version numbers are written down in CI and will go stale unless someone bumps them.
   Kind: chore.
   Source: user-request-2026-09-07.

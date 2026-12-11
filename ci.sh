@@ -419,16 +419,16 @@ fi
 
 # The one definition of what counts as documentation here. The machine-wide
 # pre-push hook reads it with `./ci.sh --docs-glob` and does its own matching.
-# The GitHub workflow does not: it pipes the changed paths into
-# `./ci.sh --docs-mode` below, so the decision has one home as well as its
-# value.
+# The GitHub workflow does not: it names its range to
+# `./ci.sh --docs-mode-between` below, so the decision has one home as well as
+# its value.
 DOCS_GLOB='docs/*|*.md|LICENSE|.github/FUNDING.yml'
 
 # The linter version, owned here and installed from here by the workflow. A
 # version pinned only in the workflow is a second copy: this script would accept
 # whatever ruff happened to be on PATH, so the same commit could lint clean in
 # one place and red in the other. That is the drift this file exists to prevent.
-RUFF_VERSION='0.17.4'
+RUFF_VERSION='0.17.7'
 
 if [ "${1:-}" = "--docs-glob" ]; then
     printf '%s\n' "$DOCS_GLOB"
@@ -828,10 +828,26 @@ if [ "${1:-}" = "--release-images" ]; then
     exit 0
 fi
 
+# DEMO-0368: openSUSE's mirror, part-way through an update, answered "not found
+# on medium" for a repodata file, and the container stopped. Read the
+# repositories again after a wait, up to three times, and then use what was
+# read, so no later install fetches from a mirror mid-update.
+zypper_refresh() {
+    local try
+    for try in 1 2 3; do
+        zypper -q -n --gpg-auto-import-keys refresh >/dev/null && return 0
+        echo "note: zypper could not read the repositories (try $try of 3)" >&2
+        [ "$try" = 3 ] || sleep "${ZYPPER_RETRY_WAIT:-120}"
+    done
+    echo "zypper could not read the repositories three times" >&2
+    return 1
+}
+
 # Run inside each container, as root, with the work folder at /w. Its first
 # argument says which distro this is; the second, what to do before testing:
 # build the package here, or only install the one built elsewhere.
 pkg_container_script() {
+    declare -f zypper_refresh
     cat <<'EOF'
 set -euo pipefail
 distro=$1 build=$2 v=$3
@@ -863,6 +879,8 @@ elif command -v dnf >/dev/null; then
     printf 'keepcache=True\nmetadata_expire=0\n' >> /etc/dnf/dnf.conf
 elif command -v zypper >/dev/null; then
     zypper -q modifyrepo --all --keep-packages >/dev/null
+    zypper_refresh || fail "openSUSE's repositories could not be read"
+    zypper -q modifyrepo --all --no-refresh >/dev/null
 fi
 # /w holds the files a release attaches, and what follows installs other people's
 # packages as root. Only the build may write there.
@@ -7588,9 +7606,21 @@ FAKEGATE
     chain_commit() {  # file: one commit changing it, on the current branch
         (cd "$repo" && echo more >> "$1" && git add "$1" && git commit -qm "$1")
     }
+    # Every push scans through a stand-in that says what it was asked and
+    # answers, never the machine's own gitleaks (DEMO-0439).
+    cat > "$at/gitleaks" <<'FAKESCAN'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$GATE_LOG.scan"
+# As gitleaks does, an ignore file in the folder it scans silences what it
+# finds. The folder it runs in counts too, so moving the hook's arguments
+# cannot leave the ignore-file case testing nothing.
+[ -e "${*: -1}/.gitleaksignore" ] || [ -e .gitleaksignore ] && exit 0
+exit "${SCAN_RC:-0}"
+FAKESCAN
+    chmod +x "$at/gitleaks"
     chain_push() {  # git push's arguments after origin; sets out and rc
         rc=0
-        out=$(cd "$repo" && GATE_LOG=$gate_log git push origin "$@" 2>&1) || rc=$?
+        out=$(cd "$repo" && PATH="$at:$PATH" GATE_LOG=$gate_log git push origin "$@" 2>&1) || rc=$?
     }
     chain_gate_ran() {  # what, the mode expected: the push passed, gated at the tip
         local tip want
@@ -7604,6 +7634,8 @@ FAKEGATE
     chain_commit code.sh
     chain_push main
     chain_gate_ran "a code push" full
+    [ -s "$gate_log.scan" ] || {
+        echo "FAIL: the first push did not scan through the stand-in: $out" >&2; exit 1; }
     chain_commit notes.md
     chain_push main
     chain_gate_ran "a documentation push" --docs
@@ -7654,7 +7686,7 @@ FAKEGATE
         && echo linked >> notes.md && git add notes.md && git commit -qm linked)
     chain_commit code.sh
     rc=0
-    out=$(cd "$at/linked" && GATE_LOG=$gate_log git push origin main 2>&1) || rc=$?
+    out=$(cd "$at/linked" && PATH="$at:$PATH" GATE_LOG=$gate_log git push origin main 2>&1) || rc=$?
     chain_gate_ran "a push from a linked worktree of another branch" full
 
     # What must stop a push, and what must not.
@@ -7674,18 +7706,8 @@ FAKEGATE
         echo "FAIL: a tip with no ci.sh should pass, saying so: exit $rc: $out" >&2; exit 1; }
     echo "stopped: a failing gate and a ci.sh that cannot run; passed: a tip with no ci.sh"
 
-    # The secret scan, through a stand-in that says what it was asked and answers.
+    # The secret scan, through the stand-in.
     (cd "$repo" && git revert --no-edit HEAD >/dev/null)
-    cat > "$at/gitleaks" <<'FAKESCAN'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >> "$GATE_LOG.scan"
-# As gitleaks does, an ignore file in the folder it scans silences what it
-# finds. The folder it runs in counts too, so moving the hook's arguments
-# cannot leave the ignore-file case testing nothing.
-[ -e "${*: -1}/.gitleaksignore" ] || [ -e .gitleaksignore ] && exit 0
-exit "${SCAN_RC:-0}"
-FAKESCAN
-    chmod +x "$at/gitleaks"
     rm -f "$gate_log.scan"
     chain_commit code.md
     rc=0
@@ -7700,8 +7722,11 @@ FAKESCAN
     rm "$repo/.gitleaksignore"
     [ "$rc" != 0 ] && grep -q 'secret scan' <<<"$out" || {
         echo "FAIL: an uncommitted .gitleaksignore silenced the scan: exit $rc: $out" >&2; exit 1; }
+    rm -f "$gate_log.scan"
     out=$(cd "$repo" && PATH="$at:$PATH" GATE_LOG=$gate_log git push origin main 2>&1) || {
         echo "FAIL: a clean scan stopped the push: $out" >&2; exit 1; }
+    grep -q -- '--log-opts' "$gate_log.scan" 2>/dev/null || {
+        echo "FAIL: a clean push went through without the scan running: $out" >&2; exit 1; }
     echo "the pushed commits are scanned for secrets with their own settings, and a finding stops the push"
 }
 
@@ -7793,6 +7818,27 @@ chain_attach_checks() {
     ! grep -Eq -- '--no-gpg-checks|gpgcheck *= *(0|off|false|no)' <<<"$container_code" || {
         echo "FAIL: openSUSE's install turns off signature checks for its repositories" >&2; exit 1; }
     echo "openSUSE's install keeps signature checks on for its repositories"
+
+    step "openSUSE's repositories are read again while a mirror is mid-update"
+    # A stand-in zypper that fails its first refreshes, as a half-updated mirror did.
+    local zr=$1/zypper rc
+    mkdir -p "$zr"
+    cat > "$zr/zypper" <<'ZYPPERSTUB'
+#!/usr/bin/env bash
+n=$(( $(cat "$ZR/count" 2>/dev/null || echo 0) + 1 ))
+echo "$n" > "$ZR/count"
+[ "$n" -gt "$ZR_FAILS" ]
+ZYPPERSTUB
+    chmod +x "$zr/zypper"
+    eval "$(pkg_container_script | sed -n '/^zypper_refresh ()/,/^}/p')"
+    rc=0; (PATH="$zr:$PATH" ZR=$zr ZR_FAILS=2 ZYPPER_RETRY_WAIT=0 zypper_refresh) 2>/dev/null || rc=$?
+    [ "$rc" = 0 ] && [ "$(cat "$zr/count")" = 3 ] || {
+        echo "FAIL: two failed refreshes then a good one: exit $rc after $(cat "$zr/count") tries" >&2; exit 1; }
+    rm "$zr/count"
+    rc=0; (PATH="$zr:$PATH" ZR=$zr ZR_FAILS=9 ZYPPER_RETRY_WAIT=0 zypper_refresh) 2>/dev/null || rc=$?
+    [ "$rc" != 0 ] && [ "$(cat "$zr/count")" = 3 ] || {
+        echo "FAIL: refreshes that always fail: exit $rc after $(cat "$zr/count") tries" >&2; exit 1; }
+    echo "a refresh is asked three times, and three failures stop the container"
 
     step "the release workflow holds its shape"
     # A workflow runs only on GitHub, so this reads it. It proves the lines are
@@ -8083,7 +8129,11 @@ if [ -n "$configured" ] && [ "$configured" != "$DOCS_GLOB" ]; then
     echo "re-run: git config ants.gate.docsGlob \"\$(./ci.sh --docs-glob)\"" >&2
     exit 1
 fi
-echo "docs glob: $DOCS_GLOB"
+if [ -z "$configured" ]; then
+    echo "docs glob: ants.gate.docsGlob is not set here, so nothing was compared"
+else
+    echo "docs glob: ants.gate.docsGlob matches ci.sh: $DOCS_GLOB"
+fi
 
 step "an unknown mode is refused, naming the modes, before any step runs"
 # Before DEMO-0369, ./ci.sh --help ran the full gate.
@@ -8205,6 +8255,7 @@ step "documented flags exist"
 # push a documentation-only check would never see.
 help=$(set -e  # or only the last page's status would count
       ./demoreel record --help; ./demoreel shot --help; ./demoreel stop --help
+      ./demoreel check --help; ./demoreel window --help
       for sub in edit trim caption join card motion poster thumbnail sheet; do
           ./demoreel "$sub" --help
       done
@@ -8532,7 +8583,8 @@ step "shellcheck"
 # release Ubuntu ships flags lines of that shape that 0.11 accepts.
 # ShellCheck 0.12's data-flow analysis took 2.6 GB on ci.sh (measured
 # 2026-12-07); without it, 0.25 GB. Older releases lack the option.
-shell_scripts=(ci.sh .githooks/pre-push packaging/install.sh packaging/obs/*.sh)
+shell_scripts=(ci.sh .githooks/pre-push packaging/install.sh packaging/obs/*.sh
+               completions/demoreel.bash)
 shellcheck_flags=(-x --exclude=SC2015)
 if grep -q -- --extended-analysis <<<"$(shellcheck --help 2>&1)"; then
     shellcheck_flags+=(--extended-analysis=false)
@@ -8550,12 +8602,14 @@ step "every recording in this gate names its run"
 # Continuation lines are joined, so a -n on the next line still counts. Any
 # path to the script counts, quoted or not: "$OLDPWD/demoreel" once slipped
 # past a check that knew only ./demoreel, and collided with another session.
-python3 - <<'EOF'
+# A call through a variable counts too: "$dr_path" record (DEMO-0433).
+default_name_check() {  # file: fails, naming each line that records unnamed
+python3 - "$1" <<'EOF'
 import re, sys
-text = re.sub(r"\\\n", " ", open("ci.sh").read())
+text = re.sub(r"\\\n", " ", open(sys.argv[1]).read())
 bad = [line.strip() for line in text.splitlines()
        # Split in two so this line does not match itself.
-       if re.search(r'/demoreel"?' r" record\b(?! --help)", line)
+       if re.search(r'(/demoreel"?|\$\{?[A-Za-z_]\w*\}?"?)' r" record\b(?! --help)", line)
        and not line.lstrip().startswith("#")
        and not re.search(r" (-n |--name[ =])", line)]
 # And the list form Python steps pass to subprocess (DEMO-0095): it needs "-n",
@@ -8568,6 +8622,14 @@ for line in bad:
     print(f"records under the default name: {line[:100]}", file=sys.stderr)
 sys.exit(1 if bad else 0)
 EOF
+}
+# The control: an unnamed call through a variable must be found.
+# shellcheck disable=SC2016  # the variable is the text the check reads
+printf '%s%s\n' '"$dr_path"' ' record -o x.mp4 -- app' > "$tmp/unnamed.sh"
+if default_name_check "$tmp/unnamed.sh" 2>/dev/null; then
+    echo "FAIL: the check passed an unnamed record called through a variable" >&2; exit 1
+fi
+default_name_check ci.sh
 echo "no recording here uses the default name"
 
 step "smoke: record an app and prove it reached the frame"
@@ -13891,11 +13953,17 @@ refused reads "$cat_base" "another Language" '"Language: zz\n"' '"Language: yy\n
 refused reads "$cat_base" "an unknown escape" 'msgstr "⟦usage: ⟧"' 'msgstr "⟦usage: \q⟧"' \
     "unknown escape"
 mkdir -p "$tmp/tr/cat/name"
-cp "$cat_base" "$tmp/tr/cat/name/z-z.po"
-if catalog_check reads "$tmp/tr/cat/name/z-z.po" 2>/dev/null; then
+# Its header agrees with its name, so the name is the one thing to refuse.
+sed 's/"Language: zz\\n"/"Language: z-z\\n"/' "$cat_base" > "$tmp/tr/cat/name/z-z.po"
+grep -qF '"Language: z-z\n"' "$tmp/tr/cat/name/z-z.po" || {
+    echo "the copy named z-z.po did not get Language: z-z" >&2; exit 1; }
+if err=$(catalog_check reads "$tmp/tr/cat/name/z-z.po" 2>&1); then
     echo "the reads check passed a catalog whose name is not a language code" >&2
     exit 1
 fi
+[[ $err == *"not a language code"* ]] || {
+    echo "the reads check refused z-z.po, but not for its name:" >&2
+    echo "$err" >&2; exit 1; }
 shipped reads
 
 step "translation: every catalog is complete"
@@ -14530,10 +14598,18 @@ for grant in 'contents: write' 'id-token: write' 'attestations: write'; do
     echo "$grants"
 done
 # And no other grant, however it is spelled: write-all, a quoted value, extra
-# spaces (DEMO-0095). Every write grant found must be one of the three above.
-others=$(grep -rnE -- "write-all|:[[:space:]]*['\"]?write['\"]?[[:space:]]*(#.*)?\$" \
-    .github/workflows/ | grep -vE '^\.github/workflows/release\.yml:[0-9]+:      (contents|id-token|attestations): write$' \
-    || true)
+# spaces (DEMO-0095), or inside braces on one line (DEMO-0434). Every write
+# grant found must be one of the three above.
+write_grants() {  # folder: each write grant in it, but the release job's three
+    grep -rnE -- "write-all|:[[:space:]]*['\"]?write['\"]?[[:space:]]*([,}#].*)?\$" "$1" \
+        | grep -vE '^\.github/workflows/release\.yml:[0-9]+:      (contents|id-token|attestations): write$' \
+        || true
+}
+mkdir -p "$tmp/grants"
+printf 'jobs:\n  x:\n    permissions: { packages: write }\n' > "$tmp/grants/braces.yml"
+[ -n "$(write_grants "$tmp/grants")" ] || {
+    echo "FAIL: the grant check missed permissions: { packages: write }" >&2; exit 1; }
+others=$(write_grants .github/workflows/)
 [ -z "$others" ] || { echo "a workflow grants write beyond the release job's three:" >&2
                       echo "$others" >&2; exit 1; }
 echo "no other write grant"
@@ -14544,13 +14620,24 @@ step "no private key is in the repository"
 key_header="-----BEGIN"
 # OpenSSH, PEM (RSA, EC, DSA, ENCRYPTED or none) and a CRLF copy of each.
 key_header="^$key_header ([A-Z]+ )?PRIVATE KEY-----[[:space:]]*\$"
-if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    grep_status=0
-    found=$(git grep -nE -- "$key_header") || grep_status=$?
-    [ "$grep_status" -le 1 ] || { echo "git grep could not search (exit $grep_status)" >&2; exit 1; }
-else
-    found=$(grep -rnE -- "$key_header" . || true)
+# An error from either grep is a refusal, never "nothing found" (DEMO-0435).
+key_scan() {  # -> the lines holding a key, in found; returns 1 if it could not search
+    local grep_status=0
+    if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        found=$(git grep -nE -- "$key_header") || grep_status=$?
+    else
+        found=$(grep -rnE -- "$key_header" .) || grep_status=$?
+    fi
+    [ "$grep_status" -le 1 ] || { echo "grep could not search (exit $grep_status)" >&2; return 1; }
+}
+# The control: outside a repository, a grep that fails must stop the step.
+mkdir -p "$tmp/keyscan/bin"
+printf '#!/bin/sh\nexit 2\n' > "$tmp/keyscan/bin/grep"
+chmod +x "$tmp/keyscan/bin/grep"
+if (cd "$tmp/keyscan" && PATH="$tmp/keyscan/bin:$PATH" GIT_DIR=/nonexistent key_scan) 2>/dev/null; then
+    echo "FAIL: the key search passed when grep could not search" >&2; exit 1
 fi
+key_scan || exit 1
 [ -z "$found" ] || { echo "a private key is in the repository:" >&2; echo "$found" >&2; exit 1; }
 echo "no file holds a private key"
 
