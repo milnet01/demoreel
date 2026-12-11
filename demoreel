@@ -892,6 +892,16 @@ def write_state(statefile, entry):
 # ending is fixed, so no two names can share a file.
 MOST_NAME = 64
 NAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
+# The files a run keeps in the state directory, each its name and one of these.
+# The gate reads them from here to prove no two names share a file.
+RUN_FILES = (".json", ".lock", ".ffmpeg.log", ".display.log")
+
+
+def run_file(name, ending):
+    """The state directory's file `ending` (one of RUN_FILES) of the run `name`."""
+    if ending not in RUN_FILES:
+        raise ValueError(ending)
+    return state_dir() / f"{name}{ending}"
 
 
 def check_name(name):
@@ -917,13 +927,13 @@ def claim_name(name):
     Children do not inherit it: Popen closes descriptors by default, and an
     app left running must not keep the name.
     """
-    fd = os.open(state_dir() / f"{name}.lock", os.O_RDWR | os.O_CREAT, 0o600)
+    fd = os.open(run_file(name, ".lock"), os.O_RDWR | os.O_CREAT, 0o600)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         os.close(fd)
         try:
-            pid = json.loads((state_dir() / f"{name}.json").read_text())["pid"]
+            pid = json.loads(run_file(name, ".json").read_text())["pid"]
         except (OSError, ValueError, KeyError, TypeError):
             die(tr("a recording named {name} is already running.\n"
                    "  Use --name to tell this run apart from it.", name=repr(name)))
@@ -3443,13 +3453,13 @@ def cmd_record(a):
     # file is left in place so `stop` can read it after this process has gone
     # (DEMO-0047). A run that fails never writes it.
     claim_name(a.name)
-    statefile = state_dir() / f"{a.name}.json"
+    statefile = run_file(a.name, ".json")
     state = {"name": a.name, "pid": os.getpid(),
              "starttime": proc_starttime(os.getpid()),
              "output": str(output), "recording": False}
 
-    logpath = state_dir() / f"{a.name}.ffmpeg.log"
-    displaylog = state_dir() / f"{a.name}.display.log"
+    logpath = run_file(a.name, ".ffmpeg.log")
+    displaylog = run_file(a.name, ".display.log")
     # The app's own output goes to our stderr, or to --app-log, but never to
     # our stdout: this command prints the finished path and nothing else, and a
     # caller writing `out=$(demoreel record ...)` must not collect the app's
@@ -3925,7 +3935,7 @@ def run_succeeded(entry):
     # it, which may be the same script that is waiting on this stop.
     poll(lambda: not is_our_run(entry) or proc_stat(pid, 3) == "Z", None)
     try:
-        final = json.loads((state_dir() / f"{entry['name']}.json").read_text())
+        final = json.loads(run_file(entry["name"], ".json").read_text())
     except (OSError, ValueError):
         return None
     if (isinstance(final, dict) and final.get("pid") == pid
@@ -3947,7 +3957,7 @@ def wait_until_recording(entry):
     either starts recording or exits. A run that exits first is reported as
     such, since there is no path to print.
     """
-    statefile = state_dir() / f"{entry['name']}.json"
+    statefile = run_file(entry["name"], ".json")
     pid = entry["pid"]
     # A file written by 0.1.x has no "recording" key, and existed only once
     # that run was already recording.

@@ -816,7 +816,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch S1).
   Lanes: gate: release chain.
 
-- 📋 [DEMO-0421] **The stop-after-blank test can pass when stop misses a slow-starting run.**
+- ✅ [DEMO-0421] **The stop-after-blank test can pass when stop misses a slow-starting run.**
   Review type: Test. Severity: bug. Batch: B9.
   ci.sh:11303 - if blankpath=$(./demoreel stop "${GATE_RUN}blankstop"
   2>/dev/null); then - fired straight after the background start;
@@ -831,7 +831,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B9).
   Lanes: gate: recording checks.
 
-- 📋 [DEMO-0422] **The window's quoting test checks Python's own quoting, not demoreel's.**
+- ✅ [DEMO-0422] **The window's quoting test checks Python's own quoting, not demoreel's.**
   Review type: Test. Severity: bug. Batch: B9.
   ci.sh:9517 - bad = [argv for argv in argvs if
   shlex.split(shlex.join(argv)) != argv] - no demoreel code runs; the
@@ -845,7 +845,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B9).
   Lanes: gate: recording checks.
 
-- 📋 [DEMO-0423] **The teardown test may kill before the held ffmpeg exists, so it can pass without testing teardown.**
+- ✅ [DEMO-0423] **The teardown test may kill before the held ffmpeg exists, so it can pass without testing teardown.**
   Review type: Test. Severity: bug. Batch: B9.
   ci.sh:12338 - sleep 2 then kill "$nested" - nothing shows the shim's
   held process (exec sleep 303, 12323) existed before the TERM; if not,
@@ -873,7 +873,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B8).
   Lanes: gate: finishing checks.
 
-- 📋 [DEMO-0425] **Two runs started together do not reliably overlap, so the name-lock test can pass without the lock.**
+- ✅ [DEMO-0425] **Two runs started together do not reliably overlap, so the name-lock test can pass without the lock.**
   Review type: Test. Severity: bug. Batch: B9.
   ci.sh:11319-11334 - two runs started back to back; nothing forces the
   second check into the first's window.
@@ -886,7 +886,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B9).
   Lanes: gate: recording checks.
 
-- 📋 [DEMO-0426] **The bad --region test accepts any error that mentions --region.**
+- ✅ [DEMO-0426] **The bad --region test accepts any error that mentions --region.**
   Review type: Test. Severity: bug. Batch: B9.
   ci.sh:12206 - grep -q -- '--region' "$tmp/bad.err" matches any usage
   error.
@@ -1053,7 +1053,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B10).
   Lanes: gate: release chain.
 
-- 📋 [DEMO-0440] **The keyboard-chatter test passes untested if setxkbmap is missing.**
+- ✅ [DEMO-0440] **The keyboard-chatter test passes untested if setxkbmap is missing.**
   Review type: Test. Severity: bug. Batch: B9.
   ci.sh:9196 - setxkbmap failures are ignored; latent (present here and
   in CI_PACKAGES).
@@ -1065,7 +1065,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B9).
   Lanes: gate: recording checks.
 
-- 📋 [DEMO-0441] **The _NET_WM_NAME window test rests only on one message being absent.**
+- ✅ [DEMO-0441] **The _NET_WM_NAME window test rests only on one message being absent.**
   Review type: Test. Severity: bug. Batch: B9.
   ci.sh:8908 - if grep -q 'no window appeared' ...; no elapsed-time
   bound as the --gpu step has.
@@ -1077,7 +1077,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B9).
   Lanes: gate: recording checks.
 
-- 📋 [DEMO-0442] **The slow-libx264 check ignores check's exit status.**
+- ✅ [DEMO-0442] **The slow-libx264 check ignores check's exit status.**
   Review type: Test. Severity: bug. Batch: B9.
   ci.sh:10383 - PATH="$tmp/slowx264:$PATH" python3 - ... || true
   Fix: require a non-ready exit.
@@ -1088,7 +1088,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B9).
   Lanes: gate: recording checks.
 
-- 📋 [DEMO-0443] **The state-file collision test retypes demoreel's file names, so a rename leaves it testing old names.**
+- ✅ [DEMO-0443] **The state-file collision test retypes demoreel's file names, so a rename leaves it testing old names.**
   Review type: Test. Severity: bug. Batch: B9.
   ci.sh:12050-12056 - names = ("a", "a.Xvfb", ...) and
   f"/s/{name}.json", ".lock", ".ffmpeg.log", ".display.log" are
@@ -1221,7 +1221,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch O2).
   Lanes: packaging/release chain.
 
-- 📋 [DEMO-0450] **Missing recording tests: the default-display finish path, a dead event reader, and two untested branches.**
+- ✅ [DEMO-0450] **Missing recording tests: the default-display finish path, a dead event reader, and two untested branches.**
   Review type: Test. Severity: other. Batch: B9.
   - ci.sh:10941 - "a run finishes only what it recorded, and keeps its
   first error" skips wherever --gpu is not ready and all three runs are
@@ -2976,6 +2976,18 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   2026-12-07: again in the local gate at load 21 (another project busy):
   sound and picture 57 ms apart against the 40 ms limit, flash 1.333s,
   beep 1.391s. Unrelated tree change (batch S3).
+  2026-12-11 (batch B9): measured, and the offset is in the recording.
+  An instrumented copy of the fixture logged when it flashed and when its
+  beep left for pacat. Recorded niced on two cores (10,11), as the gate
+  runs: idle, 6-19 ms apart. With four equal-priority busy loops on those
+  cores: 54, 70, 75 and 240 ms, the beep late each time. The fixture
+  handed the beep over 20-30 ms after the flash in every run, idle or
+  loaded, and two of the late runs had no feeder underrun at all. With
+  pacat itself moved off the loaded cores, 47 and 70 ms in two of four.
+  So a starved ffmpeg stamps the pulse input late; the fixture's own
+  timing does not explain it. Next: say whether the shift (pulse start
+  minus x11grab start, finish_audio_video) or drift during the run
+  carries it, e.g. two flashes a few seconds apart, then fix there.
   **Layman:** A test that checks sound lines up with the picture fails when other programs are busy, so a correct change can be blocked from going out.
   Kind: test.
   Source: gate-failure-2026-11-15.

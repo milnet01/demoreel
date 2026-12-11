@@ -9432,15 +9432,22 @@ step "a window titled only by _NET_WM_NAME is found"
 # waited out the startup timeout and recorded the window unresized. This
 # builds such a window without needing Vulkan: an xterm with an empty title,
 # whose own shell then sets _NET_WM_NAME. 0.1.1 says "no window appeared".
+# A run that missed the window also waits out --startup-timeout, so the time
+# says so too, whatever the message's words.
+netwm_started=$SECONDS
 # shellcheck disable=SC2016  # $WINDOWID belongs to xterm's shell, not to us
-./demoreel record -n "${GATE_RUN}main" -o "$tmp/netwm.mp4" -d 2 -s 640x480 --startup-timeout 5 \
+./demoreel record -n "${GATE_RUN}main" -o "$tmp/netwm.mp4" -d 2 -s 640x480 --startup-timeout 12 \
     -- xterm -T '' -e sh -c \
     'xprop -id "$WINDOWID" -f _NET_WM_NAME 8u -set _NET_WM_NAME gatewin; sleep 30' \
     >/dev/null 2>"$tmp/netwm.err"
+netwm_took=$((SECONDS - netwm_started))
 if grep -q 'no window appeared' "$tmp/netwm.err"; then
     echo "a window titled only by _NET_WM_NAME was not found" >&2
     exit 1
 fi
+[ "$netwm_took" -lt 12 ] || {
+    echo "a -d 2 run took ${netwm_took}s, so it waited out --startup-timeout 12 for the window:" >&2
+    cat "$tmp/netwm.err" >&2; exit 1; }
 echo "found the window by its _NET_WM_NAME title"
 if grep -q 'resized its window' "$tmp/netwm.err"; then
     echo "a window that kept its size was reported as resized" >&2
@@ -9734,15 +9741,21 @@ step "an app that makes the display chatter does not freeze it"
 # Each keymap an app loads makes the server write xkbcomp's warnings there,
 # and once the pipe filled the server blocked mid-write: the display froze,
 # and so did demoreel, with no timeout reaching it. GIMP hit this in this gate.
-# Sixty keymap loads fill the pipe several times over.
-# shellcheck disable=SC2016  # $i belongs to the inner sh, not to us
-timeout 60 ./demoreel record -o "$tmp/chatter.mp4" -d 1 -s 320x240 \
-    -n "${GATE_RUN}chatter" -- sh -c \
-    'i=0; while [ $i -lt 60 ]; do setxkbmap us; i=$((i+1)); done; exec xclock' \
-    >/dev/null 2>&1 || {
-    echo "a run whose app loads many keymaps froze or failed (exit $?)" >&2
-    exit 1; }
-echo "sixty keymap loads, and the display kept answering"
+# Sixty keymap loads fill the pipe several times over. A load that fails ends
+# the app, so a run that passes made all sixty.
+if ! command -v setxkbmap >/dev/null; then
+    skipped "no setxkbmap, so no app made the display chatter"
+else
+    # shellcheck disable=SC2016  # $i belongs to the inner sh, not to us
+    timeout 60 ./demoreel record -o "$tmp/chatter.mp4" -d 1 -s 320x240 \
+        -n "${GATE_RUN}chatter" -- sh -c \
+        'i=0; while [ $i -lt 60 ]; do setxkbmap us || exit 7; i=$((i+1)); done; exec xclock' \
+        >/dev/null 2>"$tmp/chatter.err" || {
+        echo "a run whose app loads many keymaps froze or failed (exit $?):" >&2
+        cat "$tmp/chatter.err" >&2
+        exit 1; }
+    echo "sixty keymap loads, and the display kept answering"
+fi
 
 step "a display that stops answering fails the run instead of hanging it"
 # DEMO-0079. Nothing bounded a single xdotool or frame-sample call, so a
@@ -9971,6 +9984,46 @@ python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1])).get("result"
     echo "the run whose parent died left no playable video" >&2; exit 1; }
 echo "a run whose parent was killed finished its video"
 
+step "record --events: a run whose reader goes finishes its video"
+# emit(). The reader closes its end while the run's parent lives on, so no
+# SIGHUP comes: the next event's write fails, and that alone must end the run
+# as a stop would. A -d 0 run otherwise records until someone runs stop.
+gone_events="$tmp/gone.events"
+sh -c '"$1" record --events -d 0 -n "$2" -s 320x240 -o "$3" -- xclock 2>/dev/null |
+        while IFS= read -r line; do
+            printf "%s\n" "$line" >>"$4"
+            case $line in *\"recording\"*) exit 0 ;; esac
+        done' \
+    sh ./demoreel "${GATE_RUN}gone" "$tmp/gone.mp4" "$gone_events" &
+gone_driver=$!
+gone_state="$statedir/${GATE_RUN}gone.json"
+for _ in $(seq 300); do
+    grep -q '"recording"' "$gone_events" 2>/dev/null && break
+    sleep 0.1
+done
+grep -q '"recording"' "$gone_events" || {
+    ./demoreel stop "${GATE_RUN}gone" >/dev/null 2>&1 || true
+    echo "the reader never saw the recording event" >&2; exit 1; }
+gone_pid=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["pid"])' \
+    "$gone_state")
+for _ in $(seq 300); do
+    kill -0 "$gone_pid" 2>/dev/null || break
+    sleep 0.1
+done
+if kill -0 "$gone_pid" 2>/dev/null; then
+    ./demoreel stop "${GATE_RUN}gone" >/dev/null 2>&1 || true
+    wait "$gone_driver" || true
+    echo "the run was still recording 30 seconds after its reader went:" >&2
+    cat "$gone_events" >&2; exit 1
+fi
+wait "$gone_driver" || true
+python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1])).get("result") != "ok")' \
+    "$gone_state" || {
+    echo "the run whose reader went did not end ok: $(cat "$gone_state")" >&2; exit 1; }
+[ -n "$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$tmp/gone.mp4")" ] || {
+    echo "the run whose reader went left no playable video" >&2; exit 1; }
+echo "a run whose reader went finished its video"
+
 step "the window: the command line runs without PySide6"
 # DEMO-0086 INV-1. PySide6 is the window's alone: every other command runs
 # where it cannot be imported. A folder on PYTHONPATH stands in for a PySide6
@@ -10050,16 +10103,13 @@ raise SystemExit(1 if bad else 0)
 EOF
 echo "the window starts no shell and waits on nothing"
 
-step "the window: commands survive the text field"
-# DEMO-0086 INV-7. An installed app or a chosen file goes into the text field
-# as shlex.join of its argv, and comes out as shlex.split of the text: each
-# must give back the argv it was given, whatever it holds.
+step "the window: no quoting of its own"
+# DEMO-0086 INV-7. The window quotes and splits a command only with shlex's
+# defaults; "the window: commands survive the text field" runs the round trip.
 python3 - <<EOF
-import shlex, sys
+import sys
 $WINDOW_FUNCTIONS_PY
-argvs = [["/opt/My App/app", "two words"], ['say "hi"', "it's"], ["\$HOME", "a\\\\b"],
-         ["line\nbreak", "tab\there"], ["a;b", "&&", "|", "\`x\`"], ["", "-x", "--"]]
-bad = [argv for argv in argvs if shlex.split(shlex.join(argv)) != argv]
+bad = []
 for function in window_functions:
     for node in ast.walk(function):
         if isinstance(node, ast.keyword) and node.arg == "posix":
@@ -10071,7 +10121,7 @@ for line in bad:
     print(f"does not survive the text field: {line}", file=sys.stderr)
 raise SystemExit(1 if bad else 0)
 EOF
-echo "every argv comes back from the text field as it went in"
+echo "the window quotes and splits only with shlex's defaults"
 
 step "the window: desktop entries"
 # DEMO-0086 INV-8. An Exec value is quoted by the Desktop Entry
@@ -10471,6 +10521,34 @@ def check_folder(window):
         os.path.isdir = isdir
 
 
+def check_argv(window):
+    """DEMO-0086 INV-7: an installed app or a chosen file goes into the text
+    field, and the command Record runs is the argv it was, whatever it holds."""
+    argvs = [["/opt/My App/app", "two words"], ['say "hi"', "it's"], ["$HOME", "a\\b"],
+             ["line\nbreak", "tab\there"], ["a;b", "&&", "|", "`x`"], ["", "-x", "--"]]
+    for argv in argvs:
+        item = QtWidgets.QListWidgetItem("an app")
+        item.setData(QtCore.Qt.ItemDataRole.UserRole, argv)
+        window.use_app(item)
+        got, problem = window.app_argv()
+        if got != argv:
+            bad.append(f"the app {argv} came back from the text field as {got} ({problem})")
+    for path in ("/opt/My App/app", "it's \"here\"", "$HOME;`x`"):
+        window.pick_program()
+        settle(lambda: window.findChild(QtWidgets.QFileDialog) is not None, 5)
+        dialog = window.findChild(QtWidgets.QFileDialog)
+        if dialog is None:
+            bad.append("the program-file dialog did not open")
+            return
+        dialog.fileSelected.emit(path)
+        dialog.reject()
+        QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
+        settle(lambda: window.findChild(QtWidgets.QFileDialog) is None, 5)
+        got, problem = window.app_argv()
+        if got != [path]:
+            bad.append(f"the chosen file {path!r} came back from the text field as {got} ({problem})")
+
+
 def check_apps(window):
     """DEMO-0404: the list is in the language's order, not by code point."""
     names = [window.apps.item(row).text() for row in range(window.apps.count())]
@@ -10501,6 +10579,8 @@ def check(*_):
         check_folder(window)
     elif mode == "apps":
         check_apps(window)
+    elif mode == "argv":
+        check_argv(window)
     window.close()
     return 0
 
@@ -10583,6 +10663,16 @@ if [ -n "$have_pyside" ]; then
     echo "and the form starts at record's defaults"
 else
     skipped "PySide6 cannot be imported, so the window's controls were not checked"
+fi
+
+step "the window: commands survive the text field"
+# DEMO-0086 INV-7, through the window's own use_app, its file dialog and
+# app_argv, which is what Record runs.
+if [ -n "$have_pyside" ]; then
+    window_check argv ./demoreel LC_ALL=C.UTF-8
+    echo "every argv comes back from the text field as it went in"
+else
+    skipped "PySide6 cannot be imported, so no command went through the text field"
 fi
 
 step "the window: scripted steps"
@@ -11263,7 +11353,8 @@ mkdir -p "$tmp/slowx264"
 printf '#!/bin/sh\ncase "$*" in *-encoders*|*-devices*) sleep 3 ;;\n*) exec %s "$@" ;; esac\n' \
     "$(command -v ffmpeg)" >"$tmp/slowx264/ffmpeg"
 chmod +x "$tmp/slowx264/ffmpeg"
-PATH="$tmp/slowx264:$PATH" python3 - 2>"$tmp/check-slow.err" <<'SLOWPY' || true
+slow_status=0
+PATH="$tmp/slowx264:$PATH" python3 - 2>"$tmp/check-slow.err" <<'SLOWPY' || slow_status=$?
 import importlib.machinery, importlib.util
 
 loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
@@ -11274,6 +11365,12 @@ demoreel.CALL_TIMEOUT = 1
 demoreel.display_problem = lambda: []  # a display is not what this tests
 demoreel.cmd_check(None)
 SLOWPY
+# Not knowing is not ready: check's exit says only whether record can run.
+[ "$slow_status" = 1 ] || {
+    echo "check exited $slow_status, not 1, when it could not tell whether ffmpeg has libx264:" >&2
+    cat "$tmp/check-slow.err" >&2
+    exit 1
+}
 ! grep -q 'record and shot: ready' "$tmp/check-slow.err" \
     && ! grep -q 'this ffmpeg has no libx264' "$tmp/check-slow.err" \
     && [ "$(grep -c 'could not tell whether this ffmpeg has libx264' "$tmp/check-slow.err")" -ge 3 ] || {
@@ -12017,38 +12114,48 @@ step "a run finishes only what it recorded, and keeps its first error"
 # be finished replaced the real error with its own. Measured with both. A part's
 # name is random now, so no later run can find one: the file here is at the name
 # they used to have, and checks that stays true.
+# Each backend gets the same runs: the default one moves its take into place
+# alone, and --gpu copies it first, so only --gpu has a copy to fail.
+finish_backends=(default)
 if [ -z "$(./demoreel check 2>&1 | sed -n '/--gpu: ready/p')" ]; then
-    skipped "demoreel check says --gpu is not ready"
+    skipped "demoreel check says --gpu is not ready, so only the default backend's half ran"
 else
+    finish_backends+=(--gpu)
+fi
+for backend in "${finish_backends[@]}"; do
+    flags=()
+    [ "$backend" = default ] || flags=("$backend")
     stale="$tmp/.stale.demoreel-part.mp4"
     ffmpeg -nostdin -y -v error -f lavfi -i testsrc=d=1 -c:v libx264 "$stale"
     stale_sum=$(sha256sum <"$stale")
     set +e
-    ./demoreel record --gpu -n "${GATE_RUN}stale" -o "$tmp/stale.mp4" -s 320x240 -- sh -c 'exit 3' \
+    ./demoreel record "${flags[@]}" -n "${GATE_RUN}stale" -o "$tmp/stale.mp4" -s 320x240 -- sh -c 'exit 3' \
         >/dev/null 2>"$tmp/stale.err"
     stale_status=$?
     set -e
     [ "$stale_status" -ne 0 ] && [ ! -e "$tmp/stale.mp4" ] || {
-        echo "a run that failed at start finished another run's part file" >&2
+        echo "$backend: a run that failed at start finished another run's part file" >&2
         cat "$tmp/stale.err" >&2
         exit 1
     }
     [ "$(sha256sum <"$stale")" = "$stale_sum" ] && grep -q 'exited with status 3' "$tmp/stale.err" || {
-        echo "the part file was touched, or the app's failure was not what was said:" >&2
+        echo "$backend: the part file was touched, or the app's failure was not what was said:" >&2
         cat "$tmp/stale.err" >&2
         exit 1
     }
     head -c 5000 /dev/urandom >"$stale"
     set +e
-    ./demoreel record --gpu -n "${GATE_RUN}stale" -o "$tmp/stale.mp4" -s 320x240 -- sh -c 'exit 3' \
+    ./demoreel record "${flags[@]}" -n "${GATE_RUN}stale" -o "$tmp/stale.mp4" -s 320x240 -- sh -c 'exit 3' \
         >/dev/null 2>"$tmp/stale.err"
     set -e
     grep -q 'exited with status 3' "$tmp/stale.err" || {
-        echo "an unfinishable part file replaced the app's failure:" >&2
+        echo "$backend: an unfinishable part file replaced the app's failure:" >&2
         cat "$tmp/stale.err" >&2
         exit 1
     }
-    # A run that did record and failed mid-way still says why first.
+    rm "$stale"
+    # A run that did record and failed mid-way still says why last. On --gpu
+    # the copy of the take fails too, through a stand-in ffmpeg.
     mkdir -p "$tmp/noremux"
     cat >"$tmp/noremux/ffmpeg" <<SHIM
 #!/bin/sh
@@ -12056,31 +12163,44 @@ case "\$*" in *demoreel-part*) exit 1 ;; esac
 exec $(command -v ffmpeg) "\$@"
 SHIM
     chmod +x "$tmp/noremux/ffmpeg"
-    set +e
+    shim=$PATH
+    [ "$backend" = default ] || shim="$tmp/noremux:$PATH"
+    rm -rf "$tmp/midway"
     mkdir -p "$tmp/midway"
-    PATH="$tmp/noremux:$PATH" ./demoreel record --gpu -n "${GATE_RUN}stale" -o "$tmp/midway/take.mp4" -s 320x240 \
+    set +e
+    PATH="$shim" ./demoreel record "${flags[@]}" -n "${GATE_RUN}stale" -o "$tmp/midway/take.mp4" -s 320x240 \
         -a 'key Bogus_Key' -- xclock >/dev/null 2>"$tmp/midway.err"
     midway_status=$?
     set -e
     [ "$midway_status" -ne 0 ] \
         && grep -q 'key step failed' < <(sed -n '/^demoreel:/p' "$tmp/midway.err" | tail -n 1) \
-        && grep -q 'could not finish the video' "$tmp/midway.err" || {
-        echo "the run's first error was not what it ended on (exit $midway_status):" >&2
+        && { [ "$backend" = default ] || grep -q 'could not finish the video' "$tmp/midway.err"; } || {
+        echo "$backend: the run's first error was not what it ended on (exit $midway_status):" >&2
         cat "$tmp/midway.err" >&2
         exit 1
     }
+    midway_kept=$(find "$tmp/midway" -maxdepth 1 -name '.demoreel-*')
+    if [ "$backend" = default ]; then
+        # The failed take is at -o, as README promises, with nothing beside it.
+        [ -s "$tmp/midway/take.mp4" ] && [ -z "$midway_kept" ] || {
+            echo "$backend: a failed take should be at -o, with no part beside it:" >&2
+            ls -A "$tmp/midway" >&2
+            cat "$tmp/midway.err" >&2
+            exit 1
+        }
+        continue
+    fi
     # The recording is kept and named, and the failed copy of it is not kept.
-    midway_kept=$(find "$tmp/midway" -maxdepth 1 -name '.demoreel-part-*')
     [ "$(printf '%s\n' "$midway_kept" | wc -l)" = 1 ] && [ -s "$midway_kept" ] \
         && grep -qF "$midway_kept" "$tmp/midway.err" || {
-        echo "a part that could not be finished should be kept and named, alone:" >&2
+        echo "$backend: a part that could not be finished should be kept and named, alone:" >&2
         find "$tmp/midway" -maxdepth 1 -name '.demoreel-*' >&2
         cat "$tmp/midway.err" >&2
         exit 1
     }
     rm "$midway_kept"
-    echo "a stale part file is left alone, and the first error is the one said last"
-fi
+done
+echo "on ${finish_backends[*]}: a stale part file is left alone, and the first error is the one said last"
 
 step "a signal while a display starts or ends leaves none behind"
 # DEMO-0094. shot and check exit through die() on SIGTERM. Landing while Xvfb
@@ -12379,12 +12499,24 @@ step "stop fails when the run it stopped fails"
 ./demoreel record -o "$tmp/blankstop.mp4" -d 0 -n "${GATE_RUN}blankstop" -s 320x240 \
     --startup-timeout 1 -- sleep 60 >/dev/null 2>&1 &
 recorder=$!
-if blankpath=$(./demoreel stop "${GATE_RUN}blankstop" 2>/dev/null); then
+# stop gives a run that has not started yet only a moment, and its refusal
+# would pass below; so it is aimed only once the run has its state file.
+for _ in $(seq 1 300); do
+    [ -e "$statedir/${GATE_RUN}blankstop.json" ] && break
+    sleep 0.1
+done
+[ -e "$statedir/${GATE_RUN}blankstop.json" ] || {
+    kill "$recorder" 2>/dev/null || true
+    echo "the blank run never wrote its state file" >&2; exit 1; }
+if blankpath=$(./demoreel stop "${GATE_RUN}blankstop" 2>"$tmp/blankstop.err"); then
     echo "stop succeeded for a run that failed, printing '$blankpath'" >&2
     exit 1
 fi
 [ -z "$blankpath" ] || {
     echo "stop printed '$blankpath' for a run that failed" >&2; exit 1; }
+grep -q 'failed after it was stopped' "$tmp/blankstop.err" || {
+    echo "stop failed, but not because the run it stopped failed:" >&2
+    cat "$tmp/blankstop.err" >&2; exit 1; }
 if wait "$recorder"; then
     echo "the blank run succeeded, so this step tested nothing" >&2; exit 1
 fi
@@ -12394,24 +12526,32 @@ step "two runs started together under one name: one records, one is refused"
 # DEMO-0011. The duplicate-name check used to read the state file and write it
 # much later, so two runs launched together both passed it, both recorded, and
 # the later one's state file hid the earlier one from `stop`. Measured at the
-# time. A lock now makes the check atomic.
-./demoreel record -o "$tmp/race1.mp4" -d 3 -n "${GATE_RUN}race" -s 320x240 \
-    -- xclock >/dev/null 2>"$tmp/race1.err" &
-race1=$!
-./demoreel record -o "$tmp/race2.mp4" -d 3 -n "${GATE_RUN}race" -s 320x240 \
-    -- xclock >/dev/null 2>"$tmp/race2.err" &
-race2=$!
-set +e
-wait "$race1"; s1=$?
-wait "$race2"; s2=$?
-set -e
-refused=$(cat "$tmp/race1.err" "$tmp/race2.err" | sed -n '/already running/p')
-if [ $((s1 + s2)) -ne 1 ] || [ -z "$refused" ]; then
-    echo "expected one run to record and one to be refused; exits were $s1 and $s2" >&2
-    cat "$tmp/race1.err" "$tmp/race2.err" >&2
-    exit 1
-fi
-echo "one recorded, and the other said: ${refused#demoreel: }"
+# time. A lock now makes the check atomic. Two runs started together need not
+# overlap, so the first is held in the window instead: the name is claimed as a
+# run claims it, and has no state file yet, while a second run starts.
+python3 - "$tmp" <<'RACEPY'
+import importlib.machinery, importlib.util, os, subprocess, sys
+loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+name = os.environ["GATE_RUN"] + "race"
+run = ["./demoreel", "record", "-n", os.environ["GATE_RUN"] + "race", "-o",
+       f"{sys.argv[1]}/race.mp4", "-d", "1", "-s", "320x240", "--", "xclock"]
+held = d.claim_name(name)
+try:
+    second = subprocess.run(run, capture_output=True, text=True, timeout=60)
+finally:
+    os.close(held)
+if second.returncode == 0 or "already running" not in second.stderr:
+    sys.exit(f"a run started while its name was claimed exited {second.returncode}:\n"
+             f"{second.stderr}")
+# The control: let go, the same name records, so the claim was what refused it.
+again = subprocess.run(run, capture_output=True, text=True, timeout=60)
+if again.returncode != 0:
+    sys.exit(f"with the claim let go, the run still failed:\n{again.stderr}")
+print("a second run under a claimed name said:",
+      second.stderr.strip().splitlines()[0].removeprefix("demoreel: "))
+RACEPY
 
 step "stop refuses a state file whose process is not ours"
 # A run killed with SIGKILL never reaches the cleanup in its `finally` block,
@@ -13040,8 +13180,9 @@ WALKPY
 
 step "a recording is moved to -o when whole, and a failed retake leaves the last good take"
 # DEMO-0094. The plain path wrote to -o from the first frame, so a retake that
-# failed had already destroyed the take before it. --gpu and --audio finish
-# through the same code, and the gate records on both where it can.
+# failed had already destroyed the take before it. This step records on the
+# default backend; --gpu and --audio move their file into place through the
+# same move_into_place, after a copy of their own.
 parts() { find "$1" -maxdepth 1 -name '.demoreel-*' | wc -l; }
 retake="$tmp/retake"
 mkdir -p "$retake"
@@ -13273,12 +13414,20 @@ def auth_path(start, base):
     except Stop as said:
         return str(said)
     raise AssertionError("no auth file was asked for")
-names = ("a", "a.Xvfb", "a.gpu", "a.Xauthority", "a.json", "a.lock", "a.display", "a.ffmpeg")
+d.state_dir = lambda: Path("/s")
+def files_of(name):
+    return {auth_path(d.start_xvfb, f"/s/{name}"), auth_path(d.start_gpu_display, f"/s/{name}"),
+            *(str(d.run_file(name, ending)) for ending in d.RUN_FILES)}
+# The names to try are the ones a file of "a" starts with: "a.ffmpeg" for
+# a.ffmpeg.log, and so on, read off demoreel rather than written here.
+names = {"a"}
+for path in files_of("a"):
+    words = Path(path).name.split(".")
+    names |= {".".join(words[:n]) for n in range(1, len(words) + 1)}
+assert len(names) > len(d.RUN_FILES), names
 seen = {}
-for name in names:
-    for path in {auth_path(d.start_xvfb, f"/s/{name}"), auth_path(d.start_gpu_display, f"/s/{name}"),
-                 f"/s/{name}.json", f"/s/{name}.lock", f"/s/{name}.ffmpeg.log",
-                 f"/s/{name}.display.log"}:
+for name in sorted(names):
+    for path in files_of(name):
         assert seen.setdefault(path, name) == name, (path, name, seen[path])
 print("a name stays in the state directory, and no two names share a file")
 NAMEPY
@@ -13322,6 +13471,17 @@ for said in '' "$said_state" "$said_state/" "$said_state/gate.json" "$said_state
         echo "the gate would have removed '$said'" >&2; exit 1
     fi
 done
+# A link to a folder, and a folder whose name holds a line break, are each
+# refused though they exist: the answer comes from the branch for each.
+mkdir "$said_state/shot-target" "$said_state/shot-x"$'\n'"shot-y"
+ln -s shot-target "$said_state/shot-link"
+for said in "$said_state/shot-link" "$said_state/shot-x"$'\n'"Its display log is kept in shot-y"; do
+    printf 'Its display log is kept in %s\n' "$said" >"$tmp/said.err"
+    if ( kept_shot_folder "$tmp/said.err" "$said_state" ) >/dev/null 2>&1; then
+        echo "the gate would have removed '$said'" >&2; exit 1
+    fi
+done
+rm -r "$said_state/shot-target" "$said_state/shot-x"$'\n'"shot-y" "$said_state/shot-link"
 printf 'Its display log is kept in %s\n' "$said_state/shot-control" >"$tmp/said.err"
 remove_kept_shot_folder "$tmp/said.err" "$said_state"
 [ ! -e "$said_state/shot-control" ] || { echo "the control folder stayed" >&2; exit 1; }
@@ -13424,12 +13584,15 @@ size=$(ffprobe -v error -show_entries stream=width,height -of csv=p=0 "$tmp/regi
 [ -z "$(find "$own_shot_state" -mindepth 2 -maxdepth 2 -name "shot-*")" ] || {
     echo "a --region shot left its folder behind" >&2; exit 1; }
 # A rectangle that cannot be kept stops the run before the app starts.
-for bad in 0,0,400,300 1,2,3 0,0,0,5; do
+for bad in '0,0,400,300 does not fit inside' '1,2,3 takes x,y,w,h' '0,0,0,5 takes x,y,w,h'; do
+    said=${bad#* } bad=${bad%% *}
     if shot_aside -o "$tmp/bad.png" -s 320x240 --region "$bad" -- \
            sh -c "touch '$tmp/started'" 2>"$tmp/bad.err"; then
         echo "--region $bad was accepted" >&2; exit 1
     fi
-    grep -q -- '--region' "$tmp/bad.err" || { cat "$tmp/bad.err" >&2; exit 1; }
+    grep -qF -- "$said" "$tmp/bad.err" || {
+        echo "--region $bad was refused without saying '$said':" >&2
+        cat "$tmp/bad.err" >&2; exit 1; }
     [ ! -e "$tmp/started" ] || { echo "--region $bad started the app" >&2; exit 1; }
 done
 # A flat screen fails even with --region: nothing at -o, and the folder
@@ -13561,7 +13724,20 @@ done
 [ -n "$started" ] || { echo "the nested gate never started its checks:" >&2
                        cat "$tmp/fin-kill.log" >&2; exit 1; }
 touch "$tmp/fin-hold/now"
-sleep 2
+# The TERM tests teardown only once a check's ffmpeg is held: with none held,
+# nothing would be left to find however teardown behaved.
+held=
+for _ in $(seq 1 300); do
+    for p in $(pgrep -u "$(id -u)" -x sleep); do
+        grep -qzx "TMPDIR=$fin_kill" "/proc/$p/environ" 2>/dev/null \
+            && [ "$(tr '\0' ' ' <"/proc/$p/cmdline" 2>/dev/null)" = "sleep 303 " ] \
+            && { held=yes; break 2; }
+    done
+    sleep 0.1
+done
+[ -n "$held" ] || { kill "$nested"; wait "$nested" || true
+                    echo "no check's ffmpeg was ever held, so a TERM would test nothing:" >&2
+                    cat "$tmp/fin-kill.log" >&2; exit 1; }
 kill "$nested"
 nested_status=0
 wait "$nested" || nested_status=$?
