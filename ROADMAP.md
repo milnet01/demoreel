@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=481 -->
+<!-- ants-roadmap-id-high-water: DEMO=486 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -1154,7 +1154,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Codebase; batch B10).
   Lanes: gate: core.
 
-- 📋 [DEMO-0447] **Speed: recording and check start-up do avoidable work (measure before changing).**
+- 💭 [DEMO-0447] **Speed: recording and check start-up do avoidable work (measure before changing).**
   Review type: Codebase. Severity: other. Batch: O2.
   - demoreel:1529 - a drag starts 60 xdotool processes a second while
   recording (measure with strace -c and the recorder's drop counters).
@@ -1172,12 +1172,28 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   copies up to 1 MiB of stderr per read).
   Raised by: review-code (2-review-code.md) #40-45, #56.
   Verified: quotes read (all cited lines found); unmeasured.
+  Measured 2026-12-12, CPU time (load 13 to 27 on 12 threads, so wall
+  time is a ceiling). None is large; nothing changed or filed.
+  - drag: on a -noreset Xvfb, as demoreel's, a 0.5 s drag took 0.51 s,
+  and 60 xdotool moves cost 0.15 CPU s. Without -noreset the server
+  resets after each client and one move takes 55 ms: measure with it.
+  - check: ffmpeg -encoders runs three times (strace), 0.13 CPU s each,
+  so 0.26 of check's 1.1 CPU s.
+  - --audio's loudest: 0.11 s per 60 s of sound.
+  - shot without --region: the re-encode is 0.2 s of a 5 s shot.
+  - start-up: python start to the recording ffmpeg was 1.0 s; ffmpeg -h
+  long, 0.13 s, runs before Xvfb starts, not before the first frame.
+  - catalogs: load_catalog takes 10 to 13 ms (de, ar, zh_CN).
+  - window poll, halfway grab, 1 MiB stderr copy: each an xdotool or one
+  frame, about 15 to 100 ms; stop waits for a type step at 60 ms a
+  character (TYPE_DELAY_MS).
+  Closed as considered: measured, small.
   **Layman:** Some steps when starting a recording or running check repeat work or run one after another; each needs measuring before any change.
   Kind: perf.
   Source: full-review-2026-12-06 (Codebase; batch O2).
   Lanes: record/display core.
 
-- 📋 [DEMO-0448] **Speed: film making repeats probes and draws more than it keeps (measure before changing).**
+- 💭 [DEMO-0448] **Speed: film making repeats probes and draws more than it keeps (measure before changing).**
   Review type: Codebase. Severity: other. Batch: O2.
   - demoreel:6863 with 6869 - a later piece redraws the whole earlier
   scene to keep only its crossfade tail.
@@ -1197,12 +1213,24 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   #56; review-readability (4-review-readability.md) lead 5602/5760.
   Verified: quotes read; 5602/5760 double probe confirmed by reading;
   unmeasured.
+  Measured 2026-12-12 (CPU time; wall is a ceiling under load).
+  Large, filed: crossfade redraw DEMO-0483, zoom scale DEMO-0484, sheet
+  DEMO-0482. Small, no change:
+  - pieces in series: the quiet baseline's edit-24 used 3.9 cores on
+  average (113.68 CPU s in 29.49 s); two at once would double the 1.2 GB
+  peak on a shared machine. Kept.
+  - probes: 35 ffprobes for a 12-clip film, 0.14 CPU s each, 4% of it;
+  a text line's ffmpeg 0.1 CPU s.
+  - RGBA window: yuva420p in a scratch copy saved 13% of a windowed
+  scene (13.4 to 11.6 CPU s), with its look unchecked. Not filed.
+  - faststart per piece: noted on DEMO-0013.
+  Closed as considered.
   **Layman:** Making a film redoes some checks and drawing work; each idea needs measuring before any change.
   Kind: perf.
   Source: full-review-2026-12-06 (Codebase; batch O2).
   Lanes: finishing/film.
 
-- 📋 [DEMO-0449] **Speed: Tab completion and the push path repeat work (measure before changing).**
+- 💭 [DEMO-0449] **Speed: Tab completion and the push path repeat work (measure before changing).**
   Review type: Codebase. Severity: other. Batch: O2.
   - completions/demoreel.bash:32 (also _demoreel:32, demoreel.fish:26) -
   every Tab after stop compiles the whole script with no bytecode (not
@@ -1216,6 +1244,10 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   re-gate is unstated (see also the pre-push readability batch).
   Raised by: review-code (2-review-code.md) #52-55.
   Verified: quotes read; unmeasured.
+  Measured 2026-12-12. Large, filed: packages beside the gate DEMO-0485,
+  the pre-push double gate DEMO-0486. Small: a Tab after stop takes about
+  0.1 s (0.07 CPU s), against 0.02 s for an empty python3 -I -B.
+  Closed as considered.
   **Layman:** Pressing Tab and pushing code do some work twice; each needs measuring first.
   Kind: perf.
   Source: full-review-2026-12-06 (Codebase; batch O2).
@@ -3116,6 +3148,75 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Kind: fix.
   Source: gate-failure-2026-12-10.
 
+- 📋 [DEMO-0482] **Speed: sheet takes each frame with its own ffmpeg; one pass is about three times cheaper on a dense sheet.**
+  Measured 2026-12-12 on a 20 s 1600x1000 testsrc2 file, sheet --every 2
+  (10 frames): demoreel sheet 8.9 CPU s, 4.5 s wall; one ffmpeg reading
+  the file once (select, scale, tile) 2.7 CPU s, 0.5 s wall.
+  - One pass decodes the whole file, so it loses to per-frame seeks on a
+  few frames far apart in a long video: choose by the frames asked for.
+  - It must pick the same frame frame_at picks, and stay small in memory
+  (DEMO-0408, the 6 GB cap note in cmd_sheet).
+  From DEMO-0448.
+  **Layman:** Making a contact sheet opens the video once per frame; reading it once would be several times quicker for closely spaced frames.
+  Kind: perf.
+  Source: full-review-2026-12-06 (O2 measurement, 2026-12-12).
+  Lanes: finishing/film.
+
+- 📋 [DEMO-0483] **Speed: a piece that starts with a crossfade redraws the whole earlier scene to keep its tail.**
+  Measured 2026-12-12: 12 windowed 4 s clips joined by 0.5 s crossfades,
+  pieces of PIECE_SCENES against one ffmpeg (PIECE_SCENES 100 in a
+  scratch copy): 109 against 94 CPU s, 16% more. The same film with cuts:
+  86 against 85, so the cost is the redrawn scenes alone.
+  A fix draws only the frames from the crossfade's start; every effect of
+  that scene timed from its start (text, zoom, push, rings) must keep its
+  moment. ci.sh's pieces-against-one comparison holds the frames.
+  From DEMO-0448.
+  **Layman:** A film with crossfades is drawn about a sixth slower than it needs to be, because some scenes are drawn twice.
+  Kind: perf.
+  Source: full-review-2026-12-06 (O2 measurement, 2026-12-12).
+  Lanes: finishing/film.
+
+- 📋 [DEMO-0484] **Speed: a zoom upscales its whole scene, not only the moments it zooms.**
+  Measured 2026-12-12, an 8 s clip of a 1600x1000 file: no zoom 7.2 CPU
+  s; a 1 s zoom 9.3; a zoom over all 8 s 12.2. Scaled by its share, the
+  1 s zoom needs about 0.6 of its 2.1, so about 1.5 CPU s, 16% of that
+  scene, goes on frames that show no zoom.
+  zoom_filters scales every frame to 2x before zoompan. A fix confines the
+  2x scale to the zoom's frames, with no visible step where it starts.
+  From DEMO-0448.
+  **Layman:** A short zoom makes its whole scene slower to draw; only the zoomed part needs the extra work.
+  Kind: perf.
+  Source: full-review-2026-12-06 (O2 measurement, 2026-12-12).
+  Lanes: finishing/film.
+
+- 📋 [DEMO-0485] **Speed: on GitHub the packages job waits for the whole gate instead of running beside it.**
+  Measured 2026-12-12 from run 46950371301 (2026-12-02): ci 8 min 51 s,
+  then packages 2 min 12 s, 11 min 6 s in all. needs: ci in
+  .github/workflows/ci.yml serialises them; DEMO-0068 § 4.4 says beside.
+  The job uses needs.ci.outputs.mode to skip a documentation-only push,
+  so running beside needs that mode worked out in the packages job too.
+  The repository is public, so the extra job on a failed gate costs no
+  paid minutes.
+  From DEMO-0449.
+  **Layman:** Each GitHub check of a change takes about two minutes longer than it needs to, because two jobs run one after the other.
+  Kind: perf.
+  Source: full-review-2026-12-06 (O2 measurement, 2026-12-12).
+  Lanes: packaging/release chain.
+
+- 📋 [DEMO-0486] **Speed: .githooks/pre-push gates one commit twice when a branch and a tag point at it.**
+  Read 2026-12-12: the hook loops over every pushed ref, so a branch and
+  a tag at one commit run ./ci.sh twice, a whole gate each (8 min 51 s on
+  GitHub, 2026-12-02). A new tag on a commit the remote already has lists
+  no changed file and runs the full gate. Gating each distinct commit
+  once is a plain saving. Whether a tag alone should re-gate is unstated:
+  ask the user. Only clones without the machine-wide hook use this file.
+  See the pre-push readability batch (O5).
+  From DEMO-0449.
+  **Layman:** Pushing a release tag together with its branch runs the whole set of checks twice, and pushing a tag alone runs them again.
+  Kind: perf.
+  Source: full-review-2026-12-06 (O2 measurement, 2026-12-12).
+  Lanes: packaging/release chain.
+
 ## Standing chores
 
 Recurring work with no finished state. It is checked on a schedule and never
@@ -3353,6 +3454,11 @@ Nothing here breaks a documented surface, so all of it lands in a PATCH.
   2026-09-08 measurement and decision still hold, and the finishing
   commands (DEMO-0132) now promise the same index-at-the-front file, which
   the Ants Projects Hub site requires of every video.
+  Per piece (2026-12-12, from DEMO-0448): a film in pieces encodes each
+  piece with ENCODER, so each gets the rewrite too, before the final
+  film's. Measured: a faststart remux of a 7.4 MB 12-scene film took 0.13
+  to 0.21 s, within the noise of the same remux without it; a piece is a
+  quarter of that. Stays considered.
   **Layman:** Every recording is written twice; the second pass buys something we may not need.
   Kind: perf.
   Source: in-session-2026-09-07.
