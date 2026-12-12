@@ -1257,7 +1257,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B8).
   Lanes: gate: finishing checks.
 
-- 📋 [DEMO-0452] **Gate steps that can fail falsely on a busy machine because they wait fixed times.**
+- ✅ [DEMO-0452] **Gate steps that can fail falsely on a busy machine because they wait fixed times.**
   Review type: Test. Severity: other. Batch: O1.
   - ci.sh:9210 - the wait for "recording" falls through after 10 s
   without failing; use wait_recording (8352).
@@ -1277,12 +1277,24 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   others lane-read.
   2026-12-10: a gate failure first noted here as a fixed wait was
   DEMO-0481 (the private bus socket name too long), not load.
+  2026-12-12 (batch O1): each fixed wait now waits on a condition.
+  The frozen-display step uses wait_recording and fails if the run never
+  records. The slow-stop step waits for the run's state file
+  (wait_registered) before stop: with a python3 slowed 1.5 s at start the old
+  order printed "no recording named 'o1slow' is running", the new one
+  stopped it. The window step drops "wait 2" and "wait 4": the window's Stop
+  asks again until the run has started. The held-key xterm waits for its key
+  file; the drag xterm clicks until a mouse report arrives, and leaves those
+  reports out. The completion stand-in sleeps 1800 s and is killed at the end.
+  ci.sh resolves itself once after its cd (gate_self); run as demoreel/ci.sh
+  from the folder above, the old copy listed no modes, and a check now runs it
+  that way. The Ubuntu leg runs with --memory 16g.
   **Layman:** Some checks wait a fixed number of seconds and can fail just because the computer is busy, not because anything is wrong.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch O1).
   Lanes: gate: recording checks.
 
-- 📋 [DEMO-0453] **Gate cost: steps that wait out timeouts or render more than their claim needs (measure first).**
+- ✅ [DEMO-0453] **Gate cost: steps that wait out timeouts or render more than their claim needs (measure first).**
   Review type: Test. Severity: other. Batch: O1.
   - ci.sh:11848 - a window-less app with the default 20 s
   --startup-timeout in the 61.7 s retake step; similar flat cases pass
@@ -1301,12 +1313,24 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-tests (1-review-tests.md) #43-49.
   Verified: quotes read at 11847-11849, 1305-1315, 10940-10942; timings
   from the baseline log; unmeasured per call.
+  2026-12-12 (batch O1), measured against a baseline gate the same
+  day. Changed: the retake's window-less run takes --startup-timeout 2 (one
+  run 24.2 s -> 6.2 s, same messages; the step 45.0 s -> 23.6 s). The
+  signal storm runs 2 s, not 8: with the old Event put back, all ten timed
+  runs hung within their first millisecond. The --gpu half reads check's saved
+  output instead of running check again. Package waves 2 and 3 are one wave of
+  five; each wave now prints its time (26 s, 136 s, 106 s). Measured and left:
+  -d 8 on the wrapper run costs nothing (8.2 s at -d 8, 7.9 s at -d 4: the run
+  ends when the app closes). fin_s104 already draws at 320x240. Finishing
+  checks sum to 945.7 s over four lanes in 246.3 s, and fin_s76 is the second of 121 to start,
+  so splitting it cannot shorten the gate. Step times summed: 1129.1 s ->
+  983.8 s.
   **Layman:** Some checks take longer than they need to; each idea needs timing before any change.
   Kind: perf.
   Source: full-review-2026-12-06 (Test; batch O1).
   Lanes: gate: finishing checks.
 
-- 📋 [DEMO-0454] **Gate checks that repeat a run or bundle several claims, so a failure is reported under the wrong name.**
+- ✅ [DEMO-0454] **Gate checks that repeat a run or bundle several claims, so a failure is reported under the wrong name.**
   Review type: Test. Severity: other. Batch: O1.
   - ci.sh:12165 - "a flat picture is refused" repeats the flat shot at
   11963; only its empty-stdout check is new. Merge.
@@ -1321,6 +1345,14 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   step.
   Raised by: review-tests (1-review-tests.md) #50-54.
   Verified: quotes read at 12164-12166 and 3081-3083; others lane-read.
+  2026-12-12 (batch O1): "a flat picture is refused" is merged into
+  "a shot lands whole; a flat one is refused, prints no path and leaves what
+  was at -o". The sheet loop checks "at most 100 frames" on its own run.
+  fin_s12s keeps the refusals and fin_s12n the layout; fin_s32 keeps the
+  text fades and fin_s32b the band. The release-images step is four steps
+  (digests, old pins, a package changed after its build, openSUSE's
+  signature checks). The --audio ready check and the --audio shot half are
+  steps of their own; DEMO-0106's test pointers follow.
   **Layman:** Some checks do the same thing twice, or test several things at once so the first failure hides the rest.
   Kind: refactor.
   Source: full-review-2026-12-06 (Test; batch O1).

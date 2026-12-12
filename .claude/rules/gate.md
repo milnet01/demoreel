@@ -29,6 +29,7 @@ it in `ci.sh`.
 The full gate also runs itself again in a local `ubuntu:24.04` image
 built from the same package list the workflow installs (`./ci.sh
 --ci-packages`), so a difference in GitHub's older packages fails here first.
+It has the four cores and 16 GB of memory of GitHub's runner.
 With eight cores or more that copy starts with the gate, on the last four,
 and is read before the packages step, never beside it (DEMO-0282).
 `./ci.sh --parity-build` builds the image; a changed package list or ruff

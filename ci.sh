@@ -21,6 +21,9 @@
 # by hand before a release. The gate does not run it.
 set -euo pipefail
 cd "$(dirname "$0")"
+# Where this script is, from here: a relative $0 such as demoreel/ci.sh names
+# nothing once the line above has moved into its folder.
+gate_self=$PWD/${0##*/}
 # git exports GIT_DIR to a pre-push hook run from a linked worktree (measured
 # 2026-10-31). Left set, every git call below would read that worktree's HEAD
 # and index, whichever commit this script was checked out at to be gated.
@@ -46,7 +49,7 @@ fi
 # themselves, so a new mode needs no second place.
 if [ -n "${1:-}" ]; then
     # shellcheck disable=SC2016  # the pattern matches the text ${1:-}, unexpanded
-    mapfile -t modes < <(grep -o '"\${1:-}" = "--[a-z-]*"' "$0" | grep -o -- '--[a-z-]*' | sort -u)
+    mapfile -t modes < <(grep -o '"\${1:-}" = "--[a-z-]*"' "$gate_self" | grep -o -- '--[a-z-]*' | sort -u)
     if ! grep -qxF -- "$1" < <(printf '%s\n' "${modes[@]}"); then
         { echo "ci.sh has no mode \"$1\". Run ./ci.sh alone for the full gate, or one of:"
           printf '  %s\n' "${modes[@]}"; } >&2
@@ -1278,6 +1281,7 @@ DEPSPY
     # no two containers share a folder.
     local cache=${XDG_CACHE_HOME:-$HOME/.cache}/demoreel-ci at access image
     run_wave() {
+        local wave_t0=$SECONDS wave=$*
         pids=() names=()
         while [ $# -gt 0 ]; do
             distro=$1 build=$2; shift 2
@@ -1306,6 +1310,7 @@ DEPSPY
                 failed=1
             fi
         done
+        echo "wave took $((SECONDS - wave_t0))s: $wave"
     }
     # One gate's containers at a time use the cache: a second gate run, from
     # another session, waits here rather than share the folders (DEMO-0356).
@@ -1325,9 +1330,8 @@ DEPSPY
     # The packages, once the containers that build them have stopped.
     if [ "$failed" = 0 ]; then
         built+=$'\n'$(cd "$work" && sha256sum "demoreel_$v-1_all.deb" "demoreel-$v-1.noarch.rpm")
-        run_wave debian test fedora test arch test
+        run_wave debian test fedora test arch test ubuntu test opensuse test
     fi
-    [ "$failed" = 0 ] && run_wave ubuntu test opensuse test
     # The install from source, in a clean container of each distro.
     [ "$failed" = 0 ] && run_wave debian source ubuntu source \
         fedora source opensuse source arch source
@@ -3103,16 +3107,19 @@ NOOPY
         run sheet A.mp4 $bad -o "$ft/out/bad.png"
         expect_refused "sheet $bad"
         assert_absent "sheet $bad" "$ft/out/bad.png"
+        if [ "$bad" = "--every 0.05" ]; then
+            grep -q 'at most 100 frames' "$fe" \
+                || fail "sheet --every 0.05: expected 'at most 100 frames', actual: $(cat "$fe")"
+        fi
     done
-    run sheet A.mp4 --every 0.05 -o "$ft/out/bad.png"
-    grep -q 'at most 100 frames' "$fe" \
-        || fail "sheet --every 0.05: expected 'at most 100 frames', actual: $(cat "$fe")"
     for bad in p.bmp p.mp4; do
         run sheet A.mp4 --at 1 -o "$ft/out/$bad"
         expect_refused "sheet with -o $bad"
         assert_absent "sheet -o $bad" "$ft/out/$bad"
     done
     echo "sheet refused late and malformed times, too many frames and bad sizes"
+    }
+    fin_s12n() {
     # README: "With neither, it takes 12 frames spread evenly over the video, or
     # every frame of a video with fewer." A has 60 frames; a tile and its band
     # are 320x283.
@@ -3832,6 +3839,18 @@ E
     assert_cmp "fade-out 1: text still at full strength just before the fade (frame 24)" "$(n_of "$ft/out/fd2.mp4" 24 light:200 0 .6 1 1)" '>=' 300
     assert_cmp "fade-out 1: text faint 0.3 s before its end (frame 32)" "$(n_of "$ft/out/fd2.mp4" 32 light:200 0 .6 1 1)" '<=' 20
     assert_cmp "fade-out 1: text faint on its last frame (frame 34)" "$(n_of "$ft/out/fd2.mp4" 34 light:200 0 .6 1 1)" '<=' 20
+    # The same on a card, whose text counts from the card's start.
+    ed_ok fd4.mp4 <<'E'
+card 2
+  text "Hello" size 20 fade-in 0.8 fade-out 0.8
+E
+    assert_cmp "card, fade-in 0.8: faint on the first frames (frame 1)" "$(n_of "$ft/out/fd4.mp4" 1 light:200)" '<=' 20
+    assert_cmp "card, fade-in 0.8 fade-out 0.8: full strength in the middle (frame 10)" "$(n_of "$ft/out/fd4.mp4" 10 light:200)" '>=' 300
+    assert_cmp "card, fade-out 0.8: faint on the last frames (frame 19)" "$(n_of "$ft/out/fd4.mp4" 19 light:200)" '<=' 20
+    echo "the text was faint at each end of its window and full in the middle"
+
+    }
+    fin_s32b() {
     # "Its band fades with it, which needs an ffmpeg whose text filter can size
     # its own box (`boxw` in `ffmpeg -h filter=drawtext`). On one that cannot,
     # a text that fades with its band on is refused."
@@ -3858,16 +3877,6 @@ E
         skipped "this ffmpeg has no boxw, so a fading text on a band was not drawn"
         skipped "this ffmpeg has no boxw, so a sliding band rising with its text did not run"
     fi
-    # The same on a card, whose text counts from the card's start.
-    ed_ok fd4.mp4 <<'E'
-card 2
-  text "Hello" size 20 fade-in 0.8 fade-out 0.8
-E
-    assert_cmp "card, fade-in 0.8: faint on the first frames (frame 1)" "$(n_of "$ft/out/fd4.mp4" 1 light:200)" '<=' 20
-    assert_cmp "card, fade-in 0.8 fade-out 0.8: full strength in the middle (frame 10)" "$(n_of "$ft/out/fd4.mp4" 10 light:200)" '>=' 300
-    assert_cmp "card, fade-out 0.8: faint on the last frames (frame 19)" "$(n_of "$ft/out/fd4.mp4" 19 light:200)" '<=' 20
-    echo "the text was faint at each end of its window and full in the middle"
-
     }
     fin_s33() {
     # README: "The two together may not be longer than the text shows."
@@ -7044,6 +7053,7 @@ SLOWPY
     fin_step "thumbnail refuses other endings, a late time, bad titles and over 2 MB" fin_s12t
     fin_step "sheet lays out the frames asked for, each over its own time" fin_s11s
     fin_step "sheet refuses bad times, too many frames and bad sizes" fin_s12s
+    fin_step "sheet with neither --every nor --at spreads 12 frames, or takes all of fewer" fin_s12n
     fin_step "without -o, a command names its file and writes nothing over" fin_no_output
     fin_step "join adds the lengths, less the overlap at each crossfade" fin_s13
     fin_step "join gives the first clip's size and rate, and refuses another shape" fin_s14
@@ -7064,7 +7074,8 @@ SLOWPY
     fin_step "text colour: the text is drawn in it, and white on a band without it" fin_s29
     fin_step "text outline and shadow: a line round the letters, a shadow below and to the right" fin_s30
     fin_step "text outline counts toward the too-wide refusal" fin_s31
-    fin_step "text fade-in and fade-out: fainter at the ends of its window, and its band with it" fin_s32
+    fin_step "text fade-in and fade-out: fainter at the ends of its window" fin_s32
+    fin_step "a fading or sliding text's band goes with it, or is refused without boxw" fin_s32b
     fin_step "text fades longer than the text shows are refused" fin_s33
     fin_step "text band on and off" fin_s34
     fin_step "text at top, middle or bottom, with and without a band" fin_s35
@@ -7785,6 +7796,8 @@ chain_attach_checks() {
             echo "FAIL: $distro: floating $floating, pinned $pinned" >&2; exit 1; }
     done
     echo "every distro has a digest, in the image's own repository"
+
+    step "pinned release images past their age draw a note"
     (
         scratch=$1/images
         mkdir -p "$scratch/packaging"
@@ -7803,6 +7816,8 @@ chain_attach_checks() {
         done
     )
     echo "pins past their age draw a note, and new ones none"
+
+    step "a package changed after its build is refused"
     # What decides that the tested files are the attached ones: it must refuse.
     local hashed
     printf 'built\n' > "$1/file"
@@ -7811,6 +7826,8 @@ chain_attach_checks() {
     printf 'changed\n' > "$1/file"
     ! same_as_built "$1" "$hashed" >/dev/null 2>&1 || { echo "FAIL: a changed file passed" >&2; exit 1; }
     echo "a file changed after its build is refused"
+
+    step "openSUSE's install keeps signature checks on"
     # Anywhere in its code, comments aside: a definition split over lines carried
     # the flag on its second, and a comment names the flag to say why it is not used.
     local container_code
@@ -7901,7 +7918,8 @@ chain_tab_checks() {
     printf '#!/usr/bin/env python3\nopen("%s", "a").write("the folder'"'"'s demoreel\\n")\n' \
         "$canary" > "$at/folder/demoreel"
     chmod +x "$at/folder/demoreel"
-    sleep 120 &
+    # Long enough for every shell's turn on a busy machine; killed at the end.
+    sleep 1800 &
     run_pid=$!
     XDG_RUNTIME_DIR="$at/xdg" python3 - "$run_pid" "$canary" <<'CHAINPY'
 import importlib.machinery, importlib.util, json, sys
@@ -8067,9 +8085,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The Ubuntu leg: this whole gate again, in $PARITY_IMAGE, on four cores, as on
-# GitHub's runner: x264 sizes its threads from the cores it may use, and that is
-# what differed last time. It runs the files as they are here -- tracked and new,
+# The Ubuntu leg: this whole gate again, in $PARITY_IMAGE, on four cores and in
+# 16 GB, as on GitHub's runner for a public repository. x264 sizes its threads
+# from the cores it may use, and a memory limit that passed here once failed
+# there (DEMO-0094): each differed. It runs the files as they are here -- tracked and new,
 # not ignored -- which is what the checks here run. PID 1 in it is bash, which
 # ignores TERM, so podman would wait on it for as long as it runs (measured): -k
 # stops the client, and cleanup removes the container, which outlives it. A
@@ -8082,7 +8101,7 @@ parity_run() {  # the cores it runs on; writes parity.log and parity.rc
               if [ -e "$name" ] || [ -L "$name" ]; then printf '%s\0' "$name"; fi
           done \
         | tar --null -T - -cf - \
-        | timeout -k 30 900 podman run --rm -i --name "$parity_name" \
+        | timeout -k 30 900 podman run --rm -i --name "$parity_name" --memory 16g \
             -e DEMOREEL_PARITY_INSIDE=1 -e "DEMOREEL_PARITY_CPUS=$1" "$PARITY_IMAGE" \
             bash -c 'mkdir w && tar -xf - -C w && cd w && taskset -c "$DEMOREEL_PARITY_CPUS" ./ci.sh' \
         > "$tmp/parity.log" 2>&1 || rc=$?
@@ -8138,12 +8157,19 @@ fi
 step "an unknown mode is refused, naming the modes, before any step runs"
 # Before DEMO-0369, ./ci.sh --help ran the full gate.
 for bad in --help --doc docs; do
-    rc=0; out=$("$0" "$bad" 2>"$tmp/mode.err") || rc=$?
+    rc=0; out=$("$gate_self" "$bad" 2>"$tmp/mode.err") || rc=$?
     [ "$rc" = 2 ] && [ -z "$out" ] && grep -qx -- '  --finishing' "$tmp/mode.err" || {
         echo "FAIL: ./ci.sh $bad: expected exit 2, no step and the list of modes; got exit $rc:" >&2
         cat "$tmp/mode.err" >&2; exit 1; }
 done
-echo "--help, --doc and docs are each refused with the list of modes"
+# Run from the folder above, by a relative path: the list is read from the
+# script itself, which $0 no longer named after the cd.
+here=${PWD##*/}
+rc=0; out=$(cd .. && "$here/${gate_self##*/}" --help 2>"$tmp/mode.err") || rc=$?
+[ "$rc" = 2 ] && grep -qx -- '  --finishing' "$tmp/mode.err" || {
+    echo "FAIL: ci.sh run by a relative path from the folder above did not list the modes:" >&2
+    cat "$tmp/mode.err" >&2; exit 1; }
+echo "--help, --doc and docs are each refused with the list of modes, from here or above"
 
 step "--perf judges CPU and memory at 1.5 times the baseline, and never wall time"
 perf_t="$tmp/perf"
@@ -8158,14 +8184,14 @@ perf_rows base $'trim\t1\t10\t100' $'join\t1\t10\t100' $'gone\t1\t1\t1'
 perf_rows even $'trim\t50\t15\t150' $'join\t1\t10\t100' $'new\t1\t1\t1'
 perf_rows cpu $'trim\t1\t15.1\t100' $'join\t1\t10\t100'
 perf_rows mem $'trim\t1\t10\t100' $'join\t1\t10\t151'
-perf_out=$("$0" --perf-compare "$perf_t/base" "$perf_t/even") || {
+perf_out=$("$gate_self" --perf-compare "$perf_t/base" "$perf_t/even") || {
     echo "--perf failed a run at the limit:" >&2; echo "$perf_out" >&2; exit 1; }
 case $perf_out in *"new "*"no baseline"*"not measured: gone"*) ;;
     *) echo "--perf did not name the new and the unmeasured case:" >&2
        echo "$perf_out" >&2; exit 1 ;;
 esac
 for perf_case in "cpu:OVER: trim: CPU time" "mem:OVER: join: peak memory"; do
-    if perf_out=$("$0" --perf-compare "$perf_t/base" "$perf_t/${perf_case%%:*}"); then
+    if perf_out=$("$gate_self" --perf-compare "$perf_t/base" "$perf_t/${perf_case%%:*}"); then
         echo "--perf passed ${perf_case%%:*} over the limit:" >&2; echo "$perf_out" >&2; exit 1
     fi
     case $perf_out in *"${perf_case#*:}"*) ;;
@@ -8189,7 +8215,7 @@ echo "every command but stop has a row: $perf_cmds"
 step "--summary names the step that failed, not the last one"
 # The finishing checks print every step, so a failed one sits mid-log with a
 # passing one after it (DEMO-0216).
-sum=$("$0" --summary /dev/stdin <<'EOF'
+sum=$("$gate_self" --summary /dev/stdin <<'EOF'
 === a check that failed ===
 FAIL: the made-up failure
 this check failed
@@ -8208,7 +8234,7 @@ echo "--summary named the failed step and left the passing one out"
 
 step "--summary lists the parts that skipped"
 # A skip is not a pass, and the gate's last line sends the reader here for them.
-sum=$("$0" --summary /dev/stdin <<'EOF'
+sum=$("$gate_self" --summary /dev/stdin <<'EOF'
 === a step with a part it could not run ===
 skipped: the made-up part
 === all checks passed; 1 part SKIPPED, which ./ci.sh --summary lists ===
@@ -8226,7 +8252,7 @@ echo "--summary listed the part that did not run under its step"
 step "--summary ranks the steps by time"
 # DEMO-0277. The slow step is listed first, and a check that ran beside the
 # others is kept out of the main list, whose times do not overlap.
-sum=$("$0" --summary /dev/stdin <<'EOF'
+sum=$("$gate_self" --summary /dev/stdin <<'EOF'
 === quick ===
 took 2.5s: quick
 === slow ===
@@ -8854,6 +8880,18 @@ sys.exit(not (entry["pid"] == int(sys.argv[2]) and entry["recording"]))' \
     echo "the run named $1 never started recording" >&2
     return 1
 }
+# Wait until the run named $1, with pid $2, has written its state file:
+# what stop looks for, and only for STOP_GRACE.
+wait_registered() {
+    for _ in $(seq 1 200); do
+        python3 -c 'import json, sys
+sys.exit(json.load(open(sys.argv[1]))["pid"] != int(sys.argv[2]))' \
+            "$statedir/$1.json" "$2" 2>/dev/null && return 0
+        sleep 0.1
+    done
+    echo "the run named $1 never wrote its state file" >&2
+    return 1
+}
 # The loudest moment of a video's sound, in dB.
 loudest() {
     ffmpeg -nostdin -hide_banner -i "$1" -map 0:a -af volumedetect -f null - 2>&1 \
@@ -9003,6 +9041,10 @@ print(f"three tones, at {', '.join(f'{t:.1f}s' for t in tones)}")
 PY
     [ -z "$(run_sinks "$sound_run")" ] || {
         echo "the --audio run left its sink loaded" >&2; exit 1; }
+    echo "all three ways to play reach the run's own sink"
+fi
+
+if sound_step "a shot's app plays only on the shot's own output, whichever way it plays"; then
     # A shot gives its app the same private output. The wait keeps the app up
     # while it plays all three tones.
     ./demoreel shot -o "$tmp/sound.png" -s 640x480 -a "wait 7" \
@@ -9012,7 +9054,7 @@ PY
     python3 "$tmp/watch-sinks.py" "$shot_run" "$tmp/shot-tones.pid"
     wait "$shot_run" || { echo "the shot failed:" >&2; cat "$(real_shot_err tones)" >&2; exit 1; }
     [ -z "$(run_sinks "$shot_run")" ] || { echo "the shot left its sink loaded" >&2; exit 1; }
-    echo "all three ways to play reach the run's own sink, on record and on shot"
+    echo "all three ways to play reach the shot's own sink"
 fi
 
 if sound_step "two --audio runs never hear each other"; then
@@ -9827,10 +9869,10 @@ step "a display that stops answering fails the run instead of hanging it"
 ./demoreel record -o "$tmp/frozen.mp4" -d 6 -s 320x240 -n "${GATE_RUN}frozen" \
     -- xclock >/dev/null 2>"$tmp/frozen.err" &
 frozen_run=$!
-for _ in $(seq 100); do
-    grep -q recording "$tmp/frozen.err" 2>/dev/null && break
-    sleep 0.1
-done
+# SIGSTOP must land once it records; a run not there yet fails here.
+wait_recording "${GATE_RUN}frozen" "$frozen_run" || {
+    kill "$frozen_run" 2>/dev/null || true
+    cat "$tmp/frozen.err" >&2; exit 1; }
 frozen_xvfb=$(pgrep -P "$frozen_run" -x Xvfb)
 kill -STOP "$frozen_xvfb"
 frozen_at=$SECONDS
@@ -10835,7 +10877,8 @@ step "the window: recorded by demoreel, Record and Stop pressed"
 # starts a display of its own. Its video must appear while the window is
 # still open: once the outer run ends, a run the window started finishes on
 # its parent's death (INV-10), which would hide a Stop that did nothing.
-# Unstopped, the run lasts record's default 30 seconds.
+# Unstopped, the run lasts record's default 30 seconds. The keys need no wait
+# between them: Stop asks again until the run it stops has started.
 window_recorded() {  # DEMOREEL
     local dir=$tmp/window-rec status=0 inner=
     rm -rf "$dir"
@@ -10843,8 +10886,7 @@ window_recorded() {  # DEMOREEL
     printf 'XDG_VIDEOS_DIR="%s"\n' "$dir/videos" >"$dir/config/user-dirs.dirs"
     env LC_ALL=C.UTF-8 XDG_CONFIG_HOME="$dir/config" "$1" record -n "${GATE_RUN}window" \
         -d 0 -s 1000x1000 -o "$dir/window.mp4" --app-log "$dir/app.log" \
-        -a "wait 2" -a "type xclock" -a "key shift+Tab" -a "key space" -a "wait 4" \
-        -a "key space" -- "$(realpath "$1")" window >/dev/null 2>"$dir/record.err" &
+        -a "type xclock" -a "key shift+Tab" -a "key space" -a "key space" -- "$(realpath "$1")" window >/dev/null 2>"$dir/record.err" &
     local recorder=$!
     for _ in $(seq 300); do
         inner=$(find "$dir/videos" -name 'xclock-*.mp4')
@@ -10901,6 +10943,10 @@ chmod +x "$tmp/slowstop/ffmpeg"
 PATH="$tmp/slowstop:$PATH" ./demoreel record -o "$tmp/slowstop.mp4" -d 0 \
     -n "${GATE_RUN}slow" -s 640x480 -- xclock >/dev/null 2>"$tmp/slowstop.err" &
 recorder=$!
+# stop looks for a run for STOP_GRACE only, and a busy machine can start
+# Python slower than that. It is the slow ffmpeg after this that is tested.
+wait_registered "${GATE_RUN}slow" "$recorder" || {
+    kill "$recorder"; wait "$recorder"; cat "$tmp/slowstop.err" >&2; exit 1; }
 stopped=$(./demoreel stop "${GATE_RUN}slow") || {
     echo "stop missed a run still asking ffmpeg for its encoders" >&2
     kill "$recorder"; wait "$recorder"; exit 1; }
@@ -11209,7 +11255,12 @@ app = subprocess.Popen(["xterm", "-e", "sh", "-c",
 try:
     if demoreel.wait_for_window(env, app, 10) is None:
         raise SystemExit("the xterm never showed a window")
-    time.sleep(1)
+    # The shell makes the file after stty, so keys from here on are read raw.
+    end = time.monotonic() + 20
+    while not os.path.exists(keys) and time.monotonic() < end:
+        time.sleep(0.05)
+    if not os.path.exists(keys):
+        raise SystemExit("the xterm's shell never started reading keys")
 
     def stop_once_repeating():
         # The stop waits for auto-repeat to show, not a fixed 1.5 s: a slow
@@ -11299,19 +11350,32 @@ app = subprocess.Popen(["xterm", "-geometry", "80x10+0+0", "-e", "sh", "-c",
 try:
     if demoreel.wait_for_window(env, app, 10) is None:
         raise SystemExit("the xterm never showed a window")
-    time.sleep(1)
+    # The xterm reports the mouse once it has read the mode from its shell,
+    # which nothing outside shows; so a click away from the drags, until one
+    # is reported. Those reports are left out of what follows.
+    end = time.monotonic() + 20
+    while time.monotonic() < end:
+        if os.path.exists(mouse):
+            demoreel.run_action("click 450 110", env)
+            if reports(mouse):
+                break
+        time.sleep(0.1)
+    else:
+        raise SystemExit("the xterm never reported a click")
+    settled(mouse)
+    probe = len(reports(mouse))
     demoreel.run_action("drag 20 40 400 40", env)
     settled(mouse)
-    whole = reports(mouse)
+    whole = reports(mouse)[probe:]
     # Before the stop below, which stays set and would cut this drag short.
     demoreel.run_action("click 30 40 right", env)
     demoreel.run_action("drag 20 40 400 40 right", env)
     settled(mouse)
-    right = reports(mouse)[len(whole):]
+    right = reports(mouse)[probe + len(whole):]
     def stop_mid_drag():
         # The stop waits for this drag's press and a move, not a fixed 0.3 s:
         # a slow xdotool let it land before the press (DEMO-0366).
-        seen, end = len(whole) + len(right), time.monotonic() + 8
+        seen, end = probe + len(whole) + len(right), time.monotonic() + 8
         while time.monotonic() < end:
             if [k for k, _, _ in reports(mouse)[seen:]][:2] == ["press", "move"]:
                 break
@@ -11323,7 +11387,7 @@ try:
     demoreel.run_action("drag 20 80 400 80 30", env)
     dragged = time.monotonic() - began
     settled(mouse)
-    cut = reports(mouse)[len(whole) + len(right):]
+    cut = reports(mouse)[probe + len(whole) + len(right):]
 finally:
     demoreel.end_process(app)
     demoreel.end_server(proc)
@@ -11454,6 +11518,7 @@ else
 fi
 echo "check says it could not tell when ffmpeg is too slow to answer"
 
+step "check says whether --audio can record"
 # DEMO-0106 INV-8. check says whether --audio can record, and like --gpu's
 # line it never changes the exit status. $nosound points both sound servers
 # at nothing (the "no sound server" step).
@@ -11827,7 +11892,9 @@ step "a stop arriving during a wait cannot hang the run"
 # while the main thread holds the Event's lock, inside wait, made the handler
 # block on that lock for good. The recording then ran on, and stop waited on it
 # for ever. Measured: signals landing at random against wait(0) hung three runs
-# of three. So one signal at a time for a few seconds, under a time limit.
+# of three. So one signal at a time for two seconds, under a time limit: put
+# back, the old Event hung within its first millisecond on each of ten timed
+# runs (measured 2026-12-12).
 set +e
 timeout -s KILL 20 python3 - <<'STORMPY'
 import importlib.machinery, importlib.util, random, signal, time
@@ -11835,7 +11902,7 @@ loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
 d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
 loader.exec_module(d)
 signal.signal(signal.SIGALRM, d._request_stop)
-end = time.monotonic() + 8
+end = time.monotonic() + 2
 rounds = 0
 while time.monotonic() < end:
     d._stop.clear()
@@ -12179,7 +12246,8 @@ step "a run finishes only what it recorded, and keeps its first error"
 # Each backend gets the same runs: the default one moves its take into place
 # alone, and --gpu copies it first, so only --gpu has a copy to fail.
 finish_backends=(default)
-if [ -z "$(./demoreel check 2>&1 | sed -n '/--gpu: ready/p')" ]; then
+# check's own step wrote what it says here to $tmp/check.err.
+if ! grep -q -- '--gpu: ready' "$tmp/check.err"; then
     skipped "demoreel check says --gpu is not ready, so only the default backend's half ran"
 else
     finish_backends+=(--gpu)
@@ -13274,7 +13342,8 @@ good=$(sha256sum <"$retake/take.mp4")
 chmod 600 "$retake/take.mp4"
 # A retake that fails on the blank check.
 set +e
-./demoreel record -n "${GATE_RUN}part" -o "$retake/take.mp4" -d 1 -s 320x240 --settle 0 -- sleep 30 \
+./demoreel record -n "${GATE_RUN}part" -o "$retake/take.mp4" -d 1 -s 320x240 --settle 0 \
+    --startup-timeout 2 -- sleep 30 \
     >"$retake/blank.out" 2>"$retake/blank.err"
 retake_status=$?
 set -e
@@ -13381,7 +13450,7 @@ wait "$take_rec"
 }
 echo "a recording lands whole; a failed retake leaves the last take"
 
-step "a shot lands whole, and a failed one leaves what was at -o"
+step "a shot lands whole; a flat one is refused, prints no path and leaves what was at -o"
 # DEMO-0094. A flat shot, or a --region cut that failed, took a file already at
 # -o with it. A % is a character of the name, not a frame number.
 shots="$tmp/shots"
@@ -13389,13 +13458,13 @@ mkdir -p "$shots"
 shot_aside -o "$shots/keep.png" -s 320x240 -- xclock >/dev/null
 keep_sum=$(sha256sum <"$shots/keep.png")
 set +e
-shot_aside -o "$shots/keep.png" -s 320x240 --settle 1 --startup-timeout 2 -- sleep 30 \
-    >/dev/null 2>"$shots/flat.err"
+flat_out=$(shot_aside -o "$shots/keep.png" -s 320x240 --settle 1 --startup-timeout 2 -- sleep 30 \
+    2>"$shots/flat.err")
 flat_status=$?
 set -e
-[ "$flat_status" -ne 0 ] && grep -q 'one flat colour' "$shots/flat.err" \
+[ "$flat_status" -ne 0 ] && [ -z "$flat_out" ] && grep -q 'one flat colour' "$shots/flat.err" \
     && [ "$(sha256sum <"$shots/keep.png")" = "$keep_sum" ] || {
-    echo "a flat shot touched the file already at -o:" >&2
+    echo "a flat shot was not refused, printed a path ('$flat_out'), or touched the file already at -o:" >&2
     cat "$shots/flat.err" >&2
     exit 1
 }
@@ -13428,7 +13497,7 @@ ln -s lnk-target.png "$shots/lnk.png"
 [ "$(shot_aside -o "$shots/lnk.png" -s 320x240 -- xclock)" = "$shots/lnk-target.png" ] \
     && [ -L "$shots/lnk.png" ] || {
     echo "a shot through the caller's own link replaced it" >&2; exit 1; }
-echo "a shot lands whole, and a failed one leaves what was there"
+echo "a shot lands whole; a flat one is refused, prints no path and leaves what was there"
 
 step "a run's name stays inside the state directory"
 # DEMO-0094. A name becomes file names in the state directory, so ../x and /x
@@ -13610,15 +13679,6 @@ assert outside.is_dir(), "the sweep followed a link"
 PY
 echo "only an unlocked shot-* folder over a week old went"
 
-step "a flat picture is refused"
-if out=$(shot_aside -o "$tmp/flat.png" -s 320x240 --settle 1 \
-         --startup-timeout 2 -- sleep 30 2>"$tmp/flat.err"); then
-    echo "a picture of nothing was accepted" >&2; exit 1
-fi
-[ -z "$out" ] || { echo "a refused shot still printed a path: $out" >&2; exit 1; }
-grep -q 'one flat colour' "$tmp/flat.err" || { cat "$tmp/flat.err" >&2; exit 1; }
-echo "a flat picture failed the run and printed no path"
-
 step "shot --region keeps one rectangle, and only of a checked screen"
 # DEMO-0205. The cut is tested on a known picture: a white box at 50,30,
 # 40x20 on black. Swapping x and y, or w and h, cuts some black with it.
@@ -13741,13 +13801,13 @@ kill "$fake_run" 2>/dev/null
 step "--option-places finds an option everywhere, and a new one nowhere"
 # DEMO-0213. --region is in every place on all three commands that take it, and
 # an option nobody has added yet is in none of them.
-places=$("$0" --option-places --region) || {
+places=$("$gate_self" --option-places --region) || {
     echo "--option-places reported a place missing for --region:" >&2
     echo "$places" >&2; exit 1; }
 [ "$(grep -c '^  present ' <<<"$places")" -eq 21 ] || {
     echo "--option-places did not find --region in all seven places on" \
          "shot, motion and sheet:" >&2; echo "$places" >&2; exit 1; }
-if places=$("$0" --option-places --not-an-option poster); then
+if places=$("$gate_self" --option-places --not-an-option poster); then
     echo "--option-places passed an option nobody has added" >&2; exit 1
 fi
 grep -q '^  present ' <<<"$places" && {

@@ -315,13 +315,15 @@ sound server; where `pactl info` fails, the group prints a skip line, as the
 workflow starts a sound server (§ 13).
 
 - INV-1: the smoke step's added `ffprobe` check (runs everywhere).
-- INV-2, INV-9: "--audio records the app's sound, whichever way it plays".
+- INV-2, INV-9: "--audio records the app's sound, whichever way it plays",
+  and for shot "a shot's app plays only on the shot's own output, whichever
+  way it plays".
 - INV-3: "two --audio runs never hear each other".
 - INV-4: "no run leaves a sound output behind".
 - INV-5: "--audio keeps sound and picture in step".
 - INV-6: checked inside INV-2's step.
 - INV-7: "no sound server: record goes on, record --audio stops".
-- INV-8: beside "check says whether this machine can record".
+- INV-8: "check says whether --audio can record".
 
 Each is seen to fail first: INV-1 by adding the pulse input to every run,
 INV-2 by dropping `PIPEWIRE_NODE`, INV-3 by giving every run one constant
@@ -363,13 +365,13 @@ failure.
 | Rule | What catches a breach |
 |------|----------------------|
 | INV-1 | ci.sh smoke step's audio-stream check |
-| INV-2 | ci.sh "--audio records the app's sound, whichever way it plays". Partial: skips where no sound server runs, including GitHub |
+| INV-2 | ci.sh "--audio records the app's sound, whichever way it plays" and "a shot's app plays only on the shot's own output, whichever way it plays". Partial: skips where no sound server runs, including GitHub |
 | INV-3 | ci.sh "two --audio runs never hear each other". Partial: same skip |
 | INV-4 | ci.sh "no run leaves a sound output behind". Partial: same skip |
 | INV-5 | ci.sh "--audio keeps sound and picture in step". Partial: same skip; Xvfb only |
 | INV-6 | ci.sh, inside INV-2's step. Partial: same skip; Xvfb only |
 | INV-7 | ci.sh "no sound server: record goes on, record --audio stops" |
-| INV-8 | ci.sh check step. Partial: the ready half skips without a sound server |
+| INV-8 | ci.sh "check says whether --audio can record". Partial: the ready half skips without a sound server |
 | INV-9 | ci.sh INV-2's sink-input listing. Partial: same skip; nothing listens to the speakers |
 | Trust boundary (§ 5, last paragraph) | **nothing** — it is a limit stated in README, not a defence |
 | `--gpu --audio` sync | **nothing** — unmeasured until `wf-recorder` runs again (§ 13) |
