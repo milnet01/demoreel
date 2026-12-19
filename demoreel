@@ -122,23 +122,23 @@ _display_gone = threading.Event()
 
 
 def _request_stop(signum, frame):
-    """SIGUSR1 (from `demoreel stop`), SIGINT or SIGTERM: finish the video now."""
+    """SIGUSR1 (from `demoreel stop`), SIGINT, SIGTERM or SIGHUP: finish the video now."""
     _stop.set()
 
 
-# Whether _exit_on_signal is to wait, and what arrived while it did.
-_signals_held = False
-_signal_held = None
+# Whether _exit_on_signal is to wait, and the signal that arrived while it did.
+_holding_signals = False
+_pending_signal = None
 
 
 def _exit_on_signal(signum, frame):
     """SIGTERM, SIGHUP or SIGINT anywhere but a recording: exit through die(), so the
     finally blocks that end the display and the app still run. Left at their
-    default, either signal ended Python on the spot and leaked Xvfb, which
+    default, each of them ended Python on the spot and leaked Xvfb, which
     holds its display number for good (DEMO-0115)."""
-    global _signal_held  # noqa: PLW0603 - a signal handler has nowhere else
-    if _signals_held:
-        _signal_held = signum
+    global _pending_signal  # noqa: PLW0603 - a signal handler has nowhere else
+    if _holding_signals:
+        _pending_signal = signum
         return
     die(tr("ended by {signal} before it finished, so there is nothing to hand back.",
            signal=signal.Signals(signum).name))
@@ -148,8 +148,8 @@ def hold_signals():
     """From here on _exit_on_signal only notes a signal. For the code that ends
     a display, whose leaving part way leaves the display running with nothing
     else to end it, and for what a film removes as it finishes (DEMO-0094)."""
-    global _signals_held  # noqa: PLW0603 - a signal handler reads it
-    _signals_held = True
+    global _holding_signals  # noqa: PLW0603 - a signal handler reads it
+    _holding_signals = True
 
 
 @contextlib.contextmanager
@@ -158,17 +158,17 @@ def signals_held():
     gap between starting a process and holding its handle, no code could end
     it. The longest wait is the display's own start-up timeouts. Inside a
     hold already, it leaves that hold as it found it."""
-    global _signals_held  # noqa: PLW0603 - a signal handler reads it
-    if _signals_held:
+    global _holding_signals  # noqa: PLW0603 - a signal handler reads it
+    if _holding_signals:
         yield
         return
     hold_signals()
     try:
         yield
     finally:
-        _signals_held = False
-    if _signal_held is not None:
-        _exit_on_signal(_signal_held, None)
+        _holding_signals = False
+    if _pending_signal is not None:
+        _exit_on_signal(_pending_signal, None)
 
 
 _progress_line = ""
@@ -286,7 +286,7 @@ def note(msg):
 # driving it, such as `demoreel window`. The contract is
 # docs/specs/DEMO-0086-recording-window.md § 4.3. Names and paths never pass
 # through tr(); only `text` is translated, and it is for showing.
-_events = False
+_events_on = False
 _last_time = None
 PR_SET_PDEATHSIG = 1  # linux/prctl.h
 
@@ -295,8 +295,8 @@ def start_events():
     """Turn the events on, and on Linux ask for SIGHUP when the parent exits:
     the program reading them is driving the run, so when it goes the run
     finishes its video, as on a closed terminal (DEMO-0115)."""
-    global _events  # noqa: PLW0603 - one feed for the run
-    _events = True
+    global _events_on  # noqa: PLW0603 - one feed for the run
+    _events_on = True
     if sys.platform.startswith("linux"):
         with contextlib.suppress(OSError, AttributeError):
             ctypes.CDLL(None, use_errno=True).prctl(PR_SET_PDEATHSIG, signal.SIGHUP)
@@ -305,8 +305,8 @@ def start_events():
 def emit(event, **fields):
     """One event line on stdout, flushed as written. A write that fails means
     the reader has gone: the events stop, and the run finishes its video."""
-    global _events  # noqa: PLW0603 - one feed for the run
-    if not _events:
+    global _events_on  # noqa: PLW0603 - one feed for the run
+    if not _events_on:
         return
     try:
         # json.dumps escapes everything but ASCII, so a path that is not UTF-8
@@ -314,7 +314,7 @@ def emit(event, **fields):
         sys.stdout.write(json.dumps({"event": event, **fields}) + "\n")
         sys.stdout.flush()
     except OSError:
-        _events = False
+        _events_on = False
         sys.stdout = open(os.devnull, "w")  # noqa: SIM115 - lives to exit
         _stop.set()
 
@@ -407,6 +407,9 @@ def read_po(text):
     since a feature demoreel does not implement must not be half-read. The
     header is the entry whose msgid is empty. Nothing here judges content.
     """
+    # msgid, msgid_plural and each form are kept as one-item lists while read,
+    # so `field` can point at the one a continuation line extends; they are
+    # unwrapped once the file is read.
     entries, entry, field, flags = [], None, None, set()
 
     def close():
@@ -519,7 +522,7 @@ def load_catalog(path, code):
 
     data = catalog_bytes(path)
     if len(data) > CATALOG_LIMIT:
-        raise CatalogError("larger than 1 MiB")
+        raise CatalogError(f"larger than {CATALOG_LIMIT // (1024 * 1024)} MiB")
     if data.startswith(b"\xef\xbb\xbf"):
         raise CatalogError("a byte-order mark", 1)
     try:
@@ -614,6 +617,7 @@ def use_languages(codes):
     """
     _catalogs.clear()
     _states_used.clear()
+    # Source piped to `python3 -` has no __file__, so no po/ to find: English.
     here = globals().get("__file__")
     if not codes or not here or not (_is_utf8(sys.stdout) and _is_utf8(sys.stderr)):
         return
@@ -650,7 +654,13 @@ def _usable(text, english, plural_form, argparse_formats):
 
 def _lookup(singular, plural, count, argparse_formats):
     """(text, right-to-left) from the first catalog holding the message, or
-    None for English."""
+    None for English.
+
+    A catalog without the message passes it to the next one. A catalog that
+    has it in a form that cannot be used ends the search in English, not at
+    the next catalog: DEMO-0060 § 4.5 says "Otherwise the English message is
+    used".
+    """
     for code, book, messages, state in _catalogs:
         forms = messages.get((singular, plural))
         if not forms:
@@ -1037,6 +1047,8 @@ def write_cookie(auth, display, cookie):
                                input=f"add {display} MIT-MAGIC-COOKIE-1 {cookie}\n",
                                capture_output=True, text=True, check=False,
                                timeout=CALL_TIMEOUT)
+        # None: it worked. Text: it failed and said why. "": it timed out,
+        # so there is nothing of its own to quote, but it still failed.
         said = last_said(added.stderr, lines=None) if added.returncode else None
     except subprocess.TimeoutExpired:
         said = ""
@@ -1243,7 +1255,7 @@ def app_window_off_frame(env, window, width, height):
 # vkcube 100%; an xterm printing about 11.5 lines a second, which is about
 # 39% new frames, 39%.
 CHANGED_NOTE_BELOW = 0.7
-CHANGED_WINDOW = 10
+CHANGED_WINDOW = 10  # seconds of the video that changed_share decodes
 # "The picture changed", for `motion` and for the note above. The filter
 # compares each frame with the last NEW one, not the one before, and counts it
 # new when any 8x8 block moved by more than 640.
@@ -1264,7 +1276,7 @@ NEW_FRAME = "mpdecimate=hi=640:lo=640:frac=0"
 
 
 def changed_share(output, framerate):
-    """The share of frames that differ from the one before, over a window from
+    """The share of frames that NEW_FRAME counts as new, over a window from
     the middle of the video; None if it could not be measured.
 
     On --gpu a moving app that draws few frames records as runs of repeated
@@ -1369,6 +1381,13 @@ ACTION_EXAMPLES = {"wait": "wait 2", "move": "move 400 300",
                    "click": "click 400 300", "type": "type some text",
                    "key": "key Return", "hold": "hold w 3",
                    "drag": "drag 200 300 600 300"}
+# How each verb's step is written, for record's and shot's -a help: the same
+# verbs as ACTION_EXAMPLES, with the numbers named.
+ACTION_FORMS = {"wait": "wait 2", "move": "move X Y",
+                "click": "click [X Y] [right]", "type": "type some text",
+                "key": "key Return", "hold": "hold w 3",
+                "drag": "drag X1 Y1 X2 Y2"}
+STEP_FORMS = ", ".join(repr(form) for form in ACTION_FORMS.values())
 # The buttons a click or a drag may end by naming, as xdotool numbers them.
 # Left is the default, so a step that names none presses button 1.
 BUTTONS = {"left": "1", "middle": "2", "right": "3"}
@@ -1639,7 +1658,7 @@ def start_ffmpeg(env, display, width, height, framerate, part, logfile, cursor,
         "-y", str(part),
     ]
     # Deliberate: the handle is owned by the ffmpeg process and closed in
-    # record()'s finally block, so it must outlive this statement.
+    # cmd_record's finally block, so it must outlive this statement.
     log = open(logfile, "wb")  # noqa: SIM115
     spawned = time.time()
     # Its own session, so a terminal's Ctrl+C or hang-up cannot end it before
@@ -1753,9 +1772,10 @@ def start_wf_recorder(env, wayland, framerate, part, logfile, monitor=None):
     start_ffmpeg's, so the two backends hand back the same kind of file. With
     `monitor` it records the sound as well, which lands 50-130 ms after the
     picture (measured 2026-10-14, DEMO-0201). wf-recorder dates the sound
-    from after it has connected to the sound server, so the fix is its own.
-    Reading the clock before connecting is the whole of it, measured
-    2026-11-09; DEMO-0106 section 13 has the measurements.
+    from after it has connected to the sound server. demoreel does not shift
+    the sound to correct that: the fix belongs in wf-recorder, and reading the
+    clock before connecting is the whole of it, measured 2026-11-09; DEMO-0106
+    section 13 has the measurements.
 
     It prints no progress reports, so the start signal is the line announcing
     its output, printed once the encoder has its first frame. The countdown is
@@ -1770,7 +1790,7 @@ def start_wf_recorder(env, wayland, framerate, part, logfile, monitor=None):
         # One argument: the device is optional (-a, --audio [=DEVICE]), so a
         # separate one would be read as the next option.
         cmd += [f"--audio={monitor}", "-C", "aac"]
-    # Deliberate: closed in record()'s finally block, as start_ffmpeg's is.
+    # Deliberate: closed in cmd_record's finally block, as start_ffmpeg's is.
     log = open(logfile, "wb")  # noqa: SIM115
     # Unbuffered, or a readline that pulls in several lines leaves the rest in
     # Python's buffer, where select cannot see them: the start line sat there
@@ -2721,8 +2741,8 @@ def move_into_place(part, output):
     file is in place: the file is the caller's then, so the run goes on to say
     where it is (DEMO-0395).
     """
-    global _signal_held  # noqa: PLW0603 - dropped once the file is delivered
-    outermost = not _signals_held
+    global _pending_signal  # noqa: PLW0603 - dropped once the file is delivered
+    outermost = not _holding_signals
     # Held, so a stop between the claim and the move cannot leave the empty
     # file claiming the name: a failed run writes nothing at -o.
     with signals_held():
@@ -2757,7 +2777,7 @@ def move_into_place(part, output):
                 claimed.unlink(missing_ok=True)
             die(tr("could not write to {path}: {reason}.", path=output, reason=exc.strerror))
         if outermost:
-            _signal_held = None
+            _pending_signal = None
     return output
 
 
@@ -2800,8 +2820,8 @@ def link_into_place(part, output):
     move_into_place's rename. As there, a stop during it is dropped once the
     file is in place.
     """
-    global _signal_held  # noqa: PLW0603 - dropped once the file is delivered
-    outermost = not _signals_held
+    global _pending_signal  # noqa: PLW0603 - dropped once the file is delivered
+    outermost = not _holding_signals
     with signals_held():
         with contextlib.suppress(OSError):  # a part it cannot open fails the link too
             fd = os.open(part, os.O_RDONLY | os.O_CLOEXEC)
@@ -2822,7 +2842,7 @@ def link_into_place(part, output):
                 part.unlink()
             sync_folder(output)
         if outermost:
-            _signal_held = None
+            _pending_signal = None
     return True
 
 
@@ -3611,7 +3631,8 @@ def shot_region(text, width, height):
     """--region's x, y, w, h, or None without it; dies on one that cannot be kept.
 
     Checked before the app starts, so a mistyped rectangle costs no run;
-    `motion` checks its --region with it too, before reading the video.
+    `motion` and `sheet` check their --region with it too, before reading
+    the video.
     """
     if text is None:
         return None
@@ -3784,31 +3805,40 @@ def cmd_check(a):
         # Each line is one whole message: "record and shot" slotted into
         # "{name}: ready" was a translated fragment (DEMO-0296). A flag name is
         # never translated, so --gpu keeps the template.
-        if problems:
-            note((tr("{name}: NOT READY", name="--gpu") if gpu
-                  else tr("record and shot: NOT READY")) + "\n  - " + "\n  - ".join(
-                problem.replace("\n", "\n    ") for problem in problems))
-            if not gpu:  # only the default backend decides the exit status
-                ready = False
+        if gpu:
+            readiness(problems, lambda: tr("{name}: NOT READY", name="--gpu"),
+                      lambda: tr("{name}: ready", name="--gpu"))
         else:
-            note(tr("{name}: ready", name="--gpu") if gpu else tr("record and shot: ready"))
+            readiness(problems, lambda: tr("record and shot: NOT READY"),
+                      lambda: tr("record and shot: ready"))
+            if problems:  # only the default backend decides the exit status
+                ready = False
     # Like --gpu's, this line never changes the exit status (DEMO-0106 INV-8).
     problems = audio_problems()
-    note(tr("{name}: NOT READY", name="--audio") + "\n  - " + "\n  - ".join(
-        problem.replace("\n", "\n    ") for problem in problems) if problems
-         else tr("{name}: ready", name="--audio"))
+    readiness(problems, lambda: tr("{name}: NOT READY", name="--audio"),
+              lambda: tr("{name}: ready", name="--audio"))
     # The finishing commands need no display, and nothing here changes the
     # exit status: that still says only whether the default backend records.
+    # The command list is written out in both messages, not filled in, so each
+    # stays one whole message for its translator (DEMO-0296).
     videos, words = finishing_problems()
-    note(tr("edit, trim, caption, join, card, motion, poster, thumbnail and sheet: "
-            "NOT READY") + "\n  - " + videos.replace("\n", "\n    ") if videos
-         else tr("edit, trim, caption, join, card, motion, poster, thumbnail and sheet: "
-                 "ready"))
-    note(tr("text on a card or a caption: NOT READY") + "\n  - "
-         + words.replace("\n", "\n    ") if words
-         else tr("text on a card or a caption: ready"))
+    readiness([videos] if videos else [],
+              lambda: tr("edit, trim, caption, join, card, motion, poster, thumbnail "
+                         "and sheet: NOT READY"),
+              lambda: tr("edit, trim, caption, join, card, motion, poster, thumbnail "
+                         "and sheet: ready"))
+    readiness([words] if words else [], lambda: tr("text on a card or a caption: NOT READY"),
+              lambda: tr("text on a card or a caption: ready"))
     if not ready:
         sys.exit(1)
+
+
+def readiness(problems, not_ready, ready):
+    """One `check` line: `ready()`, or `not_ready()` over a bullet per problem,
+    each problem's later lines indented under its bullet. Only the line shown
+    is translated, so the draft note counts only catalogs that supplied it."""
+    note(not_ready() + "\n  - " + "\n  - ".join(
+        problem.replace("\n", "\n    ") for problem in problems) if problems else ready())
 
 
 def audio_problems():
@@ -3906,20 +3936,21 @@ def cmd_stop(a):
                 names=", ".join(sorted(e["name"] for e in live)),
                 example=f"demoreel stop {min(e['name'] for e in live)}"))
 
-    for found in live:
-        entry = wait_until_recording(found)
-        # It may have ended on its own since; run_succeeded reads how.
-        # PermissionError: the pid has gone to another user since the check.
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.kill(entry["pid"], signal.SIGUSR1)
-        finished = run_succeeded(entry)
-        if not finished:
-            die(tr("the recording failed after it was stopped, so there is no "
-                   "video to hand back.\n  Its own error message says why."))
-        print(finished)
+    # Exactly one is left: a name matches at most one run, and more than one
+    # unnamed run has ended above.
+    entry = wait_until_recording(live[0])
+    # It may have ended on its own since; wait_for_video reads how.
+    # PermissionError: the pid has gone to another user since the check.
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.kill(entry["pid"], signal.SIGUSR1)
+    finished = wait_for_video(entry)
+    if not finished:
+        die(tr("the recording failed after it was stopped, so there is no "
+               "video to hand back.\n  Its own error message says why."))
+    print(finished)
 
 
-def run_succeeded(entry):
+def wait_for_video(entry):
     """Wait for a stopped run to exit, then say where its video is if it
     succeeded, or None.
 
@@ -8125,9 +8156,7 @@ def build_parser():
                                   "(default: default)"))
     rec.add_argument("-a", "--action", action="append", default=[], metavar="ACTION",
                      help=tr_help("scripted step, repeatable and run in order: "
-                                  "{steps}", steps="'wait 2', 'move X Y', "
-                                  "'click [X Y] [right]', 'type some text', 'key Return', "
-                                  "'hold w 3', 'drag X1 Y1 X2 Y2'"))
+                                  "{steps}", steps=STEP_FORMS))
     rec.add_argument("--steps", metavar="FILE",
                      help=tr_help("read the scripted steps from FILE, one per line, "
                                   "or from standard input for -; keeps typed text "
@@ -8164,8 +8193,8 @@ def build_parser():
                      help=tr_help("-- followed by the command that starts the app"))
     rec.set_defaults(func=cmd_record)
 
-    # The options `record` takes, less the ones about time, names and sound,
-    # plus --region: a shot has no duration, no frame rate and nothing to stop
+    # The options `record` takes, less the ones about time, names and sound
+    # and --events, plus --region: a shot has no duration, no frame rate and nothing to stop
     # (README, Taking a picture). --settle defaults to 10 here, since a picture of a startup
     # screen is never what anyone wanted.
     shot = sub.add_parser("shot", help=tr_help("take one picture of an app and write "
@@ -8178,9 +8207,7 @@ def build_parser():
     shot.add_argument("-a", "--action", action="append", default=[],
                       metavar="ACTION",
                       help=tr_help("scripted step run before the picture, repeatable: "
-                                   "{steps}", steps="'wait 2', 'move X Y', "
-                                   "'click [X Y] [right]', 'type some text', 'key Return', "
-                                   "'hold w 3', 'drag X1 Y1 X2 Y2'"))
+                                   "{steps}", steps=STEP_FORMS))
     shot.add_argument("--steps", metavar="FILE",
                       help=tr_help("read the scripted steps from FILE, one per line, "
                                    "or from standard input for -. Not with -a"))

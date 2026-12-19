@@ -496,10 +496,10 @@ msgstr ""
 msgid "{name}: NOT READY"
 msgstr ""
 
-msgid "record and shot: NOT READY"
+msgid "{name}: ready"
 msgstr ""
 
-msgid "{name}: ready"
+msgid "record and shot: NOT READY"
 msgstr ""
 
 msgid "record and shot: ready"

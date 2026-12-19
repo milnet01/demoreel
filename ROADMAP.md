@@ -1415,7 +1415,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Debt; batch S3).
   Lanes: record/display core.
 
-- 📋 [DEMO-0456] **Signal and event code: confusing names and comments that no longer match.**
+- ✅ [DEMO-0456] **Signal and event code: confusing names and comments that no longer match.**
   Review type: Debt. Severity: other. Batch: O3.
   - demoreel:125 - _signals_held (flag) and _signal_held (number) differ
   by one letter.
@@ -1429,12 +1429,15 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-readability (4-review-readability.md).
   Verified: every quoted line found at the cited line (scripted check
   over all readability cites); premises as marked in the report.
+  Done 2026-12-19 (O3): _holding_signals/_pending_signal, _events_on,
+  SIGHUP in _request_stop's docstring, write_cookie's three values
+  explained.
   **Layman:** A few names and comments in the stop-signal and progress code mislead a reader.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch O3).
   Lanes: record/display core.
 
-- 📋 [DEMO-0457] **Recording comments that name things wrongly or leave out a unit.**
+- ✅ [DEMO-0457] **Recording comments that name things wrongly or leave out a unit.**
   Review type: Debt. Severity: other. Batch: O3.
   - demoreel:1236 - changed_share says "differ from the one before";
   NEW_FRAME (1217) compares with the last new frame.
@@ -1448,12 +1451,15 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-readability (4-review-readability.md).
   Verified: every quoted line found at the cited line (scripted check
   over all readability cites); premises as marked in the report.
+  Done 2026-12-19 (O3): changed_share names NEW_FRAME, CHANGED_WINDOW's
+  unit, cmd_record's finally named, start_wf_recorder says demoreel does
+  not correct the --gpu sound lag.
   **Layman:** Some comments in the recording code point to code that does not exist or leave out what a value means.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch O3).
   Lanes: record/display core.
 
-- 📋 [DEMO-0458] **Translation loader: limits and rules that are written twice or not explained.**
+- ✅ [DEMO-0458] **Translation loader: limits and rules that are written twice or not explained.**
   Review type: Debt. Severity: other. Batch: O3.
   - demoreel:506 - "larger than 1 MiB" literal beside CATALOG_LIMIT
   (334).
@@ -1467,6 +1473,11 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-readability (4-review-readability.md).
   Verified: every quoted line found at the cited line (scripted check
   over all readability cites); premises as marked in the report.
+  Done 2026-12-19 (O3): the size limit's message reads CATALOG_LIMIT;
+  _lookup states the next-catalog/English split (DEMO-0060 § 4.5); why
+  __file__ may be absent; read_po's one-item lists. The unchecked lead
+  (catalog reader sharing a file with display code) was not acted on: it
+  needs co-change history.
   **Layman:** The code that loads translations repeats a size limit and leaves some rules unexplained.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch O3).
@@ -1494,7 +1505,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Debt; batch B1).
   Lanes: output paths.
 
-- 📋 [DEMO-0460] **Command-line help, check and stop: lists and defaults typed by hand in several places.**
+- ✅ [DEMO-0460] **Command-line help, check and stop: lists and defaults typed by hand in several places.**
   Review type: Debt. Severity: other. Batch: O3.
   - demoreel:7694 (MEDIUM) - the step-word list is kept by hand in
   record -a help, shot -a help and ACTION_EXAMPLES.
@@ -1515,6 +1526,14 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-readability (4-review-readability.md).
   Verified: every quoted line found at the cited line (scripted check
   over all readability cites); premises as marked in the report.
+  Done 2026-12-19 (O3): ACTION_FORMS beside ACTION_EXAMPLES feeds both
+  -a helps; one readiness() helper for check's lines; wait_for_video
+  (was run_succeeded); cmd_stop stops its one run without a loop;
+  shot_region and shot's option comment corrected. The (default: ...)
+  texts stay typed, so no message changed; a gate step now fails when
+  one differs from its option's default. The finishing-command list
+  stays written out in both check messages, each one whole message
+  (DEMO-0296).
   **Layman:** Lists of steps, defaults and command names are copied by hand, so they can drift apart.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch O3).

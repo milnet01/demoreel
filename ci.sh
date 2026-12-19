@@ -8327,6 +8327,39 @@ done
 [ "$unmentioned" -eq 0 ] || exit 1
 echo "every flag demoreel accepts is one README mentions"
 
+step "every default --help names is the one the option has"
+# DEMO-0460. A help line's "(default: ...)" is typed beside default=, so the
+# two can drift; and record's and shot's -a help list the step forms from
+# ACTION_FORMS, which must name the same verbs ACTION_EXAMPLES does.
+LC_ALL=C LANGUAGE='' python3 - <<'DEFAULTSPY' || exit 1
+import argparse, importlib.machinery, importlib.util, re, sys
+loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+wrong, seen = [], 0
+parser = d.build_parser()
+subs = [a for a in parser._actions if isinstance(a, argparse._SubParsersAction)]
+for name, sub in [("", parser)] + [kv for s in subs for kv in s.choices.items()]:
+    for action in sub._actions:
+        named = re.search(r"\(default: ([^)]*)\)", action.help or "")
+        if not named or action.default in (None, False, [], argparse.SUPPRESS):
+            continue
+        seen += 1
+        value = action.default
+        value = f"{value:g}" if isinstance(value, float) else str(value)
+        if not re.match(re.escape(value) + r"\b", named.group(1)):
+            wrong.append(f"{name} {action.option_strings}: help says "
+                         f"{named.group(1)!r}, default is {action.default!r}")
+if set(d.ACTION_FORMS) != set(d.ACTION_EXAMPLES):
+    wrong.append(f"ACTION_FORMS names {sorted(d.ACTION_FORMS)}, "
+                 f"ACTION_EXAMPLES {sorted(d.ACTION_EXAMPLES)}")
+if seen < 10:
+    wrong.append(f"only {seen} defaults found in --help; the parser walk is broken")
+if wrong:
+    sys.exit("\n".join(wrong))
+print(f"{seen} defaults in --help match their options; the step forms match")
+DEFAULTSPY
+
 step "every --help example parses"
 # DEMO-0050. The examples at the end of --help are what a first-time user
 # copies, so each one must be a command demoreel accepts: parsed by the tool's
@@ -12544,7 +12577,7 @@ loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
 d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
 loader.exec_module(d)
 d.live_runs = lambda: [{"name": "x", "pid": 1, "recording": True}]
-d.run_succeeded = lambda entry: False
+d.wait_for_video = lambda entry: False
 def refuse(pid, sig):
     raise PermissionError
 os.kill = refuse
