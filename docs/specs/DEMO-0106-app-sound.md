@@ -375,7 +375,7 @@ failure.
 | INV-8 | ci.sh "check says whether --audio can record". Partial: the ready half skips without a sound server |
 | INV-9 | ci.sh INV-2's sink-input listing. Partial: same skip; nothing listens to the speakers |
 | Trust boundary (§ 5, last paragraph) | **nothing** — it is a limit stated in README, not a defence |
-| `--gpu --audio` sync | **nothing** — unmeasured until `wf-recorder` runs again (§ 13) |
+| `--gpu --audio` sync | **nothing** — measured by hand, and not in step (§ 13) |
 
 ## 11. Cross-doc impact
 

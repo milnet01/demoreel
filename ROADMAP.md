@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=486 -->
+<!-- ants-roadmap-id-high-water: DEMO=487 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -3389,6 +3389,16 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Kind: perf.
   Source: full-review-2026-12-06 (O2 measurement, 2026-12-12).
   Lanes: packaging/release chain.
+
+- 📋 [DEMO-0487] **The quick-start pages do not say that demoreel check may be unable to tell.**
+  README § Install step 3 says `demoreel check` says ready, names what is
+  missing, or says it could not tell and why (5247882). The step in every
+  docs/quickstart/<code>.md gives only the first two. Add the third in each
+  language, in the words of the catalog's "could not tell" messages, and
+  have each line read by a second translator.
+  **Layman:** The translated install pages leave out one of the three answers the check command can give.
+  Kind: doc-fix.
+  Source: debt-sweep-2026-12-22.
 
 ## Standing chores
 
