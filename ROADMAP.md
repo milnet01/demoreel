@@ -1557,7 +1557,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Debt; batch B5).
   Lanes: window.
 
-- 📋 [DEMO-0462] **Edit-script parsing: the Scene object and its docstrings leave out fields, kinds and lines.**
+- ✅ [DEMO-0462] **Edit-script parsing: the Scene object and its docstrings leave out fields, kinds and lines.**
   Review type: Debt. Severity: other. Batch: O4.
   - demoreel:4581 (MEDIUM) - Scene.__init__ omits seek, read,
   read_sound, fontsize, textfile, set later (5648-5649, 5819-5824).
@@ -1576,12 +1576,15 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-readability (4-review-readability.md).
   Verified: every quoted line found at the cited line (scripted check
   over all readability cites); premises as marked in the report.
+  Shipped (2026-12-22): Scene.__init__ sets every field; docstrings name
+  all four kinds, check_scene and the ring line; `above` is plain; a
+  card text's default place has its reason; § 4.5 names DEMO-0060.
   **Layman:** The code that reads film scripts does not say all it stores, so a reader can miss where values come from.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch O4).
   Lanes: finishing/film.
 
-- 📋 [DEMO-0463] **Film limits and constants written as bare numbers or in several places.**
+- ✅ [DEMO-0463] **Film limits and constants written as bare numbers or in several places.**
   Review type: Debt. Severity: other. Batch: O4.
   - demoreel:6984 (MEDIUM) - the -60..20 dB volume range is written at
   6984, 6235 and 6136.
@@ -1600,12 +1603,17 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-readability (4-review-readability.md).
   Verified: every quoted line found at the cited line (scripted check
   over all readability cites); premises as marked in the report.
+  Shipped (2026-12-22): VOLUME_LOW/HIGH with one check_volume;
+  PICTURE_GAP named; reasons given for the sheet's one-past count and
+  the piece limit; the unreachable --music-fade check is gone. The 2 MB
+  in the message stays literal, noted beside THUMB_MOST_BYTES, to spare
+  every catalog a retranslation.
   **Layman:** Several film limits are typed as raw numbers in more than one spot, so changing one can miss the others.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch O4).
   Lanes: finishing/film.
 
-- 📋 [DEMO-0464] **Film text and timing: repeated messages, a false comment and a fall-through default.**
+- ✅ [DEMO-0464] **Film text and timing: repeated messages, a false comment and a fall-through default.**
   Review type: Debt. Severity: other. Batch: O4.
   - demoreel:6554 (MEDIUM) - drawn_background falls through to grid for
   any DRAWN_DARK name not handled; DRAWN_DARK is also the valid-name
@@ -1625,12 +1633,17 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Verified: every quoted line found at the cited line (scripted check
   over all readability cites); premises as marked in the report.
   5959-5961 read.
+  Shipped (2026-12-22): drawn_background refuses a name it does not
+  draw; from_start holds the TIME_SLACK rule for texts, zooms, rings,
+  sounds and slides; run_capped's last line is spelled out; the band
+  comment says check_texts refuses a sliding band on drawbox. The
+  repeated message was already die_text_unavailable (9996445).
   **Layman:** Some film text code repeats itself, and one comment says a band slides when on old ffmpeg it does not.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch O4).
   Lanes: finishing/film.
 
-- 📋 [DEMO-0465] **make_film, script_words, sound fades and the thumbnail/sheet cleanup each carry long or copied code.**
+- ✅ [DEMO-0465] **make_film, script_words, sound fades and the thumbnail/sheet cleanup each carry long or copied code.**
   Review type: Debt. Severity: other. Batch: O4.
   - demoreel:7001 (MEDIUM) - make_film does checks, sound graph, piece
   split, render and mux in one body (unchecked beyond the lane;
@@ -1644,6 +1657,10 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-readability (4-review-readability.md).
   Verified: every quoted line found at the cited line (scripted check
   over all readability cites); premises as marked in the report.
+  Shipped (2026-12-22): make_film hands off to scene_lengths, film_sound
+  and joined_pieces; script_value reads a word and script_words stores
+  it; fade_filters serves the sound too; picture_in_work holds the
+  thumbnail and sheet cleanup.
   **Layman:** Some of the film code is long or copied, which makes it hard to change safely.
   Kind: refactor.
   Source: full-review-2026-12-06 (Debt; batch O4).

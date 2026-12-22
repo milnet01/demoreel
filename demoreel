@@ -4896,6 +4896,9 @@ CARD_MARGIN = 0.05
 # under 92 px lines, and its 36 px rise on lines of 64 to 92 px.
 LINE_GAP = 0.3
 SLIDE_RISE = 0.5
+# A card's picture keeps this share of the nearest text line's size clear of it,
+# where the text has no band.
+PICTURE_GAP = 0.3
 # A time may overshoot the end of its file by this much and still mean the
 # end: `motion` prints three decimals, so its own figure can round up.
 TIME_SLACK = 0.0006
@@ -4908,6 +4911,13 @@ def frame_at(moment, step):
     as 1.333, and README says its numbers can be used as they are
     (DEMO-0137)."""
     return math.floor((moment + TIME_SLACK) / step + 1e-9)
+
+
+def from_start(moment):
+    """Seconds from a scene's start, with a moment up to TIME_SLACK before it
+    meaning the start, as in frame_at (DEMO-0136). An earlier one is handed back
+    below zero, for the caller to refuse."""
+    return 0.0 if -TIME_SLACK <= moment < 0 else moment
 
 
 SCENE_WORDS = {
@@ -4963,11 +4973,13 @@ SHADOW_SHARE = 1 / 12
 
 
 class Scene:
-    """One scene of a film: part of a video, or a card.
+    """One scene of a film, by its `kind`: a `clip` is part of a video, a `card`
+    a colour or a picture, and a `split` several videos side by side. Each video
+    of a split is a Scene too, of kind `slice`, held in the split's `slices`.
 
     `where` names it in an error: "line 3" for a script, the file's name for a
     shortcut. Times on a clip are in its file's own time, as the caller wrote
-    them; check_film turns them into times from the scene's start.
+    them; check_scene turns them into times from the scene's start.
     """
 
     def __init__(self, kind, where):
@@ -5008,11 +5020,22 @@ class Scene:
         self.crop = None        # a slice: (width, x) of the part of its file shown
         self.rings = []         # a clip: its ring lines, each x, y, at, where
         self.drawn = None       # a `log` background: its two columns' files and size
+        # Set by check_scene, for the ffmpeg that reads the file.
+        self.seek = 0.0         # a clip, split or slice: its input's -ss
+        self.read = None        # the same: its input's -t, or None to its end
+        self.read_sound = None  # a clip: `read` where the film keeps its sound
+        # Set by check_label.
+        self.fontsize = 0       # a slice: its label's height in pixels
+        self.textfile = None    # a slice: the file holding its label
 
 
 # The film's sound: every stream is made this before it is joined or mixed.
 SOUND_RATE = 48000
 SOUND_FORMAT = f"aresample={SOUND_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo"
+# The dB a clip's or a sound line's volume may be, and a level's with normalise
+# off.
+VOLUME_LOW = -60
+VOLUME_HIGH = 20
 # The music's defaults, which follow the Slipcase trailer (DEMO-0177 § 3).
 MUSIC_LEVEL = -30.0
 MUSIC_FADE_IN = 1.5
@@ -5087,9 +5110,34 @@ def script_on_off(word, where, what):
     return word
 
 
+def script_value(word, value, kind, where):
+    """One word's value as its line holds it, or die naming the word. A word
+    whose range or spelling is checked later is handed on as written or as a
+    bare number, so its own check can refuse it in its own terms."""
+    if word in ("background", "show", "centre", "label") \
+            or (kind == "text" and word in TEXT_NAMES):
+        return value
+    if word == "window":
+        try:
+            share = float(value)
+        except ValueError:
+            share = math.nan
+        if not math.isfinite(share):
+            refuse_window(where, repr(value))
+        return share
+    if word in ("sound", "normalise"):
+        return script_on_off(value, where, word)
+    if word in ("volume", "level"):
+        return script_decibels(value, where, word)
+    if word in ("x", "y", "size"):
+        return script_amount(value, where, word)
+    return script_number(value, where, word)
+
+
 def script_words(target, words, kind, where):
-    """Read `word value` pairs after a scene's, a text's or the music's first
-    part."""
+    """Read `word value` pairs after a line's first part into `target`. A scene,
+    a slice and the music are objects, whose attributes they set; every other
+    line is a dict."""
     names = {"from": "start", "to": "end", "fade-in": "fade_in", "slide-in": "slide_in",
              "fade-out": "fade_out", "fade-length": "fade_length"}
     at = 0
@@ -5116,42 +5164,13 @@ def script_words(target, words, kind, where):
         if word == "crossfade" and at < len(words) and words[at] in TRANSITIONS:
             target.transition = words[at]
             at += 1
-        if word == "window":
-            try:
-                target.window = float(value)
-            except ValueError:
-                refuse_window(where, repr(value))
-            if not math.isfinite(target.window):
-                refuse_window(where, repr(value))
-        elif word == "background":
-            target.background = value
-        elif word in ("show", "centre", "label"):
-            setattr(target, word, value)  # check_split reads and refuses them
-        elif kind == "sound":
-            target[word] = (script_decibels if word == "volume" else script_number)(
-                value, where, word)
-        elif word in ("sound", "normalise"):
-            setattr(target, word, script_on_off(value, where, word))
-        elif word in ("volume", "level"):
-            setattr(target, word, script_decibels(value, where, word))
-        elif kind in ("text", "zoom", "slice") and word in ("x", "y", "size"):
-            # A percentage: its range check names it as one, whatever its sign.
-            amount = script_amount(value, where, word)
-            if kind == "slice":
-                setattr(target, names.get(word, word), amount)
-            else:
-                target[names.get(word, word)] = amount
-        elif kind in ("level", "zoom", "slide", "ring"):
-            target[names.get(word, word)] = script_number(value, where, word)
-        elif word == "fade-at":
-            target.fade_at.append(script_number(value, where, word))
-        elif kind == "text" and word in TEXT_NAMES:
-            target[word] = value
-        elif kind == "text":
-            target[names.get(word, word)] = script_number(value, where, word)
+        read, name = script_value(word, value, kind, where), names.get(word, word)
+        if word == "fade-at":
+            target.fade_at.append(read)  # the one word a line may repeat
+        elif isinstance(target, dict):
+            target[name] = read
         else:
-            setattr(target, names.get(word, word),
-                    script_number(value, where, word))
+            setattr(target, name, read)
 
 
 def parse_script(text):
@@ -5159,7 +5178,7 @@ def parse_script(text):
 
     One scene a line, `clip FILE ...` or `card SECONDS [PICTURE] ...`; a
     `text "WORDS" ...` line belongs to the scene above it, and a `zoom FACTOR
-    ...` line to the clip above it. A line is split as
+    ...` or `ring X Y at SECONDS` line to the clip above it. A line is split as
     a shell splits one, except that `#` starts a comment only at the start of
     a line: a colour is written `#101418`.
 
@@ -5313,7 +5332,7 @@ def parse_script(text):
                    "zoom, ring, sound, music or level, not {word}.", where=where,
                    word=repr(verb))
                 + f"\n  {as_value(line)}")
-        above = verb if verb not in ("text", "sound") else above
+        above = verb
     if not scenes:
         die(tr("the script has no scenes in it. A scene is a line starting with "
                "clip, card or split."))
@@ -5430,7 +5449,8 @@ def run_capped(cmd, timeout, cap, on_line=None, watch=None):
     """Run `cmd` as subprocess.run(capture_output=True, text=True,
     errors="replace") would, keeping only the last OUTPUT_KEPT bytes of each
     stream, and stop it once it holds more than `cap` bytes of memory, or `watch`
-    says to. Returns (completed, why it was stopped or False); raises
+    says to. Returns (completed, why it was stopped or False): "memory", or the
+    word `watch` returned; `watch` returns False while the run may go on. Raises
     subprocess.TimeoutExpired after `timeout` seconds.
 
     `on_line`, if given, gets each line of stdout as it comes, and stdout is not
@@ -5453,9 +5473,13 @@ def run_capped(cmd, timeout, cap, on_line=None, watch=None):
                     buffer += data
                     if on_line and stream is proc.stdout:
                         *lines, rest = buffer.split(b"\n")
-                        for line in [*lines, *([rest] if rest and not data else [])]:
+                        # At the end, what follows the last newline is a line too.
+                        if rest and not data:
+                            lines.append(rest)
+                            rest = b""
+                        for line in lines:
                             on_line(line.decode(errors="replace"))
-                        buffer[:] = rest if data else b""
+                        buffer[:] = rest
                     # A line that never ends is kept to its last part, too.
                     if len(buffer) > 2 * OUTPUT_KEPT:
                         del buffer[:-OUTPUT_KEPT]
@@ -5574,7 +5598,7 @@ def frames_seconds(count, rate):
 class TextUnavailable(Exception):
     """This machine cannot draw text. `reason` says why, and `checked` whether
     `demoreel check` tests the cause on its own. A structure rather than a
-    message to take apart: the message is translated (§ 4.5)."""
+    message to take apart: the message is translated (DEMO-0060 § 4.5)."""
 
     def __init__(self, reason, checked):
         super().__init__(reason)
@@ -5725,9 +5749,7 @@ def check_zoom(scene, length):
                    "0 to 100, not {value}.", where=where, word=word,
                    value=f"{zoom[word]:g}"))
     played = length - scene.hold
-    begin = scene_time(scene, zoom.get("start", scene.start))
-    if -TIME_SLACK <= begin < 0:
-        begin = 0.0
+    begin = from_start(scene_time(scene, zoom.get("start", scene.start)))
     finish = scene_time(scene, zoom["end"]) if "end" in zoom else played
     if begin < 0 or finish > played + TIME_SLACK or begin >= finish:
         die(tr("{where}: the zoom is asked to run from {start} to {end}, which "
@@ -5765,9 +5787,7 @@ def check_rings(scene, length):
             die(tr("{where}: the ring's point {x} {y} is outside {path}, which is "
                    "{size}.", where=where, x=f"{ring['x']:g}", y=f"{ring['y']:g}",
                    path=scene.path, size=f"{file_w}x{file_h}"))
-        begin = scene_time(scene, at)
-        if -TIME_SLACK <= begin < 0:
-            begin = 0.0
+        begin = from_start(scene_time(scene, at))
         if not 0 <= begin < played:
             die(tr("{where}: the ring at {at} is not inside its clip ({start} to "
                    "{end}).", where=where, at=f"{at:g}", start=f"{scene.start:g}",
@@ -5847,11 +5867,7 @@ def check_texts(scene, length, width, height, workdir):
         if LINE_BREAKS.search(words):
             die(tr("{where}: a text is one line of words, and this one is more "
                    "than one line.", where=where))
-        # A time printed just short of a frame's start means that frame, so a
-        # text may start that much before its scene does (DEMO-0136).
-        begin = scene_time(scene, text.get("start", scene.start))
-        if -TIME_SLACK <= begin < 0:
-            begin = 0.0
+        begin = from_start(scene_time(scene, text.get("start", scene.start)))
         finish = scene_time(scene, text["end"]) if "end" in text else length
         if begin < 0 or finish > length + TIME_SLACK or begin >= finish:
             die(tr("{where}: the text {words} is asked to show from "
@@ -5897,8 +5913,9 @@ def check_texts(scene, length, width, height, workdir):
         if band not in ("on", "off"):
             die(tr("{where}: a text's band is on or off, not {value}.", where=where,
                    value=repr(band)))
-        place = "placed" if placed else text.get(
-            "at", "bottom" if as_clip else "top" if scene.path is not None else "middle")
+        # A card's picture takes the middle, so its text goes above it.
+        on_card = "middle" if scene.path is None else "top"
+        place = "placed" if placed else text.get("at", "bottom" if as_clip else on_card)
         if not placed and place not in TEXT_PLACES:
             die(tr("{where}: a text sits at {places} or {last}, not at {value}.",
                    where=where, places=", ".join(TEXT_PLACES[:-1]),
@@ -6104,14 +6121,15 @@ def check_slides(scene, length):
                    "this one starts at {start}, before the one above ends at {end}.",
                    where=where, start=f"{slide['at']:g}",
                    end=f"{scene.start + ended:g}"))
-        if begin < -TIME_SLACK or begin + over > length + TIME_SLACK:
+        if from_start(begin) < 0 or begin + over > length + TIME_SLACK:
             die(tr("{where}: the slide runs from {start} to {end}, which is not inside "
                    "its scene ({scene_start} to {scene_end}).", where=where,
                    start=f"{slide['at']:g}", end=f"{slide['at'] + over:g}",
                    scene_start=f"{scene.start:.3f}",
                    scene_end=f"{scene.start + length:.3f}"))
         ended = begin + over
-        slide.update(begin=max(0.0, begin), finish=ended, before=first - 1, after=number - 1)
+        slide.update(begin=from_start(begin), finish=ended, before=first - 1,
+                     after=number - 1)
         first = number
 
 
@@ -6150,7 +6168,9 @@ def check_split(scene, length, width, height, workdir):
 
 
 def check_scene(scene, width, height, rate, workdir):
-    """Check one scene against the film's size and return its length.
+    """Check one scene against the film's size and return its length. Sets what
+    the graph reads too: the cut, moved to whole frames, and each input's `seek`,
+    `read` and `read_sound`.
 
     A clip's cut is snapped to its file's frames: the frame on screen at
     `from` is the first one kept and the frame on screen at `to` the last
@@ -6359,7 +6379,9 @@ def text_filters(scene, width, height):
         when = f"enable='gte(t,{begin:.4f})*lt(t,{finish:.4f})'"
         top = text["y"]
         # A sliding text starts SLIDE_RISE of its size low and rises into
-        # place, easing out (a cubic), as it fades in; its band comes with it.
+        # place, easing out (a cubic), as it fades in. Its band comes with it:
+        # check_texts refuses the pair where drawbox, which cannot move, draws
+        # the band.
         place = (f"'{top}+{round(SLIDE_RISE * size)}*"
                  f"pow(1-clip((t-{begin:.4f})/{slide:.4f},0,1),3)'" if slide
                  else f"{top}")
@@ -6396,44 +6418,27 @@ def picture_room(scene, width, height):
     for stack in scene.stacks:
         if stack["place"] != "middle":
             taken = stack["height"] if stack["banded"] \
-                else margin + stack["height"] + round(stack["last"] * 0.3)
+                else margin + stack["height"] + round(stack["last"] * PICTURE_GAP)
             edge[stack["place"]] = max(edge[stack["place"]], taken + margin // 2)
     return edge["top"], width - 2 * margin, height - edge["top"] - edge["bottom"]
 
 
-def fade_filters(scene, length):
-    """A scene's fades, to and from black. A fade-at is a fade out then a fade
+def fade_filters(scene, length, fade="fade"):
+    """A scene's fades, to and from black, or with `afade` its sound's, to and
+    from silence over the same seconds. A fade-at is a fade out then a fade
     in, each switched on only for its own half: left on, the first would hold
     everything after it black and the second everything before it."""
     filters = []
     if scene.fade_in:
-        filters.append(f"fade=t=in:st=0:d={scene.fade_in:.4f}")
+        filters.append(f"{fade}=t=in:st=0:d={scene.fade_in:.4f}")
     for moment in scene.fade_at:
         at, half = scene_time(scene, moment), scene.fade_length
-        filters.append(f"fade=t=out:st={at - half:.4f}:d={half:.4f}:"
+        filters.append(f"{fade}=t=out:st={at - half:.4f}:d={half:.4f}:"
                        f"enable='between(t,{at - half:.4f},{at:.4f})'")
-        filters.append(f"fade=t=in:st={at:.4f}:d={half:.4f}:"
+        filters.append(f"{fade}=t=in:st={at:.4f}:d={half:.4f}:"
                        f"enable='gt(t,{at:.4f})*lte(t,{at + half:.4f})'")
     if scene.fade_out:
-        filters.append(f"fade=t=out:st={length - scene.fade_out:.4f}:"
-                       f"d={scene.fade_out:.4f}")
-    return filters
-
-
-def sound_fades(scene, length):
-    """fade_filters for the scene's sound: the same fades over the same
-    seconds, a fade-at's two halves each switched on for its own half."""
-    filters = []
-    if scene.fade_in:
-        filters.append(f"afade=t=in:st=0:d={scene.fade_in:.4f}")
-    for moment in scene.fade_at:
-        at, half = scene_time(scene, moment), scene.fade_length
-        filters.append(f"afade=t=out:st={at - half:.4f}:d={half:.4f}:"
-                       f"enable='between(t,{at - half:.4f},{at:.4f})'")
-        filters.append(f"afade=t=in:st={at:.4f}:d={half:.4f}:"
-                       f"enable='gt(t,{at:.4f})*lte(t,{at + half:.4f})'")
-    if scene.fade_out:
-        filters.append(f"afade=t=out:st={length - scene.fade_out:.4f}:"
+        filters.append(f"{fade}=t=out:st={length - scene.fade_out:.4f}:"
                        f"d={scene.fade_out:.4f}")
     return filters
 
@@ -6463,7 +6468,7 @@ def scene_sound(scene, length, number, first_input):
              f"atrim=duration={length:.6f}"]
     if scene.volume is not None:
         chain.append(f"volume={scene.volume:.4f}dB")
-    chain += sound_fades(scene, length)
+    chain += fade_filters(scene, length, "afade")
     return f"[{first_input}:a:0]{','.join(chain)}[a{number}]"
 
 
@@ -6563,7 +6568,7 @@ def check_music(music, total):
                most=f"{music_loop_most() / SOUND_RATE:.0f}",
                seconds=f"{music.length:.0f}"))
     normalised = music.normalise == "on"
-    low, high = (-60, 0) if normalised else (-60, 20)
+    low, high = VOLUME_LOW, 0 if normalised else VOLUME_HIGH
     if music.level is None:
         music.level = MUSIC_LEVEL if normalised else 0.0
     for level, where in [(music.level, music.where),
@@ -6653,6 +6658,14 @@ def music_graph(music, input_number, total):
     return f"[{input_number}:a:0]{','.join(chain)}[m]"
 
 
+def check_volume(volume, where):
+    """Die unless a clip's or a sound line's volume is one it may be."""
+    if not VOLUME_LOW <= volume <= VOLUME_HIGH:
+        die(tr("{where}: volume is between {low} and {high} dB, not "
+               "{value}.", where=where, low=VOLUME_LOW, high=VOLUME_HIGH,
+               value=f"{volume:g}"))
+
+
 def check_sounds(scene, length, begins):
     """Check a scene's sound lines, and set when each starts in a film where
     the scene begins at `begins`. Dies naming the line."""
@@ -6661,14 +6674,8 @@ def check_sounds(scene, length, begins):
         if not sound_info(entry["path"], where)[0]:
             die(tr("{where}: {path} has no sound in it.", where=where,
                    path=entry["path"]))
-        volume = entry.setdefault("volume", 0.0)
-        if not -60 <= volume <= 20:
-            die(tr("{where}: volume is between {low} and {high} dB, not "
-                   "{value}.", where=where, low=-60, high=20, value=f"{volume:g}"))
-        # As a text's from, a time just short of the scene's start means it.
-        at = scene_time(scene, entry.get("at", scene.start))
-        if -TIME_SLACK <= at < 0:
-            at = 0.0
+        check_volume(entry.setdefault("volume", 0.0), where)
+        at = from_start(scene_time(scene, entry.get("at", scene.start)))
         if not 0 <= at < length:
             # translators: {name} is a file name; the times are seconds.
             die(tr("{where}: the sound {name} is asked to play at {at}, which is "
@@ -6891,7 +6898,8 @@ def gradient_source(colours, dark, shape, rate, number):
 
 # The drawn backgrounds (DEMO-0286 § 4.4), each a look from the website's
 # trailer.py at 1080 high, so their sizes below are shares of the frame's height.
-# Each says whether text with no band is white on it, as on a dark colour.
+# Each says whether text with no band is white on it, as on a dark colour. The
+# names here are the ones a script may write, and drawn_background draws each.
 DRAWN_DARK = {"record": True, "log": True, "grid": True, "paper": False, "felt": True}
 RECORD_COLOURS = ("#b45309", "#9d174d", "#4c1d95", "#0c0a09")
 RECORD_DARK = 0.36
@@ -6981,7 +6989,9 @@ def drawn_background(scene, width, height, rate, length, number, shape):
                 f"colorchannelmixer=aa=0.1,{held},crop=w={width}:h={height}:x=0:"
                 f"y='mod(t*{LOG_SCROLL * height:.3f},{height})'[t];{scanlines}[s];"
                 f"[g][t]overlay[u];[u][s]overlay[out0]")
-    # grid: a striped sun on the horizon, and a neon floor drawn flat, moved
+    if name != "grid":
+        raise ValueError(f"DRAWN_DARK names {name}, and nothing here draws it")
+    # A striped sun on the horizon, and a neon floor drawn flat, moved
     # towards the viewer by a crop and laid down by perspective. No line of the
     # floor touches its picture's edge, which perspective would smear outward.
     horizon, sun = round(0.8333 * height), 2 * round(0.1389 * height)
@@ -7184,12 +7194,13 @@ def finishing_output(raw, inputs, endings):
     """Where a finishing command writes: a path ending as README says, and
     never one of the files it reads."""
     output = own_path(raw, "output")
-    if output.suffix.lower() not in endings and len(endings) == 1:
-        die(tr("-o must end in {ending}, and {name} does not.", ending=endings[0],
-               name=output.name))
     if output.suffix.lower() not in endings:
+        if len(endings) == 1:
+            die(tr("-o must end in {ending}, and {name} does not.", ending=endings[0],
+                   name=output.name))
+        ending, other = endings  # the message has room for two and no more
         die(tr("-o must end in {ending} or {other}, and {name} does not.",
-               ending=endings[0], other=endings[1], name=output.name))
+               ending=ending, other=other, name=output.name))
     for source in inputs:
         if Path(source).expanduser().resolve() == output:
             die(tr("-o is {output}, which is also a file this command reads. "
@@ -7258,12 +7269,15 @@ def film_pieces(scenes, frames, firsts, rate):
     own after the crossfade into it, so a piece can run longer to reach one.
     """
     starts, weight = [0], scene_weight(scenes[0])
+    # One short of PIECE_SCENES: a piece that starts with a crossfade draws the
+    # end of the scene before as well.
+    full = PIECE_SCENES - 1
     for number in range(1, len(scenes)):
         own = (firsts[number] - firsts[number - 1]
                - math.ceil(scenes[number - 1].crossfade * rate - 1e-9))
         heavy = scenes[number].kind == "split" \
-            and weight + scene_weight(scenes[number]) > PIECE_SCENES - 1
-        if (weight >= PIECE_SCENES - 1 or heavy) and own > 0:
+            and weight + scene_weight(scenes[number]) > full
+        if (weight >= full or heavy) and own > 0:
             starts.append(number)
             weight = 0
         weight += scene_weight(scenes[number])
@@ -7344,6 +7358,7 @@ def run_film_ffmpeg(cmd, seconds, cap, made_file, frames=None):
     (measured 2026-10-30, under ulimit -v).
     """
     def disk_nearly_full():
+        # run_capped hands this word back as why it stopped, read below.
         try:
             return "disk" if shutil.disk_usage(made_file.parent).free < DISK_LEFT_LEAST else False
         except OSError:
@@ -7376,13 +7391,127 @@ def run_film_ffmpeg(cmd, seconds, cap, made_file, frames=None):
 NO_TAGS = ("-map_metadata", "-1", "-map_chapters", "-1")
 
 
+def scene_lengths(scenes, width, height, rate, workdir):
+    """Check every scene, and return how long each lasts in the film."""
+    lengths = []
+    for number, scene in enumerate(scenes):
+        # A scene lasts its picture's whole frames, which trim keeps, so
+        # its sound and the scenes after it land where its picture does.
+        length = check_scene(scene, width, height, rate, workdir)
+        lengths.append(max(1, round(length * rate)) / rate)
+        if scene.kind == "clip":
+            scene.has_sound = sound_info(scene.path, scene.where)[0]
+            if scene.volume is not None and not scene.has_sound:
+                die(tr("{where}: volume changes a clip's own sound, and {path} "
+                       "has none.", where=scene.where, path=scene.path))
+            if scene.volume is not None:
+                check_volume(scene.volume, scene.where)
+        if scene.crossfade:
+            if number == 0:
+                die(tr("{where}: a crossfade fades from the scene "
+                       "before, and this is the first scene.", where=scene.where))
+            if scene.fade_in:
+                die(tr("{where}: a scene takes a crossfade or a "
+                       "fade-in, not both.", where=scene.where))
+            spent = scene.crossfade + scenes[number - 1].crossfade
+            if scene.crossfade > lengths[-1] or spent > lengths[-2]:
+                die(tr("{where}: a crossfade of {seconds} "
+                       "seconds does not fit: the two scenes overlap for "
+                       "that long, and one of them is shorter.",
+                       where=scene.where, seconds=f"{scene.crossfade:g}"))
+    return lengths
+
+
+def film_sound(scenes, lengths, music):
+    """Place every scene in the film and plan its sound, and say the plan on
+    stderr. Returns (the sound's inputs, its filter chains, the options that map
+    and encode it, when each scene begins, the film's length). A film with no
+    sound has no such options."""
+    inputs, chains = [], []
+    # The sound is made in one graph, after the picture. Its inputs are
+    # counted from 1: input 0 is the picture.
+    clip_sound = any(keeps_sound(scene) for scene in scenes)
+    sound, total, effects, starts = "[a0]", 0.0, [], []
+    for number, (scene, length) in enumerate(zip(scenes, lengths, strict=True)):
+        if keeps_sound(scene):
+            chains.append(scene_sound(scene, length, number, inputs.count("-i") + 1))
+            inputs += ["-vn", *clip_input(scene)]
+        elif clip_sound:
+            chains.append(scene_sound(scene, length, number, None))
+        begins = total - scene.crossfade
+        if clip_sound and scene.crossfade:
+            chains.append(f"{sound}[a{number}]acrossfade="
+                          f"d={scene.crossfade:.6f}[g{number}]")
+        elif clip_sound and number:
+            chains.append(f"{sound}[a{number}]concat=n=2:v=0:a=1[g{number}]")
+        if number:
+            sound = f"[g{number}]"
+        starts.append(begins)
+        total = begins + length
+        check_length(scene.where, total)
+        if scene.kind == "split":
+            note(tr("scene {number}: a split of {count} videos, {start} to {end}",
+                    number=number + 1, count=len(scene.slices),
+                    start=f"{begins:.3f}", end=f"{total:.3f}"))
+        elif scene.path:
+            # translators: {kind} is clip or card, in English; {name} is a file name.
+            note(tr("scene {number}: {kind} {name}, {start} to {end}",
+                    number=number + 1, kind=scene.kind, name=scene.path.name,
+                    start=f"{begins:.3f}", end=f"{total:.3f}"))
+        else:
+            note(tr("scene {number}: a card with no picture, {start} to {end}",
+                    number=number + 1, start=f"{begins:.3f}", end=f"{total:.3f}"))
+        check_sounds(scene, length, begins)
+        for entry in scene.sounds:
+            note(tr("  sound {name} at {start}", name=entry["path"].name,
+                    start=f"{entry['film_at']:.3f}"))
+        effects += scene.sounds
+    if music:
+        check_music(music, total)
+        chains.append(music_graph(music, inputs.count("-i") + 1, total))
+        inputs += media_input(music.path)
+        plan_music(music)
+    for number, entry in enumerate(effects):
+        chains.append(sound_graph(entry, inputs.count("-i") + 1, number, total))
+        inputs += media_input(entry["path"])
+    if inputs.count("-i") > SOUND_INPUTS_MOST:
+        die(tr("this film's sound needs too many files open at once: the clips "
+               "that keep their sound, the sound lines and the music. It needs "
+               "{count}, and one ffmpeg may open at most {most}.",
+               count=inputs.count("-i"), most=SOUND_INPUTS_MOST))
+    mixed = [*([sound] if clip_sound else []), *(["[m]"] if music else []),
+             *(f"[e{number}]" for number in range(len(effects)))]
+    if len(mixed) > 1:
+        # normalize=0: the default divides each input by the number of
+        # inputs, so none would sit at the level the caller set.
+        chains.append(f"{''.join(mixed)}amix=inputs={len(mixed)}:normalize=0:"
+                      f"duration=longest,atrim=duration={total:.6f}[s]")
+    elif clip_sound:
+        chains.append(f"{sound}atrim=duration={total:.6f}[s]")
+    audio = (["-map", "[s]" if len(mixed) > 1 or clip_sound else mixed[0],
+              *AUDIO_ENCODER] if mixed else [])
+    return inputs, chains, audio, starts, total
+
+
+def joined_pieces(piece_files, workdir):
+    """The ffmpeg input that reads the film's pieces as one picture."""
+    if len(piece_files) == 1:
+        return ["-i", str(piece_files[0])]
+    listing = workdir / "pieces.txt"
+    listing.write_text("".join(
+        "file '{}'\n".format(str(f).replace("'", "'\\''")) for f in piece_files),
+        encoding="utf-8", errors="surrogateescape")
+    return ["-f", "concat", "-safe", "0", "-i", str(listing)]
+
+
 def make_film(scenes, raw_output, size=None, rate=None, also_read=(), music=None):
     """Check every scene, then encode the film and print its path: the
     picture in pieces (film_pieces), then the sound over the joined pieces.
 
-    Everything is checked before ffmpeg is started, so a mistake in the last
-    scene costs nothing. The film is written beside its output and moved into
-    place only when it is whole, so a failure leaves nothing at -o.
+    Everything is checked before ffmpeg is started (scene_lengths, film_sound),
+    so a mistake in the last scene costs nothing. The film is written beside its
+    output and moved into place only when it is whole, so a failure leaves
+    nothing at -o.
     """
     finishing_tools()
     with contextlib.suppress(CannotTell):
@@ -7401,96 +7530,8 @@ def make_film(scenes, raw_output, size=None, rate=None, also_read=(), music=None
         part = new_part(output)
         parts.append(part)
         width, height, rate = film_shape(scenes, size, rate)
-        inputs, chains, lengths = [], [], []
-        for number, scene in enumerate(scenes):
-            # A scene lasts its picture's whole frames, which trim keeps, so
-            # its sound and the scenes after it land where its picture does.
-            length = check_scene(scene, width, height, rate, workdir)
-            lengths.append(max(1, round(length * rate)) / rate)
-            if scene.kind == "clip":
-                scene.has_sound = sound_info(scene.path, scene.where)[0]
-                if scene.volume is not None and not scene.has_sound:
-                    die(tr("{where}: volume changes a clip's own sound, and {path} "
-                           "has none.", where=scene.where, path=scene.path))
-                if scene.volume is not None and not -60 <= scene.volume <= 20:
-                    die(tr("{where}: volume is between {low} and {high} dB, not "
-                           "{value}.", where=scene.where, low=-60, high=20,
-                           value=f"{scene.volume:g}"))
-            if scene.crossfade:
-                if number == 0:
-                    die(tr("{where}: a crossfade fades from the scene "
-                           "before, and this is the first scene.", where=scene.where))
-                if scene.fade_in:
-                    die(tr("{where}: a scene takes a crossfade or a "
-                           "fade-in, not both.", where=scene.where))
-                spent = scene.crossfade + scenes[number - 1].crossfade
-                if scene.crossfade > lengths[-1] or spent > lengths[-2]:
-                    die(tr("{where}: a crossfade of {seconds} "
-                           "seconds does not fit: the two scenes overlap for "
-                           "that long, and one of them is shorter.",
-                           where=scene.where, seconds=f"{scene.crossfade:g}"))
-        # The sound is made in one graph, after the picture. Its inputs are
-        # counted from 1: input 0 is the picture.
-        clip_sound = any(keeps_sound(scene) for scene in scenes)
-        sound, total, effects, starts = "[a0]", 0.0, [], []
-        for number, (scene, length) in enumerate(zip(scenes, lengths, strict=True)):
-            if keeps_sound(scene):
-                chains.append(scene_sound(scene, length, number, inputs.count("-i") + 1))
-                inputs += ["-vn", *clip_input(scene)]
-            elif clip_sound:
-                chains.append(scene_sound(scene, length, number, None))
-            begins = total - scene.crossfade
-            if clip_sound and scene.crossfade:
-                chains.append(f"{sound}[a{number}]acrossfade="
-                              f"d={scene.crossfade:.6f}[g{number}]")
-            elif clip_sound and number:
-                chains.append(f"{sound}[a{number}]concat=n=2:v=0:a=1[g{number}]")
-            if number:
-                sound = f"[g{number}]"
-            starts.append(begins)
-            total = begins + length
-            check_length(scene.where, total)
-            if scene.kind == "split":
-                note(tr("scene {number}: a split of {count} videos, {start} to {end}",
-                        number=number + 1, count=len(scene.slices),
-                        start=f"{begins:.3f}", end=f"{total:.3f}"))
-            elif scene.path:
-                # translators: {kind} is clip or card, in English; {name} is a file name.
-                note(tr("scene {number}: {kind} {name}, {start} to {end}",
-                        number=number + 1, kind=scene.kind, name=scene.path.name,
-                        start=f"{begins:.3f}", end=f"{total:.3f}"))
-            else:
-                note(tr("scene {number}: a card with no picture, {start} to {end}",
-                        number=number + 1, start=f"{begins:.3f}", end=f"{total:.3f}"))
-            check_sounds(scene, length, begins)
-            for entry in scene.sounds:
-                note(tr("  sound {name} at {start}", name=entry["path"].name,
-                        start=f"{entry['film_at']:.3f}"))
-            effects += scene.sounds
-        if music:
-            check_music(music, total)
-            chains.append(music_graph(music, inputs.count("-i") + 1, total))
-            inputs += media_input(music.path)
-            plan_music(music)
-        for number, entry in enumerate(effects):
-            chains.append(sound_graph(entry, inputs.count("-i") + 1, number, total))
-            inputs += media_input(entry["path"])
-        if inputs.count("-i") > SOUND_INPUTS_MOST:
-            die(tr("this film's sound needs too many files open at once: the clips "
-                   "that keep their sound, the sound lines and the music. It needs "
-                   "{count}, and one ffmpeg may open at most {most}.",
-                   count=inputs.count("-i"), most=SOUND_INPUTS_MOST))
-        mixed = [*([sound] if clip_sound else []), *(["[m]"] if music else []),
-                 *(f"[e{number}]" for number in range(len(effects)))]
-        if len(mixed) > 1:
-            # normalize=0: the default divides each input by the number of
-            # inputs, so none would sit at the level the caller set.
-            chains.append(f"{''.join(mixed)}amix=inputs={len(mixed)}:normalize=0:"
-                          f"duration=longest,atrim=duration={total:.6f}[s]")
-        elif clip_sound:
-            chains.append(f"{sound}atrim=duration={total:.6f}[s]")
-        audio = (["-map", "[s]" if len(mixed) > 1 or clip_sound else mixed[0],
-                  *AUDIO_ENCODER] if mixed else ["-an"])
+        lengths = scene_lengths(scenes, width, height, rate, workdir)
+        inputs, chains, audio, starts, total = film_sound(scenes, lengths, music)
         note(tr("making {output}, {seconds} seconds at {size}", output=output,
                 seconds=f"{total:.3f}", size=f"{width}x{height}"))
         cap = memory_cap()
@@ -7499,7 +7540,7 @@ def make_film(scenes, raw_output, size=None, rate=None, also_read=(), music=None
         pieces = film_pieces(scenes, frames, firsts, rate)
         # A film of one piece and no sound is that piece; any other is put
         # together from its pieces by one more ffmpeg, which adds the sound.
-        if len(pieces) == 1 and not mixed:
+        if len(pieces) == 1 and not audio:
             piece_files = [part]
         else:
             piece_files = []
@@ -7523,24 +7564,18 @@ def make_film(scenes, raw_output, size=None, rate=None, also_read=(), music=None
                  "-an", *ENCODER, *NO_TAGS, "-y", str(piece_file)],
                 count / rate, cap, piece_file, count)
         if piece_files != [part]:
-            listing = workdir / "pieces.txt"
-            listing.write_text("".join(
-                "file '{}'\n".format(str(f).replace("'", "'\\''")) for f in piece_files),
-                encoding="utf-8", errors="surrogateescape")
-            picture = (["-i", str(piece_files[0])] if len(pieces) == 1 else
-                       ["-f", "concat", "-safe", "0", "-i", str(listing)])
+            # The sound is timed at the float rate and atrim ends it at total; the
+            # picture at rate_text's. The longer cuts neither.
+            longest = max(frames_seconds(origins[-1], rate), total + 0.5 / rate)
             run_film_ffmpeg(
                 ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
-                 *picture, *inputs,
+                 *joined_pieces(piece_files, workdir), *inputs,
                  *(["-filter_complex", ";".join(chains)] if chains else []),
-                 "-map", "0:v", "-c:v", "copy", *audio,
-                 # The sound is timed at the float rate and atrim ends it at
-                 # total; the picture at rate_text's. The longer cuts neither.
-                 "-t", f"{max(frames_seconds(origins[-1], rate), total + 0.5 / rate):.4f}",
-                 "-movflags", "+faststart",
+                 "-map", "0:v", "-c:v", "copy", *(audio or ["-an"]),
+                 "-t", f"{longest:.4f}", "-movflags", "+faststart",
                  *NO_TAGS, "-y", str(part)],
                 total, cap, part, origins[-1])
-        peak = loudest(part) if mixed else None
+        peak = loudest(part) if audio else None
         if peak is not None and peak >= FULL_SCALE:
             note(tr("the film's sound reaches full scale, so it may be distorted. "
                     "Turn the music, a clip or a sound down to keep it clean."))
@@ -7595,10 +7630,6 @@ def shortcut_music(a):
             die(tr("{option} sets the music, and needs --music FILE as well.",
                    option=given[0][0]))
         return None
-    for flag, value in given:
-        if flag != "--music-level" and (value < 0 or not math.isfinite(value)):
-            die(tr("{option} takes a number of seconds, not {value}.", option=flag,
-                   value=f"{value:g}"))
     music = Music(Path(a.music).expanduser(), "--music")
     music.level, music.fade_in, music.fade_out = (
         a.music_level, a.music_fade_in, a.music_fade_out)
@@ -7837,8 +7868,25 @@ def cmd_poster(a):
 # the height, white with a dark outline, CARD_MARGIN of the height above the
 # bottom edge.
 THUMB_WIDTH, THUMB_HEIGHT = 1280, 720
-THUMB_MOST_BYTES = 2_000_000
+THUMB_MOST_BYTES = 2_000_000  # cmd_thumbnail's message writes it as 2 MB
 THUMB_TEXT_SIZE = 12
+
+
+@contextlib.contextmanager
+def picture_in_work(output, prefix):
+    """(a part beside output, a work folder) for a command that makes a picture
+    through files of its own. Both are gone afterwards, however it ends."""
+    workdir = Path(tempfile.mkdtemp(prefix=prefix, dir=state_dir()))
+    part = None
+    try:
+        # Inside the try, or a refusal here leaves workdir behind (DEMO-0359).
+        part = new_part(output)
+        yield part, workdir
+    finally:
+        hold_signals()
+        if part is not None:
+            part.unlink(missing_ok=True)
+        shutil.rmtree(workdir, ignore_errors=True)
 
 
 def cmd_thumbnail(a):
@@ -7857,11 +7905,7 @@ def cmd_thumbnail(a):
     else:
         crop = f"crop={width}:{round(width * 9 / 16)}"
     look = [crop, f"scale={THUMB_WIDTH}:{THUMB_HEIGHT}", "setsar=1"]
-    workdir = Path(tempfile.mkdtemp(prefix="thumbnail-", dir=state_dir()))
-    part = None
-    try:
-        # Inside the try, or a refusal here leaves workdir behind (DEMO-0359).
-        part = new_part(output)
+    with picture_in_work(output, "thumbnail-") as (part, workdir):
         if a.text is not None:
             look.append(title_filter(a.text, workdir))
         grab_frame(a.input, a.time, info, part, ",".join(look))
@@ -7871,11 +7915,6 @@ def cmd_thumbnail(a):
                    "at most 2 MB. The same frame as a .jpg is smaller.",
                    size=f"{size / 1_000_000:.1f}"))
         output = move_into_place(part, output)
-    finally:
-        hold_signals()
-        if part is not None:
-            part.unlink(missing_ok=True)
-        shutil.rmtree(workdir, ignore_errors=True)
     print(output)
 
 
@@ -7934,6 +7973,8 @@ def sheet_times(a, info):
                    option="--every", value=f"{a.every:g}"))
         frame, step = frame_on_screen(whole, info)
         count = math.floor(frame * step / a.every + 1e-9) + 1
+        # One past the most a sheet holds is enough for cmd_sheet to refuse it,
+        # and a tiny --every would otherwise make a list without limit.
         return [i * a.every for i in range(min(count, SHEET_FRAMES + 1))]
     times = []
     for word in a.at.split(","):
@@ -7983,11 +8024,7 @@ def cmd_sheet(a):
     font = text_font()
     # exact=1 as in motion: an odd corner stays where it was asked for.
     crop = "crop={2}:{3}:{0}:{1}:exact=1,".format(*region) if region else ""
-    workdir = Path(tempfile.mkdtemp(prefix="sheet-", dir=state_dir()))
-    part = None
-    try:
-        # Inside the try, or a refusal here leaves workdir behind (DEMO-0359).
-        part = new_part(output)
+    with picture_in_work(output, "sheet-") as (part, workdir):
         # Asked first, as a film's texts are: a machine that cannot draw text
         # is said so, not left to a failed frame (DEMO-0408).
         label = workdir / "label.txt"
@@ -8023,11 +8060,6 @@ def cmd_sheet(a):
             die(tr("could not put the frames together into one picture.")
                 + (f"\n  {said}" if said else ""))
         output = move_into_place(part, output)
-    finally:
-        hold_signals()
-        if part is not None:
-            part.unlink(missing_ok=True)
-        shutil.rmtree(workdir, ignore_errors=True)
     print(output)
 
 
