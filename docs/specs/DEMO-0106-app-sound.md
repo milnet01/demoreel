@@ -92,10 +92,10 @@ each playing a tone: with both set, all three reached the sink; with
 Flatpak passes both variables into its sandbox (measured: `flatpak run
 --command=sh` printed both).
 
-The sink is unloaded with `pactl unload-module <index>` in `cmd_record`'s and
-`cmd_shot`'s `finally`, after `stop_recorder` and `end_process(app)`, before
-`end_server`. `launch` unloads it itself when the app fails to start, as it
-already ends the display.
+The sink is unloaded with `pactl unload-module <index>` by `end_run`, after
+the app has ended and before `end_server`. `cmd_record` and `cmd_shot` call it
+in their `finally`, `cmd_record` after `stop_recorder`, and `launch` when the
+app fails to start.
 
 ### 4.2 Leftover outputs
 

@@ -972,6 +972,14 @@ def read_reported(read_fd, count):
     return buf.decode(errors="replace")
 
 
+def end_failed_start(proc, auth, logfile, lines):
+    """End a display server that reported no display and remove its auth file;
+    the last `lines` of its log, or all of it for None."""
+    end_process(proc)
+    auth.unlink(missing_ok=True)
+    return last_said(Path(logfile).read_text(errors="replace"), lines=lines)
+
+
 def start_xvfb(width, height, base, logfile):
     """Start Xvfb on a display number it picks itself, behind an auth cookie.
 
@@ -1023,10 +1031,7 @@ def start_xvfb(width, height, base, logfile):
 
     number = read_reported(read_fd, 1).strip()
     if not number.isdigit():
-        proc.kill()
-        proc.wait()
-        auth.unlink(missing_ok=True)
-        stderr = last_said(Path(logfile).read_text(errors="replace"), lines=None)
+        stderr = end_failed_start(proc, auth, logfile, lines=None)
         die(tr("Xvfb did not start, so there is no private display to record.")
             + ("\n  " + tr("It said: {text}", text=stderr) if stderr else "")
             + "\n  " + tr("`demoreel check` tests this start on its own."))
@@ -1170,9 +1175,8 @@ def start_gpu_display(width, height, base, logfile):
     wayland = lines[0].strip()
     number = lines[1].strip() if len(lines) > 1 else ""
     if not wayland or not number.isdigit():
-        end_process(proc)
-        auth.unlink(missing_ok=True)
-        tail = last_said(Path(logfile).read_text(errors="replace"))
+        # The end alone: cage logs its whole start-up, Xvfb only what is wrong.
+        tail = end_failed_start(proc, auth, logfile, lines=3)
         die(tr("the GPU display did not start, so there is nothing to record on.")
             + ("\n  " + tr("The end of its log:") + f"\n  {tail}" if tail else "")
             + "\n  " + tr("`demoreel check` says whether --gpu has what it needs."))
@@ -3213,16 +3217,25 @@ def launch(a, command, width, height, base, displaylog, appout, sound):
                    "  Check that the command after `--` is installed and spelled as you "
                    "would type it.", command=repr(command[0]), reason=exc.strerror))
     except BaseException:
-        if bus is not None:
-            bus.end()
-        if sound:
-            sound.unload()
-        end_server(server)
-        # A service the bus started carries the run's marks.
-        end_strays(auth, sound)
-        auth.unlink(missing_ok=True)
+        end_run(None, bus, sound, server, auth)
         raise
     return server, app, display, auth, env, wayland, bus
+
+
+def end_run(app, bus, sound, server, auth):
+    """End everything a run started, each None if it never did. The order is
+    the app first, then what it uses, then the display. Strays come last: a
+    service the bus started carries the run's marks too, and end_strays wants
+    the run's own processes gone."""
+    end_process(app)
+    if bus is not None:
+        bus.end()
+    if sound is not None:
+        sound.unload()
+    end_server(server)
+    if auth is not None:
+        end_strays(auth, sound)
+        auth.unlink(missing_ok=True)
 
 
 def end_server(server):
@@ -3637,15 +3650,7 @@ def cmd_record(a):
             log.close()
         if appout is not sys.stderr:
             appout.close()
-        end_process(app)
-        if bus is not None:
-            bus.end()
-        if sound is not None:
-            sound.unload()
-        end_server(server)
-        if auth is not None:
-            end_strays(auth, sound)
-            auth.unlink(missing_ok=True)
+        end_run(app, bus, sound, server, auth)
         if recorder is None:
             if part is not None:
                 part.unlink(missing_ok=True)
@@ -3849,15 +3854,7 @@ def cmd_shot(a):
         hold_signals()
         if appout is not sys.stderr:
             appout.close()
-        end_process(app)
-        if bus is not None:
-            bus.end()
-        if sound is not None:
-            sound.unload()
-        end_server(server)
-        if auth is not None:
-            end_strays(auth, sound)
-            auth.unlink(missing_ok=True)
+        end_run(app, bus, sound, server, auth)
     if failed:
         die(f"{failed}\n  " + tr("Its display log is kept in {folder}", folder=rundir))
     shutil.rmtree(rundir, ignore_errors=True)
