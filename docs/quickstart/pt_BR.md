@@ -61,7 +61,7 @@ demoreel check
 ```
 
 Ele não grava nada. Ele diz `pronto`, ou informa o que está faltando e o
-comando que o instala.
+comando que o instala, ou diz que não foi possível saber e por quê.
 
 **Para removê-lo**, use o seu gerenciador de pacotes:
 

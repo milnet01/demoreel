@@ -63,7 +63,8 @@ demoreel check
 ```
 
 Es nimmt nichts auf. Es meldet `bereit`, oder es nennt, was fehlt, und den
-Befehl, der es installiert.
+Befehl, der es installiert, oder es sagt, dass es sich nicht feststellen ließ,
+und warum.
 
 **Zum Entfernen** nutzen Sie Ihren Paketmanager:
 

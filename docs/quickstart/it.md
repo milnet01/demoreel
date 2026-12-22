@@ -61,7 +61,7 @@ demoreel check
 ```
 
 Non registra nulla. Dice `pronto`, oppure indica cosa manca e il comando che
-lo installa.
+lo installa, oppure dice che non è riuscito a stabilirlo e perché.
 
 **Per rimuoverlo**, usare il proprio gestore di pacchetti:
 

@@ -62,7 +62,8 @@ demoreel check
 ```
 
 Cette commande n'enregistre rien. Elle affiche `prêt`, ou indique ce qui
-manque et la commande qui l'installe.
+manque et la commande qui l'installe, ou dit qu'elle n'a pas pu le savoir et
+pourquoi.
 
 **Pour le désinstaller**, utilisez votre gestionnaire de paquets :
 

@@ -61,7 +61,7 @@ demoreel check
 ```
 
 Dit neem niks op nie. Dit sê `gereed`, of noem wat ontbreek en die opdrag wat
-dit installeer.
+dit installeer, of sê dat dit nie kon vasstel nie, en hoekom.
 
 **Om dit te verwyder**, gebruik u pakketbestuurder:
 

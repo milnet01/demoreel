@@ -93,6 +93,23 @@ The `[Unreleased]` block stays at the top, always, even when empty.
 
 - **After an install from source that failed part way, `./install.sh --uninstall` removes everything it had put in place** (DEMO-0410)
 
+- **`record --audio` works from cron and over SSH, where `XDG_RUNTIME_DIR` is not set** (DEMO-0478)
+
+- **`--cursor` shows an arrow over an app that sets no pointer of its own** (DEMO-0480)
+  It used to show a black X.
+
+- **A long `XDG_RUNTIME_DIR` no longer stops every recording at the start** (DEMO-0477)
+
+- **`record --steps` refuses a steps file of more than 1 MB** (DEMO-0476)
+  It used to read an endless one until memory ran out.
+
+- **A film's picture and sound stay together when its first clip runs at a rate such as 29.97 or 29.995** (DEMO-0479)
+  The picture ended before the sound: by 8.65 seconds in a 14-hour film at 29.995.
+
+- **`demoreel check` waits for a slow `ffmpeg` once, not three times**
+
+- **In a clone using `.githooks/pre-push`, a commit is checked once, not again for its tag** (DEMO-0486)
+
 - **`record --audio` and a card's `reveal` work with ffmpeg 9.1** (DEMO-0370)
   ffmpeg 9.1 refuses an option demoreel gave it when recording sound, so every `--audio` run failed before it started. demoreel now gives that option only to an ffmpeg that takes it. On 9.1 every film with a card using `reveal` also failed; it is made again.
 

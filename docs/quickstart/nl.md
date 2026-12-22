@@ -62,7 +62,8 @@ demoreel check
 ```
 
 Dit neemt niets op. Het meldt `gereed`, of noemt wat er ontbreekt en de
-opdracht die het installeert.
+opdracht die het installeert, of zegt dat het dit niet kon vaststellen en
+waarom.
 
 **Om het te verwijderen** gebruikt u uw pakketbeheerder:
 

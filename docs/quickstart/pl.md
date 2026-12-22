@@ -61,7 +61,8 @@ demoreel check
 ```
 
 Niczego nie nagrywa. Wypisuje `gotowe` albo podaje, czego brakuje, i
-polecenie, które to instaluje.
+polecenie, które to instaluje, albo informuje, że nie udało się tego ustalić, i
+dlaczego.
 
 **Aby go usunąć**, należy użyć menedżera pakietów:
 

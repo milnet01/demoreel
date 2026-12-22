@@ -61,7 +61,8 @@ Packman. Elija la opción que confía en ella siempre.
 demoreel check
 ```
 
-No graba nada. Dice `listo`, o indica qué falta y la orden que lo instala.
+No graba nada. Dice `listo`, o indica qué falta y la orden que lo instala,
+o dice que no se pudo saber y por qué.
 
 **Para quitarlo**, use su gestor de paquetes:
 
