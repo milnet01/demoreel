@@ -3054,9 +3054,10 @@ class PrivateBus:
     and carry the run's marks, which end_strays sweeps.
     """
 
-    def __init__(self, proc, address, folder):
+    def __init__(self, proc, address, folder, own_folder):
         self.proc = proc
         self.address = address
+        self.own_folder = own_folder  # made for this socket alone, or None
         # unix:dir= has the daemon answer unix:path=<folder>/<name>,guid=...,
         # the folder escaped as given and the name it picked plain, so the
         # socket is the folder as demoreel holds it, joined to that name.
@@ -3068,12 +3069,42 @@ class PrivateBus:
         which a daemon that had to be killed leaves behind."""
         end_process(self.proc)
         self.socket.unlink(missing_ok=True)
+        if self.own_folder is not None:
+            shutil.rmtree(self.own_folder, ignore_errors=True)
+
+
+# dbus-daemon refuses a socket path of more than 99 bytes, fewer than the
+# kernel's 108, and names its own socket "/dbus-" and ten characters.
+BUS_FOLDER_MOST = 99 - len("/dbus-0123456789")
+
+
+def short_bus_folder(folder):
+    """A new folder of ours under /tmp when `folder`'s path is too long to
+    hold a bus socket, as under a long XDG_RUNTIME_DIR (DEMO-0477); else None.
+    mkdtemp makes it at mode 0700, under a name nobody can plant first."""
+    if len(os.fsencode(folder)) <= BUS_FOLDER_MOST:
+        return None
+    try:
+        return tempfile.mkdtemp(prefix="demoreel-bus-", dir="/tmp")
+    except OSError:
+        return None  # dbus-daemon then refuses the long path, and says so
 
 
 def start_private_bus(env, base):
     """Start the run's own session bus in the folder of `base`, with `env`
     for what it starts; die if it does not start. Its log is `base`.bus.log."""
-    folder = Path(base).parent
+    own_folder = short_bus_folder(Path(base).parent)
+    try:
+        proc, address = start_bus_daemon(env, base, own_folder or Path(base).parent)
+    except BaseException:
+        if own_folder is not None:
+            shutil.rmtree(own_folder, ignore_errors=True)
+        raise
+    return PrivateBus(proc, address, own_folder or Path(base).parent, own_folder)
+
+
+def start_bus_daemon(env, base, folder):
+    """(the dbus-daemon, its address), with its socket in `folder`."""
     log = Path(f"{base}.bus.log")
     read_fd, write_fd = os.pipe()
     os.set_inheritable(write_fd, True)
@@ -3102,7 +3133,7 @@ def start_private_bus(env, base):
             + ("\n  " + tr("It said: {text}", text=said) if said else "")
             + "\n  " + tr("To let the app use your desktop's D-Bus instead, run "
                           "again with {option}.", option="--desktop-bus"))
-    return PrivateBus(proc, address, folder)
+    return proc, address
 
 
 def launch(a, command, width, height, base, displaylog, appout, sound):

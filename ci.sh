@@ -9449,6 +9449,19 @@ env DBUS_SESSION_BUS_ADDRESS="$caller_session" DBUS_SYSTEM_BUS_ADDRESS="$caller_
 }
 echo "the app had a private session bus, ended with the run, and no system bus; --desktop-bus gave both back"
 
+step "a long XDG_RUNTIME_DIR still gets the app a private session D-Bus"
+# DEMO-0477. The bus's socket was always in the state directory, and dbus-daemon
+# refuses a path past 99 bytes, so every record and shot failed at the start.
+long="$tmp/$(printf 'r%.0s' {1..90})"
+mkdir -m 700 "$long"
+XDG_RUNTIME_DIR="$long" ./demoreel shot -o "$tmp/longbus.png" -s 320x240 -- \
+    sh -c "echo \"\$DBUS_SESSION_BUS_ADDRESS\" >'$tmp/longbus.addr'; exec xclock" >/dev/null 2>"$tmp/longbus.err" || {
+    echo "a shot failed under a long XDG_RUNTIME_DIR:" >&2; cat "$tmp/longbus.err" >&2; exit 1; }
+sock=$(sed 's/^unix:path=//; s/,.*//' "$tmp/longbus.addr")
+[ -n "$sock" ] && [ ! -e "$(dirname "$sock")" ] || {
+    echo "the bus's own folder was left behind: '$sock'" >&2; exit 1; }
+echo "the bus was at $sock, and its folder went with the run"
+
 step "--steps reaches the app and keeps typed text off the command line"
 # DEMO-0025. -a puts typed text in demoreel's own command line, which any
 # local user can read for the whole run. --steps reads the same steps from a

@@ -114,6 +114,9 @@ A run's `--name` becomes file
 names there, so it takes plain letters, digits, dots, underscores and hyphens,
 and cannot start with a dot or a hyphen: it cannot leave that directory, and two
 names cannot share a file.
+Where that directory's path is too long for a socket, the app's private D-Bus
+socket goes in a new folder `/tmp/demoreel-bus-*` instead, made by `mkdtemp` at mode
+0700 under a random name, and removed when the run ends.
 
 The gate checks that a link or a file at that path is refused, which folder is
 chosen, and the names. It has one account, so another user's directory is a
