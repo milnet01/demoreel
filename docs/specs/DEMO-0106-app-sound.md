@@ -63,9 +63,10 @@ pactl load-module module-null-sink sink_name=<sink> \
       sink_properties=device.description=demoreel-<name>
 ```
 
-`<sink>` is `demoreel-<uid>-<ns>-<pid>-<token>`, where `<ns>` is the number
+`<sink>` is `demoreel-<uid>-ns<ns>-<pid>-<token>`, where `<ns>` is the number
 of the run's pid namespace (the inode of `/proc/self/ns/pid`, 0 where it
-cannot be read), and `<token>` is 16 hex characters from
+cannot be read). The letters `ns` stay: demoreel 1.0.0 reads digits there as
+a pid, and crashed on the namespace's number (DEMO-0488). `<token>` is 16 hex characters from
 `secrets.token_hex(8)`. The server does not make sink names
 unique: measured 2026-10-10, two loads of one name both succeeded and listed
 two sinks of that name. So after loading, the run lists the sinks
@@ -101,7 +102,7 @@ already ends the display.
 A run killed with SIGKILL runs no `finally`, and its sink stays loaded:
 measured 2026-10-10, a module whose loader was killed was still listed. So
 each run, before loading its own sink, unloads every module whose sink name
-starts `demoreel-<uid>-<ns>-`, with the run's own `<ns>`, and whose `<pid>`
+starts `demoreel-<uid>-ns<ns>-`, with the run's own `<ns>`, and whose `<pid>`
 is not a live process. A pid means nothing in another namespace, so a sink
 named in one is never touched (DEMO-0411). A sink named as before `<ns>` was
 added, `demoreel-<uid>-<pid>-<token>`, is judged by its `<pid>` alone, so an
@@ -233,7 +234,7 @@ template.
   launch, on `demoreel stop`, on Ctrl+C, or on SIGTERM or SIGHUP. A sink
   left by a SIGKILLed run is unloaded by the next run or by `check`.
   *Test:* ci.sh: after each of those exits, and after a `shot`, `pactl list short sinks` lists
-  no sink starting `demoreel-<uid>-<ns>-<pid>-` for that run's pid; after a
+  no sink starting `demoreel-<uid>-ns<ns>-<pid>-` for that run's pid; after a
   SIGKILL, it lists one until the next run, then none.
   *Breaks when:* the unload is missing from a `finally`, `launch`'s failure
   path, or the sweep.

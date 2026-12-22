@@ -8783,7 +8783,7 @@ is a front-end to the same recording engine, not a second one.
   Source: user-request-2026-09-25, changed user-request-2026-11-09.
   Blocked-by: DEMO-0362.
 
-- 📋 [DEMO-0488] **demoreel 1.0.0 and earlier crash while a newer demoreel is recording, because of its sound output name.**
+- ✅ [DEMO-0488] **demoreel 1.0.0 and earlier crash while a newer demoreel is recording, because of its sound output name.**
   Seen 2026-12-22: 1.0.0's sweep_sinks reads the number after
   "demoreel-<uid>-" as a pid. e04b38d (DEMO-0411) put the pid namespace
   there, and 4026531836 does not fit a pid, so os.kill raises

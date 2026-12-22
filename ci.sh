@@ -8899,7 +8899,7 @@ sound_step() {
 # The sinks a demoreel process loaded and still has, one name per line.
 run_sinks() {
     pactl list short sinks \
-        | awk -v p="demoreel-$(id -u)-$(stat -L -c %i /proc/self/ns/pid)-$1-" 'index($2, p) == 1 {print $2}'
+        | awk -v p="demoreel-$(id -u)-ns$(stat -L -c %i /proc/self/ns/pid)-$1-" 'index($2, p) == 1 {print $2}'
 }
 # Wait until the run named $1, with pid $2, is recording. The pid matters:
 # every run leaves its state file behind, so the last run's says "recording"
@@ -8974,7 +8974,7 @@ chmod +x "$tmp/tones.sh"
 cat >"$tmp/watch-sinks.py" <<'PY'
 import json, os, subprocess, sys, time
 run, pidfile = int(sys.argv[1]), sys.argv[2]
-prefix = f"demoreel-{os.getuid()}-{os.stat('/proc/self/ns/pid').st_ino}-{run}-"
+prefix = f"demoreel-{os.getuid()}-ns{os.stat('/proc/self/ns/pid').st_ino}-{run}-"
 ours, seen, wrong = None, set(), set()
 # A stream between connecting and being routed, or after it lets go, is
 # listed on PulseAudio's "no sink" index, PA_INVALID_INDEX. It plays nowhere,
@@ -12184,7 +12184,7 @@ fi
 # DEMO-0392, DEMO-0391, DEMO-0411, in-process: a state path that is not UTF-8,
 # a pidfd past 1023, and a sink named in another pid namespace.
 python3 - <<'SWEEPPY'
-import fcntl, importlib.machinery, importlib.util, os, resource, signal, subprocess, sys, time
+import fcntl, importlib.machinery, importlib.util, os, re, resource, signal, subprocess, sys, time
 from pathlib import Path
 loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
 d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
@@ -12245,9 +12245,9 @@ dead.wait()
 ours = d.pid_namespace()
 other = ours + 1
 modules = "\n".join([
-    f"11\tmodule-null-sink\tsink_name={d.SINK_PREFIX}{other}-{dead.pid}-{'a' * 16}",
-    f"12\tmodule-null-sink\tsink_name={d.SINK_PREFIX}{ours}-{dead.pid}-{'b' * 16}",
-    f"13\tmodule-null-sink\tsink_name={d.SINK_PREFIX}{ours}-{os.getpid()}-{'c' * 16}",
+    f"11\tmodule-null-sink\tsink_name={d.SINK_PREFIX}ns{other}-{dead.pid}-{'a' * 16}",
+    f"12\tmodule-null-sink\tsink_name={d.SINK_PREFIX}ns{ours}-{dead.pid}-{'b' * 16}",
+    f"13\tmodule-null-sink\tsink_name={d.SINK_PREFIX}ns{ours}-{os.getpid()}-{'c' * 16}",
     # The name a demoreel from before DEMO-0411 gave, which no run else unloads.
     f"14\tmodule-null-sink\tsink_name={d.SINK_PREFIX}{dead.pid}-{'d' * 16} sink_properties=x",
 ])
@@ -12264,6 +12264,23 @@ except Exception as exc:  # noqa: BLE001
     failed.append(f"sweep_sinks raised {exc!r}")
 if unloaded != ["12", "14"]:
     failed.append(f"sweep_sinks unloaded {unloaded}, not just the dead runs of this namespace")
+
+# DEMO-0488. 1.0.0 reads digits after the prefix as a pid, and a namespace's
+# number overflowed its os.kill, so it crashed while this demoreel recorded.
+loaded = []
+def pactl_loading(*args):
+    if args[0] == "load-module":
+        loaded.append(args[2])
+        return "15\n"
+    if args[:3] == ("list", "short", "sinks"):
+        return "".join(f"1\t{one.removeprefix('sink_name=')}\tx\n" for one in loaded)
+    return ""
+d.pactl = pactl_loading
+d.load_sink("gate")
+if len(loaded) != 1 or not loaded[0].startswith(f"sink_name={d.SINK_PREFIX}"):
+    failed.append(f"load_sink loaded {loaded}, not one sink of this user's")
+elif re.search(rf"(?:^|\s)sink_name={re.escape(d.SINK_PREFIX)}(\d+)-", loaded[0]):
+    failed.append(f"demoreel 1.0.0 reads a pid in {loaded[0]}")
 
 if failed:
     print("\n".join(failed), file=sys.stderr)
