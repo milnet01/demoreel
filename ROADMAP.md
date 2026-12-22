@@ -8621,10 +8621,14 @@ is a front-end to the same recording engine, not a second one.
   Kind: perf.
   Source: user-request-2026-10-16.
 
-- 📋 [DEMO-0264] **The recording window: count the clicks for each common task, check the menus flow, and every option is easy to find.**
+- ✅ [DEMO-0264] **The recording window: count the clicks for each common task, check the menus flow, and every option is easy to find.**
   Record a common task in the fewest clicks; set a target count per
   task and meet it. Menus follow the order a user works in. Every
   feature can be found within two steps, or by searching for it.
+  2026-12-22: recording an installed application and opening its video
+  takes four clicks, from six; adding a step two, from three; recording
+  the same app again one, as before. DEMO-0086 INV-16 holds the counts.
+  Not tried with a real screen reader.
   **Layman:** Recording from the window takes as few clicks as possible, and nothing is hidden in a menu nobody would look in.
   Kind: ux.
   Source: user-request-2026-10-16.
