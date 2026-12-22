@@ -59,6 +59,14 @@ have. [Quick start](#quick-start) goes further. If you would rather press
 buttons, `demoreel window` does the same in a window — see
 [The window](#the-window).
 
+**This page describes the next version, 1.1.0.** The latest release is 1.0.0.
+It does not have `demoreel window` or its applications menu entry,
+`--events`, `--desktop-bus` or packages for Fedora 45, and some limits given
+here are new. [CHANGELOG.md](CHANGELOG.md) lists every difference under
+*Unreleased*, and
+[1.0.0's own page](https://github.com/milnet01/demoreel/blob/v1.0.0/README.md)
+describes what you can install today.
+
 ## What you get
 
 One `.mp4` file. Just the app, filling the frame. Or, with `demoreel shot`, one
@@ -68,16 +76,18 @@ then be cut, joined to others and given a line of text — see
 
 The video is **silent** unless you ask for the app's own sound with
 `--audio` — see [`--audio`](#--audio-the-apps-own-sound). Either way, the app's
-sound never plays on your speakers. A film made from recordings keeps their
+sound never plays on your speakers, as long as the `pactl` program is there
+(see [Install](#install)). A film made from recordings keeps their
 sound, and can have one music track under it and sounds at chosen moments —
 see [Sound and music](#sound-and-music).
 
 ## Install
 
 From 0.9.0 on, every release carries a package for Debian, Ubuntu, Fedora,
-openSUSE and Arch. The package brings the programs demoreel drives from your
-distro's own repositories, and installs the manual page, tab completion and
-an entry in your applications menu that opens [the window](#the-window).
+openSUSE and Arch. The package brings the programs demoreel needs to record,
+from your distro's own repositories; sound needs one more, under **For sound** below.
+It installs the manual page, tab completion (the Tab key finishes a command for
+you) and an entry in your applications menu that opens [the window](#the-window).
 For any other distro, see [Install from source](#install-from-source).
 
 **To get each new version with your system's updates**, add demoreel's
@@ -90,7 +100,7 @@ under [Install from the Build Service](#install-from-the-build-service).
 **1. Download the package for your distro** from the
 [latest release](https://github.com/milnet01/demoreel/releases/latest): the
 `.deb` for Debian and Ubuntu, the `.rpm` for Fedora and openSUSE, or the
-`PKGBUILD` for Arch.
+`PKGBUILD`, Arch's build recipe.
 
 **2. Install it.** In the folder you downloaded it to, one line for your
 distro:
@@ -110,7 +120,8 @@ The package is not signed, which is why openSUSE needs
 `--allow-unsigned-rpm`.
 
 **On openSUSE and Fedora, the distro's own ffmpeg cannot write the video.** It
-leaves out the H.264 encoder, libx264. Take ffmpeg from Packman on openSUSE,
+leaves out libx264, the part that writes H.264, the usual kind of web video.
+Take ffmpeg from Packman on openSUSE,
 or from RPM Fusion on Fedora:
 
 ```sh
@@ -218,7 +229,7 @@ is still starting up, `stop` waits until it is recording and then stops it, so
 you always get a video. `stop` then waits for the video to be finished and
 checked, and prints its path. If the run fails,
 before it records or after it is stopped, `stop` prints no path and exits with
-an error.
+an error. With only one recording running, `demoreel stop` needs no name.
 
 **Ctrl+C does the same for a run in the foreground.** Leave off the `&`, press
 Ctrl+C when you have enough, and the video is finished, checked and its path
@@ -321,7 +332,7 @@ screen, takes no `-n` name, and can run beside recordings.
 # see where the picture stops changing in each clip
 demoreel motion intro.mp4
 
-# make the film: a script on standard input, one scene per line
+# make the film: the script is typed between the two EOF marks, one scene per line
 demoreel edit - -o film.mp4 <<'EOF'
 clip intro.mp4 from 2 to 29.8 fade-in 1
   text "Opening a file" from 3 to 6
@@ -348,19 +359,21 @@ What they share:
 - **Without `-o`, a command writes to the current folder**, named after the
   file it works from and the time, like `demo-20261030-143000.mp4`. `join` is
   named after its first video, `edit` after its script, or `film` for a script
-  on standard input, and `card` after its picture, or `card` if it has none. A
+  typed or piped in instead of a file, and `card` after its picture, or `card` if it has none. A
   name already taken gets a number, so nothing is written over. A picture is a
   `.png`, and `thumbnail`'s a `.jpg`.
 - **`-o` may not be one of the files being read.** A command never writes over
   its own input.
 - **Every command that writes a video writes an H.264 `.mp4` with its index
-  at the front**, and `-o` must end in `.mp4`; any other ending is refused. So
+  at the front**, so a web page can start playing it before it has all arrived,
+  and `-o` must end in `.mp4`; any other ending is refused. So
   one command's output can be another's input. A clip keeps its own sound; a
   film with no sound in its clips and no music has no sound track at all.
   A film keeps no tags or chapters from the files it is made from.
-- **stdout carries the finished path and nothing else**, as with `record`.
-  `motion` writes no file, so its report is what it prints there. Everything
-  else these commands say goes to stderr.
+- **The normal output (stdout) carries the finished path and nothing else**, as
+  with `record`, so a script can capture the path alone. `motion` writes no
+  file, so its report is what it prints there. Everything else these commands
+  say goes to the error output (stderr).
 - **Times are in seconds and may have a fraction**: `29.8`. A time in a clip is
   counted from the start of that clip's own file, so the numbers `motion`
   prints can be used as they are. `motion` prints a time to a thousandth of a
@@ -674,8 +687,9 @@ music theme.ogg level -32 fade-out 4
   Repeating holds the whole file's sound in memory, about 23 MB a minute, so
   music that would take more than a quarter of the machine's memory is refused
   unless it is at least as long as the film.
-- `level -30` — the level the music averages in the film, in dB below full
-  scale, between `-60` and `0`. It is `-30` unless given: low enough to sit
+- `level -30` — the level the music averages in the film, in decibels
+  (dB) below the loudest a file can hold, between `-60` and `0`; further below
+  0 is quieter. It is `-30` unless given: low enough to sit
   under an app's own sound. demoreel measures the file first and turns it to
   that level, whatever its own loudness. The level is an average over the
   whole file, so music with long quiet stretches sounds louder than the number
@@ -770,9 +784,9 @@ demoreel card -o title.mp4 -d 3 --like demo.mp4 --text 'Saving a file'
   `--no-sound` adds that and cuts nothing.
 
 A text's `font`, `colour`, `outline`, `shadow`, `band`, `at`, `x`, `y` and its
-own fades are the script's alone, and so is a `ring`. A shortcut sets a text's words, times and size. So are
-`normalise`, `level` lines and a clip's `volume`, `speed`, `hold`, `window`
-and `background`.
+own fades are the script's alone, and so are a `ring`, `normalise`, `level` lines and a clip's `volume`,
+`speed`, `hold`, `window` and `background`. A shortcut sets a text's words,
+times and size.
 
 Chaining shortcuts encodes the picture once per step. For more than one step,
 write the script.
@@ -816,8 +830,8 @@ still: 29.800 to 37.500 (7.700)
   video, and its length is in brackets. No such stretch, no such line.
 
 `--from` and `--to` look at part of the video; the times printed are still
-times in the file. `--json` prints the same report as one JSON object, for a
-script:
+times in the file. `--json` prints the same report as one JSON object, a
+format programs read:
 
 ```json
 {"duration": 37.5, "frames": 1125, "new_frames": 412,
@@ -977,7 +991,7 @@ you would only find out by watching it.
 | `--gpu` | For apps that need the graphics card. |
 | `--audio` | Put the app's own sound in the video. Off by default. `record` only. |
 | `--desktop-bus` | Let the app use your desktop's D-Bus. Off by default: the app gets a bus of its own and none to the system, so a file dialog cannot show your drives. |
-| `--region` | Keep only one rectangle of the picture, as `x,y,w,h`. `shot` only; see [Taking a picture](#taking-a-picture). `motion` takes it too, to look at one rectangle of a video. |
+| `--region` | Keep only one rectangle of the picture, as `x,y,w,h`. Not for `record`: `shot` takes it, see [Taking a picture](#taking-a-picture), and `motion` and `sheet` take it to look at one rectangle of a video. |
 | `--startup-timeout` | How long to wait for the app's window to appear. |
 | `--events` | For a program that drives the run, such as `demoreel window`. stdout then carries one JSON object per line instead of the bare path: `note`, `recording`, `time`, `finishing`, and last `done` with the `path`, or `error`. A `note` or `error` holds its message as `text`, as stderr shows it. `record` only. |
 
@@ -1027,7 +1041,7 @@ the recording is going. A step with a word too many is refused, not cut short:
 - `type hello there` — type some text. Everything after `type` and one space is
   typed exactly as written, quotes and spaces included. Only your own shell's
   quoting around the whole step is removed.
-- `key Return` — press a key
+- `key Return` — press a key, or keys together, as in `key ctrl+s`
 - `hold w 3` — hold a key down for three seconds, for an app that moves while
   a key is held. It is let go however the step ends, a stop included, unless
   the display itself has stopped answering.
@@ -1694,13 +1708,13 @@ README. It marks each present or missing, so run it before the work and again
 after. Without a command it checks every command that already takes the
 option.
 
-**Two of its steps only run where the machine can run them.** One records
+**Some of its steps only run where the machine can run them**, and each says
+why when it skips. Two matter most. One records
 `--gpu -- vkcube` and needs a graphics card with `cage`, `Xwayland`,
 `wf-recorder` and `wlr-randr`, and an ffmpeg library under `wf-recorder` that
 has libx264; another
 records a real Flatpak, with no flags and with the three, and needs that
-application installed. Both print why
-they skipped otherwise, and both skip on GitHub — so the checks GitHub runs
+application installed. Both skip on GitHub — so the checks GitHub runs
 still cover the ordinary backend alone. And a green step is not the same as a
 good recording: the check can tell a flat colour from a picture, nothing more,
 so a change to either path is still worth *looking* at.
@@ -1711,8 +1725,7 @@ cores. On a machine with eight cores or more, that copy runs beside the other
 checks on four cores of its own; with fewer, it is the last step. A pass on this machine's newer ffmpeg once failed on GitHub's older one,
 and this step is what catches that before a push. Build its image once with
 `./ci.sh --parity-build` (it needs `podman`). Without the image the gate still
-runs, and its last line says the Ubuntu step was skipped rather than that all
-checks passed.
+runs, and its last line counts the Ubuntu step as a skipped part.
 
 It runs before a push, once you have turned on the hook this repository ships.
 Do this after cloning:
@@ -1728,7 +1741,8 @@ commits that will go red.
 
 A documentation-only push runs `./ci.sh --docs` instead — the gate-wiring check,
 the flag check, the check that every `--help` example parses, the check that
-the man page names every option, and the readability check, not nothing. `./ci.sh --docs-glob` is
+the man page names every option, the readability check, and the checks of the
+install lines and the language pages among others. `./ci.sh --docs-glob` is
 the only definition of what counts as documentation here, and the gate fails in
 *both* modes if the local git config has drifted from it. That check runs before
 the documentation mode exits, deliberately: the glob is what selects the mode,

@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=488 -->
+<!-- ants-roadmap-id-high-water: DEMO=489 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -8797,6 +8797,14 @@ is a front-end to the same recording engine, not a second one.
   **Layman:** On a computer with both an old and a new demoreel, the old one crashes whenever the new one is recording.
   Kind: fix.
   Source: found-2026-12-22.
+
+- 📋 [DEMO-0489] **At the 1.1.0 release, take out README's paragraph saying the page describes the next version.**
+  README § In plain words ends with a paragraph naming what 1.0.0 lacks,
+  added 2026-12-22 because main's README describes 1.1.0. It is false from the
+  moment 1.1.0 is out: remove it in the release commit.
+  **Layman:** The page tells readers which features are not out yet; that note must go when they are.
+  Kind: doc.
+  Source: in-session-2026-12-22.
 
 ## 1.2.0 — Point at it, or hide it
 
