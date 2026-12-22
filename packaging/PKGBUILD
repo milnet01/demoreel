@@ -10,6 +10,8 @@ url='https://github.com/milnet01/demoreel'
 license=(MIT)
 # A script has nothing to strip or debug.
 options=(!strip !debug)
+# The .deb and the .rpm list their own, which differ on purpose: the table in
+# docs/specs/DEMO-0068-linux-packages.md § 4.2 holds all three side by side.
 depends=(python xorg-server-xvfb xorg-xauth xdotool ffmpeg dbus fontconfig ttf-font)
 optdepends=('cage: --gpu, for apps that need the graphics card'
             'xorg-xwayland: --gpu'

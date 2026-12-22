@@ -25,8 +25,10 @@ src=$(cd "$(dirname "$0")/.." && pwd)
 prefix=${PREFIX:-/usr/local}
 root="${DESTDIR:-}$prefix"
 
-# Every file but the catalogs: source, place under the prefix, mode. Install
-# and --uninstall both read this list, so the two cannot drift apart.
+# Every file but the catalogs: source, place under the prefix, mode.
+# --uninstall reads it only where there is no manifest (below). demoreel.spec's
+# %files names these places again, so a change here needs one there: rpmbuild
+# fails on a file only one of the two has.
 files=(
     "demoreel                  share/demoreel/demoreel                     755"
     "demoreel.1                share/man/man1/demoreel.1                   644"

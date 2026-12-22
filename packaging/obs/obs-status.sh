@@ -51,8 +51,9 @@ if [ "$waiting" != 0 ] || ! grep -qw -- "$package" <<<"$results"; then
     echo "obs-status: timed out with builds pending" >&2
     failed=1
 fi
-# Each target in targets must have built. A row excluded or disabled counts only
-# when it is not one of them, and a target with no row is not done.
+# Each target in targets must have built, so one that is excluded, disabled or
+# has no row fails the run. An excluded or disabled row for a repository not in
+# targets is ignored.
 targets=$(awk '$1 !~ /^(#|$)/ { print $1 }' "$(dirname "$0")/targets")
 while read -r repo arch pkg status _; do
     [ "${pkg:-}" = "$package" ] || continue

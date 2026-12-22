@@ -1,6 +1,7 @@
 # Every distro version OBS builds demoreel for
 # (docs/specs/DEMO-0068-linux-packages.md § 4.7). obs-setup.sh makes the OBS
-# project's repositories from this file, and ./ci.sh --obs-check tests each.
+# project's repositories from this file, obs-status.sh fails unless each one
+# built, and ./ci.sh --obs-check tests each.
 #
 # Six fields: the OBS repository name, the <project>/<repository> it builds
 # against, the container image --obs-check tests it in, its package manager,

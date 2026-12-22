@@ -51,6 +51,8 @@ tag=v$v
 # comes inside the release's tarball, so it is the tag's already.
 git -C "$root" rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null \
     || die "__version__ is $v, and there is no tag $tag"
+# This is the one list of them: the staging below reads copies made from it,
+# so a file left off it is not there to stage. demoreel-rpmlintrc is optional.
 shipped=(packaging/demoreel.spec packaging/debian-control packaging/obs/debian
          packaging/obs/demoreel.dsc packaging/obs/demoreel-rpmlintrc)
 drift=$(git -C "$root" diff --name-only "$tag" -- "${shipped[@]}"
@@ -68,7 +70,8 @@ if $check_records; then
 fi
 
 stage=$(mktemp -d)
-trap 'rm -rf "$stage"' EXIT
+recipes=$(mktemp -d)
+trap 'rm -rf "$stage" "$recipes"' EXIT
 tarball=demoreel-$v.tar.gz
 if [ -n "$from" ]; then
     cp "$from/$tarball" "$from/PKGBUILD" "$stage/"
@@ -99,22 +102,27 @@ else
     done
 fi
 
+for f in "${shipped[@]}"; do
+    [ ! -e "$root/$f" ] || (cd "$root" && cp -R --parents "$f" "$recipes/")
+done
+packaging=$recipes/packaging
+
 # The .rpm recipe, with the version it otherwise gets from rpmbuild --define.
-{ printf '%%define ver %s\n' "$v"; cat "$root/packaging/demoreel.spec"; } > "$stage/demoreel.spec"
+{ printf '%%define ver %s\n' "$v"; cat "$packaging/demoreel.spec"; } > "$stage/demoreel.spec"
 # Optional, and absent on purpose: openSUSE's rpmlint scores the package
 # below its limit without one (DEMO-0068 loop log, row impl-obs).
-[ -e "$root/packaging/obs/demoreel-rpmlintrc" ] \
-    && cp "$root/packaging/obs/demoreel-rpmlintrc" "$stage/"
+[ -e "$packaging/obs/demoreel-rpmlintrc" ] \
+    && cp "$packaging/obs/demoreel-rpmlintrc" "$stage/"
 
 # The .deb recipe. Its control file is written from debian-control, so the
 # dependency list has one home; the changelog and .dsc get their version here.
-field() { sed -n "s/^$1: //p" "$root/packaging/debian-control"; }
+field() { sed -n "s/^$1: //p" "$packaging/debian-control"; }
 maintainer=$(field Maintainer)
 date=$(git -C "$root" log -1 --format=%aD "$tag")
 fill() { sed -e "s|@VERSION@|$v|g" -e "s|@MAINTAINER@|$maintainer|g" -e "s|@DATE@|$date|g" "$1"; }
 mkdir "$stage/debian"
-cp -R "$root/packaging/obs/debian/." "$stage/debian/"
-fill "$root/packaging/obs/debian/changelog" > "$stage/debian/changelog"
+cp -R "$packaging/obs/debian/." "$stage/debian/"
+fill "$packaging/obs/debian/changelog" > "$stage/debian/changelog"
 {
     printf 'Source: demoreel\n'
     printf '%s: %s\n' Section "$(field Section)" Priority "$(field Priority)" \
@@ -128,11 +136,11 @@ fill "$root/packaging/obs/debian/changelog" > "$stage/debian/changelog"
     awk '/^(Package|Architecture|Section|Depends|Recommends): /
          /^Description: / { d = 1; print; next }
          d && /^ / { print; next }
-         { d = 0 }' "$root/packaging/debian-control"
+         { d = 0 }' "$packaging/debian-control"
 } > "$stage/debian/control"
 tar -C "$stage" -czf "$stage/debian.tar.gz" debian
 rm -r "$stage/debian"
-fill "$root/packaging/obs/demoreel.dsc" > "$stage/demoreel.dsc"
+fill "$packaging/obs/demoreel.dsc" > "$stage/demoreel.dsc"
 
 if $dry; then
     rm -rf "$workdir/staged" && mkdir -p "$workdir" && cp -R "$stage" "$workdir/staged"

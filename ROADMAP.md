@@ -1666,7 +1666,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Debt; batch O4).
   Lanes: finishing/film.
 
-- 📋 [DEMO-0466] **Packaging: file lists kept by hand in two places and headers that name the wrong readers.**
+- ✅ [DEMO-0466] **Packaging: file lists kept by hand in two places and headers that name the wrong readers.**
   Review type: Debt. Severity: other. Batch: O5.
   - packaging/obs/obs-submit.sh:54 (MEDIUM) - the shipped list and the
   staging steps (96-128) are two hand-kept lists of one file set (they
@@ -1685,12 +1685,15 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Verified: every quoted line found at the cited line (scripted check
   over all readability cites); premises as marked in the report. targets
   header read in this session.
+  Shipped (2026-12-22): obs-submit.sh stages from copies made from its
+  shipped list, so a file left off it stops the script; the comments in
+  install.sh, targets, obs-status.sh and PKGBUILD name the right readers.
   **Layman:** Some packaging files keep the same list in two places or describe themselves wrongly.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch O5).
   Lanes: packaging/release chain.
 
-- 📋 [DEMO-0467] **The pre-push hook's choice of full or docs-only gate is implicit and its rule sits far from its code.**
+- ✅ [DEMO-0467] **The pre-push hook's choice of full or docs-only gate is implicit and its rule sits far from its code.**
   Review type: Debt. Severity: other. Batch: O5.
   - .githooks/pre-push:106 - any --docs-mode answer other than --docs
   silently becomes the full gate; no comment.
@@ -1703,6 +1706,9 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   sits about 60 lines from the code it governs.
   Raised by: review-readability (4-review-readability.md).
   Verified: code read at pre-push 55-117.
+  Shipped (2026-12-22): the hook says that only the answer --docs shortens
+  the run and that one decision covers the whole push; it passes no empty
+  argument; the rule on whose ci.sh runs sits beside its code.
   **Layman:** The script that runs before a push decides how much to check in ways that are not written down.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch O5).

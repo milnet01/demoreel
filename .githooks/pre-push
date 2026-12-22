@@ -26,16 +26,14 @@ cd "$(git rev-parse --show-toplevel)"
 # git feeds one line per ref: <local ref> <local sha> <remote ref> <remote sha>.
 # The commits are tested from that range, never from the working tree: the two
 # are the same only when the tree is clean, and an uncommitted fix turns the run
-# green for commits that will go red. The same goes for what decides the run:
-# nothing below reads the working tree's ci.sh, so an uncommitted delete, chmod
-# or edit of it changes nothing. --no-renames, or a rename lists only its new
-# name, and moving code to a .md reads as documentation. --diff-merges, or a
-# merge's own edits are listed nowhere.
+# green for commits that will go red. --no-renames, or a rename lists only its
+# new name, and moving code to a .md reads as documentation. --diff-merges, or
+# a merge's own edits are listed nowhere.
 ZERO=0000000000000000000000000000000000000000
 changed=""
 tips=()
 ranges=()
-unresolved=false
+unresolved=false    # a ref whose changed paths could not be listed
 
 while read -r _lref lsha _rref rsha; do
     [ "$lsha" = "$ZERO" ] && continue          # deleting a ref pushes no content
@@ -95,24 +93,31 @@ for i in "${!tips[@]}"; do
             say "  see, in a checkout of ${tip:0:12}: gitleaks git --redact --log-opts=\"$range\" ."
             exit 1; }
     fi
+    # From here every ci.sh is the tip's own, never the working tree's, so an
+    # uncommitted delete, chmod or edit of it changes nothing.
     if ! git cat-file -e "$tip:ci.sh" 2>/dev/null; then
         say "no ci.sh at ${tip:0:12} — nothing to run"
         cleanup
         worktree=""
         continue
     fi
-    # The tip's own ci.sh owns the glob AND the matching, so this hook only hands
-    # it the paths -- the same division the GitHub workflow uses. Anything we
-    # could not resolve runs the full gate: a wrong guess here must cost time,
-    # never coverage.
+    # Full gate or documentation only. ci.sh owns the glob AND the matching, so
+    # this hook only hands it the paths -- the same division the GitHub workflow
+    # uses. $changed and $unresolved cover every ref in the push, so code on one
+    # ref gives each tip the full gate. Only the answer --docs shortens the run:
+    # no paths, a ref unresolved, a --docs-mode that failed and any other answer
+    # all run the full gate. A wrong guess here must cost time, never coverage.
     mode=""
     if ! $unresolved && [ -n "${changed//[$'\n' ]/}" ]; then
         mode=$(cd "$worktree" && printf '%s' "$changed" | ./ci.sh --docs-mode) || mode=""
     fi
-    [ "$mode" = --docs ] || mode=""
-    [ -n "$mode" ] && say "documentation-only push — running ./ci.sh $mode"
+    gate=(./ci.sh)
+    if [ "$mode" = --docs ]; then
+        gate+=(--docs)
+        say 'documentation-only push — running ./ci.sh --docs'
+    fi
     say "gating ${tip:0:12}"
-    if ! ( cd "$worktree" && ./ci.sh "$mode" ); then
+    if ! ( cd "$worktree" && "${gate[@]}" ); then
         say "gate FAILED on ${tip:0:12} — push aborted"
         say '  fix it. Bypassing a gate that failed needs a deliberate decision.'
         exit 1
