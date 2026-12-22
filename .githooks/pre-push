@@ -32,12 +32,15 @@ cd "$(git rev-parse --show-toplevel)"
 ZERO=0000000000000000000000000000000000000000
 changed=""
 tips=()
+refs=()
 ranges=()
 unresolved=false    # a ref whose changed paths could not be listed
 
-while read -r _lref lsha _rref rsha; do
+while read -r _lref lsha rref rsha; do
     [ "$lsha" = "$ZERO" ] && continue          # deleting a ref pushes no content
-    tips+=("$lsha")
+    # An annotated tag's own id is not its commit's.
+    tips+=("$(git rev-parse --verify --quiet "$lsha^{commit}" || echo "$lsha")")
+    refs+=("$rref")
     if [ "$rsha" = "$ZERO" ]; then
         # A branch the remote has never seen has no "since" to diff against.
         ranges+=("$lsha --not --remotes")
@@ -67,6 +70,12 @@ command -v gitleaks >/dev/null || {
 # A detached worktree, not a stash: `git stash` exits 0 having stashed nothing
 # when there was nothing to stash, so a hook cannot tell a clean tree from a
 # failed one.
+# On disk, not in /tmp: /tmp is RAM on the machine this was written on, and
+# the gate's worktree holds the whole tree while its checks run.
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/demoreel-pre-push
+mkdir -p "$cache"
+# The commits whose gate passed here, one "full SHA" or "docs SHA" a line.
+passed=$cache/passed
 worktree=""
 cleanup() {
     # A failed `git worktree add` leaves the mktemp folder but no worktree.
@@ -78,10 +87,7 @@ trap cleanup EXIT
 
 for i in "${!tips[@]}"; do
     tip=${tips[$i]} range=${ranges[$i]}
-    # On disk, not in /tmp: /tmp is RAM on the machine this was written on, and
-    # the gate's worktree holds the whole tree while its checks run.
-    mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}/demoreel-pre-push"
-    worktree=$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/demoreel-pre-push/gate.XXXXXX")
+    worktree=$(mktemp -d "$cache/gate.XXXXXX")
     git worktree add --detach --quiet "$worktree" "$tip"
     # A secret must never reach a remote, whatever the gate would have said.
     # Scanned from the tip's own worktree: gitleaks reads .gitleaks.toml and
@@ -112,16 +118,31 @@ for i in "${!tips[@]}"; do
         mode=$(cd "$worktree" && printf '%s' "$changed" | ./ci.sh --docs-mode) || mode=""
     fi
     gate=(./ci.sh)
+    kind=full
     if [ "$mode" = --docs ]; then
         gate+=(--docs)
-        say 'documentation-only push — running ./ci.sh --docs'
+        kind=docs
     fi
+    # Not again on a commit that passed: a branch and a tag pushed together, or
+    # a tag pushed later, which names no changed file and so asks for the full
+    # gate (DEMO-0486). A tag takes either pass, since it adds nothing to what
+    # its commit's own push was gated for; a branch needs the gate it asks for.
+    enough="full|$kind"
+    [[ ${refs[$i]} != refs/tags/* ]] || enough="full|docs"
+    if grep -qxE "($enough) $tip" "$passed" 2>/dev/null; then
+        say "${tip:0:12} passed the gate here already — not run again"
+        cleanup
+        worktree=""
+        continue
+    fi
+    [ "$kind" = full ] || say 'documentation-only push — running ./ci.sh --docs'
     say "gating ${tip:0:12}"
     if ! ( cd "$worktree" && "${gate[@]}" ); then
         say "gate FAILED on ${tip:0:12} — push aborted"
         say '  fix it. Bypassing a gate that failed needs a deliberate decision.'
         exit 1
     fi
+    echo "$kind $tip" >> "$passed"
     cleanup
     worktree=""
 done

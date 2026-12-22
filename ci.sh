@@ -7545,6 +7545,8 @@ chain_obs_checks() {
 # the mode decision itself, in this very ci.sh.
 chain_hook_checks() {
     local at=$1 hook=$PWD/.githooks/pre-push repo=$1/repo gate_log=$1/gate.log base out rc
+    # The hook keeps its worktrees and its list of passed commits there.
+    local -x XDG_CACHE_HOME=$1/cache
     step "a rename to documentation is not a documentation-only change"
     mkdir -p "$repo/.githooks"
     git init -q --bare "$at/origin.git"
@@ -7699,6 +7701,35 @@ FAKESCAN
     rc=0
     out=$(cd "$at/linked" && PATH="$at:$PATH" GATE_LOG=$gate_log git push origin main 2>&1) || rc=$?
     chain_gate_ran "a push from a linked worktree of another branch" full
+
+    # DEMO-0486. A commit that passed is not gated again: for a branch and a tag
+    # pushed together, or for a tag pushed after it. One that never ran is.
+    chain_gated() {  # what, how many gate runs the push should have made
+        [ "$rc" = 0 ] && [ "$(($(wc -l < "$gate_log") - base))" = "$2" ] || {
+            echo "FAIL: $1: wanted exit 0 and $2 gate runs, got exit $rc and $(($(wc -l < "$gate_log") - base)):" >&2
+            echo "$out" >&2; exit 1; }
+        echo "gate runs, $2: $1"
+    }
+    chain_commit code.sh
+    (cd "$repo" && git tag -a -m together together)
+    base=$(wc -l < "$gate_log")
+    chain_push main together
+    chain_gated "a branch and an annotated tag at one commit" 1
+    (cd "$repo" && git tag later)
+    base=$(wc -l < "$gate_log")
+    chain_push later
+    chain_gated "a tag alone on a commit that passed" 0
+    chain_commit notes.md
+    chain_push main
+    (cd "$repo" && git tag words)
+    base=$(wc -l < "$gate_log")
+    chain_push words
+    chain_gated "a tag alone on a commit that passed as documentation" 0
+    chain_commit code.sh
+    (cd "$repo" && git push -q --no-verify origin main && git tag unproven)
+    base=$(wc -l < "$gate_log")
+    chain_push unproven
+    chain_gated "a tag alone on a commit pushed with no gate" 1
 
     # What must stop a push, and what must not.
     (cd "$repo" && touch fail-the-gate && git add fail-the-gate && git commit -qm fail)
