@@ -9480,6 +9480,20 @@ got=$(cat "$tmp/steps.txt" 2>/dev/null || true)
 }
 echo "--steps typed its text, and the text was not in the process list"
 
+step "--steps reads a bounded file"
+# DEMO-0476. The file or standard input was read whole, so /dev/zero took
+# memory until it ran out.
+for from in /dev/zero -; do
+    rc=0
+    ( ulimit -v 2000000; timeout --foreground 30 ./demoreel record -n "${GATE_RUN}zero" \
+        -o "$tmp/zero.mp4" --steps "$from" -- xclock ) \
+        < <(head -c 3000000 /dev/zero) >/dev/null 2>"$tmp/zero.err" || rc=$?
+    [ "$rc" = 1 ] && grep -q "could not read the steps file $from: File too large" "$tmp/zero.err" || {
+        echo "--steps $from ended with exit $rc, not a refusal of its size:" >&2
+        tail -3 "$tmp/zero.err" >&2; exit 1; }
+done
+echo "an endless file and 3 MB on standard input were refused"
+
 step "a window title that is not UTF-8 does not end the run"
 # DEMO-0094. xdotool prints a title as its bytes, and a Latin-1 WM_NAME failed
 # to decode as text, which ended the run in a traceback (measured: getwindowname

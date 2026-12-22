@@ -970,7 +970,7 @@ you would only find out by watching it.
 | `-r`, `--framerate` | Frames per second, above zero. |
 | `-n`, `--name` | A name for this run, so `demoreel stop` knows which one you mean. Up to 64 plain letters, digits, dots, underscores and hyphens, starting with a letter, a digit or an underscore. |
 | `-a`, `--action` | A scripted step. Repeat it; they run in order. |
-| `--steps` | Read the scripted steps from a file, one per line, or from standard input with `--steps -`. Use it instead of `-a` when a step types something private. |
+| `--steps` | Read the scripted steps from a file, one per line, or from standard input with `--steps -`, up to 1 MB. Use it instead of `-a` when a step types something private. |
 | `--cursor` | Draw the mouse pointer. Off by default, because with no scripted clicks it just sits in the corner. Not available with `record --gpu`. |
 | `--app-log` | Save what the app printed to a file. Another user's link or file on the path is refused; `/dev/null` and a pipe of your own work. |
 | `--settle` | Wait for the app to draw something before starting to record. |

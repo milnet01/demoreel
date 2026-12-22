@@ -1498,14 +1498,32 @@ def parse_step(spec):
     return verb, {"keys": args, "at": None}
 
 
+def read_limited(path, limit):
+    """The bytes of a file the caller named, or of stdin for `-`; None if there
+    are more than `limit`. Read whole, /dev/zero took demoreel's memory with it
+    (DEMO-0376, DEMO-0476)."""
+    if path == "-":
+        data = sys.stdin.buffer.read(limit + 1)
+    else:
+        with open(Path(path).expanduser(), "rb") as file:
+            data = file.read(limit + 1)
+    return data if len(data) <= limit else None
+
+
+# The most of a --steps file that is read: far more typing than a video holds.
+STEPS_LIMIT = 1024 * 1024
+
+
 def read_steps(path):
     """The steps in a --steps file, or on stdin for `-`: one per line, as -a
     takes them. A step read this way is never in demoreel's own command line,
     which any local user can read for the whole run (DEMO-0025). A blank line
     and a line starting with `#` are skipped, as in an `edit` script."""
     try:
-        text = sys.stdin.read() if path == "-" else Path(
-            path).expanduser().read_text(encoding="utf-8")
+        data = read_limited(path, STEPS_LIMIT)
+        if data is None:
+            raise OSError(errno.EFBIG, os.strerror(errno.EFBIG))
+        text = data.decode("utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         die(tr("could not read the steps file {path}: {reason}.",
                path=path, reason=getattr(exc, "strerror", None) or exc))
@@ -7604,20 +7622,15 @@ def make_film(scenes, raw_output, size=None, rate=None, also_read=(), music=None
     print(output)
 
 
-# The most of an edit script that is read. A list of scenes is a few kilobytes;
-# read whole, /dev/zero took demoreel's memory with it (DEMO-0376).
+# The most of an edit script that is read. A list of scenes is a few kilobytes.
 SCRIPT_LIMIT = 1024 * 1024
 
 
 def cmd_edit(a):
     """A film from a script (README, Finishing a recording)."""
     try:
-        if a.script == "-":
-            data = sys.stdin.buffer.read(SCRIPT_LIMIT + 1)
-        else:
-            with open(Path(a.script).expanduser(), "rb") as file:
-                data = file.read(SCRIPT_LIMIT + 1)
-        if len(data) > SCRIPT_LIMIT:
+        data = read_limited(a.script, SCRIPT_LIMIT)
+        if data is None:
             die(tr("the script {path} is more than {size} MB, which no list of scenes "
                    "needs, so it was not read.", path=a.script,
                    size=SCRIPT_LIMIT // 1024 ** 2))
