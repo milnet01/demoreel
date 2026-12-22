@@ -9163,6 +9163,22 @@ if sound_step "no run leaves a sound output behind"; then
     echo "no exit leaves a sink behind, and the next run sweeps a killed run's"
 fi
 
+if sound_step "record --audio finds the sound server with no XDG_RUNTIME_DIR"; then
+    # DEMO-0478. cron, and SSH without PAM, have no such variable.
+    if [ -S "/run/user/$(id -u)/pulse/native" ]; then
+        env -u XDG_RUNTIME_DIR -u PULSE_SERVER ./demoreel record --audio -n "${GATE_RUN}cron" \
+            -o "$tmp/cron.mp4" -d 2 -s 320x240 -- \
+            sh -c 'echo "${XDG_RUNTIME_DIR-unset}" >"$0"; exec xclock' "$tmp/cron.dir" \
+            >/dev/null 2>"$tmp/cron.err" || {
+            echo "--audio failed without XDG_RUNTIME_DIR:" >&2; cat "$tmp/cron.err" >&2; exit 1; }
+        [ "$(cat "$tmp/cron.dir")" = "/run/user/$(id -u)" ] || {
+            echo "the app was given XDG_RUNTIME_DIR=$(cat "$tmp/cron.dir")" >&2; exit 1; }
+        echo "recorded, and the app was told where the sound server is"
+    else
+        skipped "no sound server socket in /run/user/$(id -u)"
+    fi
+fi
+
 if sound_step "--audio keeps sound and picture in step"; then
     # DEMO-0106 INV-5. The app turns its window white and starts a beep at
     # the same moment. The beep goes into a stream already open: starting a

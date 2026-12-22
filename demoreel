@@ -8556,6 +8556,11 @@ def main():
     # starts must go without it: with it, a winit app aborted at start and
     # `record --gpu` failed before recording (DEMO-0281).
     os.environ.pop("WAYLAND_SOCKET", None)
+    # cron, and SSH without PAM, have no XDG_RUNTIME_DIR, which is where pactl,
+    # ffmpeg and the app look for the sound server (DEMO-0478). /tmp is only
+    # where demoreel's own files go when there is no such folder.
+    if runtime_dir() != Path("/tmp"):
+        os.environ["XDG_RUNTIME_DIR"] = str(runtime_dir())
     if _catalogs:
         argparse._ = _argparse_gettext
         argparse.ngettext = _argparse_ngettext
