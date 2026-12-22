@@ -9530,8 +9530,9 @@ step "--cursor draws an arrow over an app that sets no pointer"
 # that sets no pointer shows the root's. An arrow's hot spot is its tip, so it
 # draws nothing up and left of the pointer; the cross is centred there. One
 # picture, of the corner the clock's face leaves blank: its hands move between
-# two. No theme of the desktop's, whose arrow may be any size.
-env -u XCURSOR_THEME -u XCURSOR_SIZE ./demoreel shot --cursor -a 'move 20 20' \
+# two. No theme of the desktop's, whose arrow may be any size or colour.
+mkdir -p "$tmp/notheme"
+XCURSOR_PATH="$tmp/notheme" ./demoreel shot --cursor -a 'move 20 20' \
     -o "$tmp/arrow.png" -s 320x240 -- xclock >/dev/null
 ffmpeg -v error -y -i "$tmp/arrow.png" -f rawvideo -pix_fmt gray "$tmp/arrow.raw"
 python3 - "$tmp/arrow.raw" <<'ARROWPY'
