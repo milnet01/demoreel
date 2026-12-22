@@ -207,6 +207,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   (status and the three problem labels) are made by run_text_label, with
   PlainText. The window check now sets <b>x</b> on every QLabel the
   window holds and fails if it is drawn as HTML.
+  Release note (2026-12-22): no CHANGELOG entry: the window it fixes is
+  not in a release yet.
   **Layman:** If a message contains web-page markup, the window draws it as formatting or links instead of showing the plain text.
   Kind: security.
   Source: full-review-2026-12-06 (Codebase; batch S3).
@@ -226,6 +228,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   argv, that argv ends --file -, and that stdin carries the text. Red:
   two scratch copies passing the text as an argument both failed it
   while the old check passed; green on HEAD.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** The safeguard that hides typed passwords from other users has no check, so a later change could remove it and every check would still pass.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch S4).
@@ -293,6 +297,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   it and reports.
   Raised by: review-code (2-review-code.md) #11.
   Verified: code read at 4195-4235.
+  Release note (2026-12-22): no CHANGELOG entry: the window it fixes is
+  not in a release yet.
   **Layman:** If the helper that stops a recording cannot start, the window's Stop button and close button stop working.
   Kind: fix.
   Source: full-review-2026-12-06 (Codebase; batch B5).
@@ -466,6 +472,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: in emit, treat sys.stdout None like a gone reader.
   Raised by: review-code (2-review-code.md) #23.
   Verified: code read at 278-303 and 7992-7999.
+  Release note (2026-12-22): no CHANGELOG entry: the --events option it
+  fixes is not in a release yet.
   **Layman:** If the output channel is closed when demoreel starts with --events, it crashes on its first message.
   Kind: fix.
   Source: full-review-2026-12-06 (Codebase; batch B4).
@@ -535,6 +543,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   non-regular entries.
   Raised by: review-code (2-review-code.md) #28.
   Verified: code read at 3775-3782 and 3808-3820.
+  Release note (2026-12-22): no CHANGELOG entry: the window it fixes is
+  not in a release yet.
   **Layman:** A special file in the applications folder can freeze the recording window when it lists apps.
   Kind: fix.
   Source: full-review-2026-12-06 (Codebase; batch B5).
@@ -547,6 +557,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: drop non-absolute entries, as the XDG base-directory spec says.
   Raised by: review-code (2-review-code.md) #29 and synthesis theme (a).
   Verified: code read at 3800-3808.
+  Release note (2026-12-22): no CHANGELOG entry: the window it fixes is
+  not in a release yet.
   **Layman:** The window can list apps from whatever folder you started it in if a setting holds a relative folder.
   Kind: fix.
   Source: full-review-2026-12-06 (Codebase; batch B5).
@@ -562,6 +574,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   lanes).
   Verified: code read at 4110-4116; INV-13 wording taken from the
   report.
+  Release note (2026-12-22): no CHANGELOG entry: the window it fixes is
+  not in a release yet.
   **Layman:** Typing in the window can stutter when the chosen folder is on a slow or sleeping drive.
   Kind: fix.
   Source: full-review-2026-12-06 (Codebase; batch B5).
@@ -575,6 +589,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: sort with locale.strxfrm and follow the spec's lookup order.
   Raised by: review-code (2-review-code.md) #31.
   Verified: code read at 3820-3827.
+  Release note (2026-12-22): no CHANGELOG entry: the window it fixes is
+  not in a release yet.
   **Layman:** App names in other languages can be listed in a strange order or shown in the wrong language variant.
   Kind: fix.
   Source: full-review-2026-12-06 (Codebase; batch B5).
@@ -643,6 +659,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fixed 2026-12-10 (B7): obs-submit checks for gh before it downloads,
   and a failed download no longer guesses the cause. ./ci.sh
   --release-chain runs it with gh off PATH.
+  Release note (2026-12-22): no CHANGELOG entry: a maintainer script no
+  user runs.
   **Layman:** If the GitHub tool is missing, the release script says the release files are missing instead.
   Kind: fix.
   Source: full-review-2026-12-06 (Codebase; batch B7).
@@ -720,6 +738,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-readability (4-review-readability.md) correctness
   lead demoreel:4292.
   Verified: code read at 4274-4298.
+  Release note (2026-12-22): no CHANGELOG entry: the window it fixes is
+  not in a release yet.
   **Layman:** If the recording process crashes, the window reports a made-up exit number rather than saying it crashed.
   Kind: fix.
   Source: full-review-2026-12-06 (Debt; batch B5).
@@ -766,6 +786,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-tests (1-review-tests.md) #1.
   Verified: read ci.sh 3637-3641; check output in this session shows the
   card/caption line.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A test meant to confirm one line of "demoreel check" output is fooled by a different line.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B8).
@@ -781,6 +803,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   5451) is the real guard.
   Raised by: review-tests (1-review-tests.md) #2.
   Verified: read ci.sh 5321-5338 and demoreel 1655-1662.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A safety test puts traps where the program never looks any more, so it proves nothing.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B8).
@@ -797,6 +821,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-tests (1-review-tests.md) #3.
   Verified: read ci.sh 12371 and 12490-12495; the header refusal is from
   the review, not re-run.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A translation test is refused for a different reason than the one it claims to test.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B10).
@@ -811,6 +837,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: keep the status and add a positive control.
   Raised by: review-tests (1-review-tests.md) #4.
   Verified: read ci.sh 7526-7530.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** One completion safety test swallows every failure, so on some machines it checks nothing.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch S1).
@@ -826,6 +854,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   was stopped" words.
   Raised by: review-tests (1-review-tests.md) #5.
   Verified: read ci.sh 11300-11310 and demoreel 3598-3601.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A test of stopping a failed recording can pass for the wrong reason when the machine is slow.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B9).
@@ -840,6 +870,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: drive use_app then app_argv with these argvs.
   Raised by: review-tests (1-review-tests.md) #6.
   Verified: read ci.sh 9513-9518.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A test of how the window passes app commands never runs demoreel's own code.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B9).
@@ -853,6 +885,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: poll for the held process with that TMPDIR before killing.
   Raised by: review-tests (1-review-tests.md) #7.
   Verified: read ci.sh 12336-12340.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A cleanup test can finish before the thing it means to clean up has even started.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B9).
@@ -868,6 +902,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: add those commands to the watch, or the names to the loop.
   Raised by: review-tests (1-review-tests.md) #8.
   Verified: read ci.sh 5033-5034; coverage claim from the review.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** The test that file names are never treated as special instructions skips four commands.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B8).
@@ -881,6 +917,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   in-process.
   Raised by: review-tests (1-review-tests.md) #10.
   Verified: read ci.sh 11319-11334.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** The test for two recordings with the same name may not actually make them clash.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B9).
@@ -894,6 +932,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   3334).
   Raised by: review-tests (1-review-tests.md) #11.
   Verified: read ci.sh 12205-12207.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A test of the region option passes on any error, not the one it is about.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B9).
@@ -906,6 +946,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: pass "also a file this command reads" to each.
   Raised by: review-tests (1-review-tests.md) #12.
   Verified: read ci.sh 2585-2596.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** Some refusal tests pass on any refusal, not the specific reason.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B8).
@@ -918,6 +960,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: assert the pattern matches the piece-making calls first.
   Raised by: review-tests (1-review-tests.md) #13.
   Verified: read ci.sh 3440-3442.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A test that counts re-encoding would read zero forever if a file name changed.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B8).
@@ -929,6 +973,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: require NOT READY in the line.
   Raised by: review-tests (1-review-tests.md) #14.
   Verified: read ci.sh 3647-3649.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A test passes if a line just changes, even if it does not say text is unavailable.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B8).
@@ -940,6 +986,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: anchor the number in the plan line.
   Raised by: review-tests (1-review-tests.md) #15.
   Verified: read ci.sh 3449-3451.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A length check is loose enough to accept wrong numbers.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B8).
@@ -952,6 +1000,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: expect the message that fits each value.
   Raised by: review-tests (1-review-tests.md) #16.
   Verified: read ci.sh 5217-5219.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A test accepts the wrong reason for refusing a frame rate.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B8).
@@ -963,6 +1013,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: compare $written with the -o given.
   Raised by: review-tests (1-review-tests.md) #17.
   Verified: read ci.sh 5334-5336.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A test confirms some file was named, not the right one.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B8).
@@ -975,6 +1027,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: match calls through a variable too.
   Raised by: review-tests (1-review-tests.md) #18.
   Verified: read ci.sh 8126-8128.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A rule that every recording in the checks has a name misses one written a different way.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B10).
@@ -988,6 +1042,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: parse the YAML, or match write before "}" or ",".
   Raised by: review-tests (1-review-tests.md) #19.
   Verified: read ci.sh 13130-13133.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A security check on GitHub settings can miss one way of writing a permission.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B10).
@@ -1000,6 +1056,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: keep grep's status and refuse 2 or more.
   Raised by: review-tests (1-review-tests.md) #20.
   Verified: read ci.sh 13146-13151.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A secret-key check can silently fail to search in the Ubuntu copy of the checks.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B10).
@@ -1012,6 +1070,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: add check and window to the loop.
   Raised by: review-tests (1-review-tests.md) #21.
   Verified: read ci.sh 7780-7787.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A check that documented options exist does not read two commands.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B10).
@@ -1024,6 +1084,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: say "not configured, nothing compared" in that case.
   Raised by: review-tests (1-review-tests.md) #22.
   Verified: read ci.sh 7670-7679.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A check looks like it passed even when it had nothing to compare.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B10).
@@ -1036,6 +1098,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: assert the stand-in gitleaks logged a call.
   Raised by: review-tests (1-review-tests.md) #23.
   Verified: read ci.sh 7322-7324.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A test of the pre-push secret scan could pass with the scanner skipped.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B10).
@@ -1048,6 +1112,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: put the stand-in first on PATH for every push.
   Raised by: review-tests (1-review-tests.md) #24.
   Verified: quote read (7236-7240); route from pre-push:65.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** The same test takes different paths on different machines.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B10).
@@ -1060,6 +1126,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: skip the step, counted, when setxkbmap is absent.
   Raised by: review-tests (1-review-tests.md) #25.
   Verified: read ci.sh 9195-9197.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A test silently checks nothing on a machine without one small tool.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B9).
@@ -1072,6 +1140,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: add an elapsed-time bound.
   Raised by: review-tests (1-review-tests.md) #26.
   Verified: read ci.sh 8905-8912.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A window-finding test passes if one message is missing, without checking timing.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B9).
@@ -1083,6 +1153,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: require a non-ready exit.
   Raised by: review-tests (1-review-tests.md) #27.
   Verified: read ci.sh 10382-10384.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A test does not check that "could not tell" is not reported as ready.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B9).
@@ -1096,6 +1168,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: take the names from demoreel's own path functions.
   Raised by: review-tests (1-review-tests.md) #28.
   Verified: read ci.sh 12049-12057.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A test copies file names by hand, so it would quietly test the wrong names after a rename.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B9).
@@ -1110,6 +1184,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   write-doc).
   Raised by: review-code (2-review-code.md) #39.
   Verified: code read at 1565-1572; grep of the spec.
+  Release note (2026-12-22): no CHANGELOG entry: documents only.
   **Layman:** A design document says one thing and the program, for a measured reason, does another; the document should change.
   Kind: doc-fix.
   Source: full-review-2026-12-06 (Codebase; batch O6).
@@ -1149,6 +1224,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   76 typos hits.
   Raised by: check-code (0-check-code.md) config recommendations.
   Verified: ci.sh 8108 read; vulture and typos hits from the report.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A few code-checking tools are not set up to cover every file, and some known false alarms are not recorded.
   Kind: audit-fix.
   Source: full-review-2026-12-06 (Codebase; batch B10).
@@ -1269,6 +1346,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-tests (1-review-tests.md) #29, #32, #33, #34.
   Verified: quotes read at 10940-10942, 11816-11818, 12091-12094; emit
   read at 289-303.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** Some recording behaviours have no check at all, or only on the graphics-card path.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B9).
@@ -1284,6 +1363,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   line, so the summary's skipped list (promised at 1846) is untested.
   Raised by: review-tests (1-review-tests.md) #30, #31, #35.
   Verified: lane-read; quotes not re-read beyond line existence.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** A few promised behaviours of check, the film music and the gate summary have no test.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch B8).
@@ -1321,6 +1402,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   ci.sh resolves itself once after its cd (gate_self); run as demoreel/ci.sh
   from the folder above, the old copy listed no modes, and a check now runs it
   that way. The Ubuntu leg runs with --memory 16g.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** Some checks wait a fixed number of seconds and can fail just because the computer is busy, not because anything is wrong.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Test; batch O1).
@@ -1357,6 +1440,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   checks sum to 945.7 s over four lanes in 246.3 s, and fin_s76 is the second of 121 to start,
   so splitting it cannot shorten the gate. Step times summed: 1129.1 s ->
   983.8 s.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** Some checks take longer than they need to; each idea needs timing before any change.
   Kind: perf.
   Source: full-review-2026-12-06 (Test; batch O1).
@@ -1385,6 +1470,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   (digests, old pins, a package changed after its build, openSUSE's
   signature checks). The --audio ready check and the --audio shot half are
   steps of their own; DEMO-0106's test pointers follow.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** Some checks do the same thing twice, or test several things at once so the first failure hides the rest.
   Kind: refactor.
   Source: full-review-2026-12-06 (Test; batch O1).
@@ -1432,6 +1519,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Done 2026-12-19 (O3): _holding_signals/_pending_signal, _events_on,
   SIGHUP in _request_stop's docstring, write_cookie's three values
   explained.
+  Release note (2026-12-22): no CHANGELOG entry: code or comments only,
+  with no change a user sees.
   **Layman:** A few names and comments in the stop-signal and progress code mislead a reader.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch O3).
@@ -1454,6 +1543,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Done 2026-12-19 (O3): changed_share names NEW_FRAME, CHANGED_WINDOW's
   unit, cmd_record's finally named, start_wf_recorder says demoreel does
   not correct the --gpu sound lag.
+  Release note (2026-12-22): no CHANGELOG entry: code or comments only,
+  with no change a user sees.
   **Layman:** Some comments in the recording code point to code that does not exist or leave out what a value means.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch O3).
@@ -1478,6 +1569,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   __file__ may be absent; read_po's one-item lists. The unchecked lead
   (catalog reader sharing a file with display code) was not acted on: it
   needs co-change history.
+  Release note (2026-12-22): no CHANGELOG entry: code or comments only,
+  with no change a user sees.
   **Layman:** The code that loads translations repeats a size limit and leaves some rules unexplained.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch O3).
@@ -1500,6 +1593,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   derives the suffix; own_path refuses a what other than "output" or
   "app log"; refuse_control_characters says why only -o is checked;
   _move_into_place is inlined under the hold.
+  Release note (2026-12-22): no CHANGELOG entry: code or comments only,
+  with no change a user sees.
   **Layman:** Some helper functions for where videos are saved have hidden double meanings.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch B1).
@@ -1534,6 +1629,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   one differs from its option's default. The finishing-command list
   stays written out in both check messages, each one whole message
   (DEMO-0296).
+  Release note (2026-12-22): no CHANGELOG entry: code or comments only,
+  with no change a user sees.
   **Layman:** Lists of steps, defaults and command names are copied by hand, so they can drift apart.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch O3).
@@ -1552,6 +1649,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-readability (4-review-readability.md).
   Verified: every quoted line found at the cited line (scripted check
   over all readability cites); premises as marked in the report.
+  Release note (2026-12-22): no CHANGELOG entry: code or comments only,
+  with no change a user sees.
   **Layman:** The window's code uses names that suggest the wrong thing, and one naming rule other checks rely on is broken.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch B5).
@@ -1579,6 +1678,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Shipped (2026-12-22): Scene.__init__ sets every field; docstrings name
   all four kinds, check_scene and the ring line; `above` is plain; a
   card text's default place has its reason; § 4.5 names DEMO-0060.
+  Release note (2026-12-22): no CHANGELOG entry: code or comments only,
+  with no change a user sees.
   **Layman:** The code that reads film scripts does not say all it stores, so a reader can miss where values come from.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch O4).
@@ -1608,6 +1709,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   the piece limit; the unreachable --music-fade check is gone. The 2 MB
   in the message stays literal, noted beside THUMB_MOST_BYTES, to spare
   every catalog a retranslation.
+  Release note (2026-12-22): no CHANGELOG entry: code or comments only,
+  with no change a user sees.
   **Layman:** Several film limits are typed as raw numbers in more than one spot, so changing one can miss the others.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch O4).
@@ -1638,6 +1741,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   sounds and slides; run_capped's last line is spelled out; the band
   comment says check_texts refuses a sliding band on drawbox. The
   repeated message was already die_text_unavailable (9996445).
+  Release note (2026-12-22): no CHANGELOG entry: code or comments only,
+  with no change a user sees.
   **Layman:** Some film text code repeats itself, and one comment says a band slides when on old ffmpeg it does not.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch O4).
@@ -1661,6 +1766,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   and joined_pieces; script_value reads a word and script_words stores
   it; fade_filters serves the sound too; picture_in_work holds the
   thumbnail and sheet cleanup.
+  Release note (2026-12-22): no CHANGELOG entry: code or comments only,
+  with no change a user sees.
   **Layman:** Some of the film code is long or copied, which makes it hard to change safely.
   Kind: refactor.
   Source: full-review-2026-12-06 (Debt; batch O4).
@@ -1688,6 +1795,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Shipped (2026-12-22): obs-submit.sh stages from copies made from its
   shipped list, so a file left off it stops the script; the comments in
   install.sh, targets, obs-status.sh and PKGBUILD name the right readers.
+  Release note (2026-12-22): no CHANGELOG entry: code or comments only,
+  with no change a user sees.
   **Layman:** Some packaging files keep the same list in two places or describe themselves wrongly.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch O5).
@@ -1709,6 +1818,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Shipped (2026-12-22): the hook says that only the answer --docs shortens
   the run and that one decision covers the whole push; it passes no empty
   argument; the rule on whose ci.sh runs sits beside its code.
+  Release note (2026-12-22): no CHANGELOG entry: code or comments only,
+  with no change a user sees.
   **Layman:** The script that runs before a push decides how much to check in ways that are not written down.
   Kind: review-fix.
   Source: full-review-2026-12-06 (Debt; batch O5).
@@ -1723,6 +1834,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-readability (4-review-readability.md) correctness
   lead ci.sh:420-424.
   Verified: read ci.sh 420-425; grep docs-mode in ci.yml.
+  Release note (2026-12-22): no CHANGELOG entry: code or comments only,
+  with no change a user sees.
   **Layman:** A comment in the checks script describes the online workflow wrongly.
   Kind: doc-fix.
   Source: full-review-2026-12-06 (Debt; batch B10).
@@ -1737,6 +1850,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Fix: use ./demoreel from the clone in that step.
   Raised by: review-readme (5b) #7 (both lanes).
   Verified: read CONTRIBUTING.md:41, install.sh:13, SECURITY.md:156.
+  Release note (2026-12-22): no CHANGELOG entry: documents only.
   **Layman:** A translator following the guide would see the old text and think their change did nothing.
   Kind: doc-fix.
   Source: full-review-2026-12-06 (Document; batch O6).
@@ -1754,6 +1868,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-readme (5b) set-aside items and #4.
   Verified: demoreel.1 lines read; shot --help grep for --audio: 0
   matches.
+  Release note (2026-12-22): no CHANGELOG entry: documents only.
   **Layman:** The built-in manual has two outdated lines and points to a website it never names.
   Kind: doc-fix.
   Source: full-review-2026-12-06 (Document; batch O6).
@@ -1777,6 +1892,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   steps go through xdotool.
   Raised by: review-readme (5b) #1, 2, 3, 9, 11, 12, 13.
   Verified: every quote found at its line (scripted check).
+  Release note (2026-12-22): no CHANGELOG entry: documents only.
   **Layman:** A newcomer reading the README meets names and words that are never explained.
   Kind: doc-fix.
   Source: full-review-2026-12-06 (Document; batch O6).
@@ -1791,6 +1907,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   README.md:1212-1214 says only that --gpu needs them.
   Raised by: review-readme (5b) #20, 21.
   Verified: quotes found at their lines.
+  Release note (2026-12-22): no CHANGELOG entry: documents only.
   **Layman:** Two install paths in the README stop short of telling the reader what to type.
   Kind: doc-fix.
   Source: full-review-2026-12-06 (Document; batch O6).
@@ -1818,6 +1935,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-readme (5b) #5, 6, 8, 10, 14, 15, 16, 17.
   Verified: quotes found at their lines (CONTRIBUTING:162 is a line
   later, 163).
+  Release note (2026-12-22): no CHANGELOG entry: documents only.
   **Layman:** The contributor and security guides use project terms and tools without saying what they are.
   Kind: doc-fix.
   Source: full-review-2026-12-06 (Document; batch O6).
@@ -1832,12 +1950,13 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   either file.
   Raised by: review-readme (5b) #18, 19.
   Verified: quotes found at their lines.
+  Release note (2026-12-22): no CHANGELOG entry: documents only.
   **Layman:** The guides do not tell someone how to report a bug or which security problems are already known.
   Kind: doc-fix.
   Source: full-review-2026-12-06 (Document; batch O6).
   Lanes: docs: CONTRIBUTING/SECURITY.
 
-- 📋 [DEMO-0475] **Roadmap and changelog records: a lost commit id, ten shipped items with no release note, two items in the wrong section.**
+- ✅ [DEMO-0475] **Roadmap and changelog records: a lost commit id, ten shipped items with no release note, two items in the wrong section.**
   Review type: Document. Severity: other. Batch: O7.
   - DEMO-0367 body - "failed the push of a0b9261": a0b9261 is not an
   ancestor of HEAD; the same subject landed as ccf62e2. Name ccf62e2 or
@@ -1852,6 +1971,10 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Raised by: review-ledger (5a) findings 1-3.
   Verified: git merge-base --is-ancestor a0b9261 HEAD: not an ancestor;
   ccf62e2 holds the subject. Items 2-3 taken from the ledger's lint run.
+  Done 2026-12-22 (O7): DEMO-0367 names ccf62e2; DEMO-0096 and DEMO-0362
+  moved to 1.1.0. Every item shipped since 1.0.0, this review's
+  included, has a CHANGELOG entry or a line saying why it has none.
+  Release note (2026-12-22): no CHANGELOG entry: documents only.
   **Layman:** Some project records point at a commit that no longer exists or leave out notes for finished work.
   Kind: doc-fix.
   Source: full-review-2026-12-06 (Document; batch O7).
@@ -2774,6 +2897,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   verifies against GitHub's published signing key, every file matches
   SHA256SUMS, and every file, SHA256SUMS included, has a build record
   tied to v1.0.0's commit and release.yml.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** The safer release steps can only be fully tested by doing a real release.
   Kind: investigate.
   Source: review-fix DEMO-0094 2026-10-31.
@@ -3013,6 +3138,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   before, then 189, 183 and 193 s, three passes in a row. Left serial by
   judgement, for their flake risk under load (DEMO-0282): the -o retake
   step's nine recordings, and the sound step's record and shot.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** Make the automatic checks faster.
   Kind: perf.
   Source: review-fix-2026-11-04 DEMO-0095.
@@ -3062,6 +3189,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   stutter half skips, counted, at 90% card busy or more. The
   signal-during-start check needs no recording state and was left. Full
   gate green at load 13-20.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** Some automatic checks measure time from the wrong starting point, so a busy computer can make them fail when nothing is wrong.
   Kind: test.
   Source: DEMO-0282-2026-11-14.
@@ -3074,7 +3203,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   not a fix. Find whether the offset is in the recording (then it is a
   real defect under load) or in the fixture's own timing, which
   review-tests 2026-11-04 flagged; fix the one it is.
-  2026-11-18: failed the push of a0b9261 at load 15-16 (44 ms
+  2026-11-18: failed the push of ccf62e2 at load 15-16 (44 ms
   apart); the full gate on the same tree passed it minutes earlier
   (1 ms apart).
   2026-11-18: failed the full gate on DEMO-0090's tree at load 16-22
@@ -6578,52 +6707,6 @@ path, and scripts read it.
   Kind: enhancement.
   Source: DEMO-0108-finding-2026-09-28.
 
-- ✅ [DEMO-0096] **Thoroughly review each draft translation, since no native speakers are available.**
-  Changed by the user 2026-11-09: no native speakers are available, so
-  each draft is thoroughly reviewed instead. It replaces the 2026-09-25
-  decision (a draft until a native speaker confirms it). A native speaker
-  can still confirm a language later; confirmed stays theirs alone.
-
-  Thorough, per language, in this order:
-  1. `~/.claude/tools/translate-review --lang <Language> po/<code>.po`
-     (under cc-job). It checks placeholders, back-translates each line,
-     judges it against the English, and proposes fixes on free models.
-     Give it `--rules` with the CLAUDE.md translation traps (a command
-     line, flag, path or stdout is never translated) and
-     `docs/translation-review-notes.md`'s open questions.
-  2. Paste its chrome.txt into Gemini, or DeepSeek for zh_CN, zh_TW, ja
-     and ko, and merge the reply with `--second-opinion`.
-  3. Read report.md. Apply each accepted fix to po/<code>.po by hand, then run
-     `./ci.sh`, whose catalog checks include `msgfmt -c`. The tool never
-     writes po/ itself.
-  4. Answer the language's open questions in
-     docs/translation-review-notes.md, then delete its section.
-  5. Mark the language reviewed (DEMO-0362).
-
-  Done when every catalog in po/ is reviewed. Record each language as it
-  finishes. It does not hold any release.
-  2026-11-15: steps 1 and 3 done for every language as it comes; de, fr, es, nl committed (9c8f659). This session had no Chrome tools, so step 2 used a Claude (Opus) reviewer reading each whole catalogue and judging every free-model proposal instead of Gemini/DeepSeek. It found what the free models missed in every language: register slips (du/tú/je), a capital Sie/Ihre reading as "you", "recording for {time}" worded as a planned length, the keyword ring translated. Per-language answers to the review notes are in the po commits. Nothing is marked reviewed yet, and the notes sections stay until it is.
-  Decided by the user 2026-11-15: yes, the Claude read counts as step 2; mark each language reviewed. Edit-script words stay English only where the user types them (a script line or a backticked name); in ordinary prose they are translated. The question was: (Does the Claude whole-catalogue read count as step 2, so each language can be marked "reviewed <digest>" now? Recommendation: yes — it caught more than the free models and reads every line, not only doubtful ones; Gemini/DeepSeek can still be run later on a reviewed language and its fixes applied, which only moves the digest. Otherwise the marks wait for a session with Chrome connected. 2026-11-15)
-  2026-11-15, later: all 16 catalogues have both passes (9c8f659,
-  42aaa6a, 1dc9038), each with its notes answered in its commit body.
-  What is left is steps 4-5 for each language: delete its notes section,
-  mark it "reviewed <digest>" (./ci.sh --catalog-digest), update README
-  § Languages. That waits on the question above. Things a fluent speaker
-  should weigh are listed per language in the reviewers' reports in
-  those commits.
-  2026-11-15: step 1 now also takes `--forbid po/forbid/<code>.txt`
-  (ba18df7: register slips and translated keywords this review found,
-  narrowed of words that are also correct text). `--pot po/demoreel.pot`
-  adds the template's translator comments, which each .po carries only half of.
-  Every catalogue passes --check-only --forbid.
-  Shipped 2026-11-15 in 3d620fc: all 16 catalogues marked reviewed with
-  their digests; README § Languages and the review notes follow. A later
-  Gemini or DeepSeek pass on a language only moves its digest.
-  **Layman:** Check every machine-drafted translation thoroughly with AI tools, since no fluent speakers are available.
-  Kind: chore.
-  Source: user-request-2026-09-25, changed user-request-2026-11-09.
-  Blocked-by: DEMO-0362.
-
 - ✅ [DEMO-0025] **Action text still sits in demoreel's own command line for the whole run.**
   Found while closing DEMO-0018, by measuring the fix rather than assuming
   it. That item said `xdotool type --file -` leaves "nothing exposed".
@@ -6829,28 +6912,6 @@ path, and scripts read it.
   **Layman:** Translators get a short note saying what goes into each blank, so the grammar around it comes out right.
   Kind: doc.
   Source: DEMO-0064-finding-2026-10-02.
-
-- ✅ [DEMO-0362] **A third translation state, reviewed, between draft and confirmed.**
-  Decided by the user 2026-11-09: a language that has been through
-  DEMO-0096's thorough review is labelled reviewed, not draft and not
-  confirmed. An AI pass never confirms a translation (user ruling
-  2026-11-05), so confirmed stays for a native speaker.
-
-  Touches the X-Demoreel-Review header values, the closing --help line
-  (a reviewed language says it was checked by machine, not yet by a
-  native speaker), README § Languages, CONTRIBUTING.md's confirmation
-  steps, the gate's catalog checks, and docs/specs/DEMO-0060 § 4.9.
-  2026-11-14: shipped. A header of `reviewed <digest>` marks a catalog
-  reviewed; the digest is the confirmed one's, so an edit afterwards
-  fails the gate. --help ends with "This translation has been checked
-  by machine, but not yet by a native speaker." when reviewed catalogs
-  and no draft supplied its text; a draft's line wins. The line has
-  drafts in all 16 catalogs. Spec DEMO-0060 § 4.3, § 4.9 and INV-16,
-  README § Languages, CONTRIBUTING, the manual page and the review
-  notes' header follow. No language is reviewed yet: that is DEMO-0096.
-  **Layman:** A language that has been checked thoroughly by machine gets its own label, so users can tell it apart from a raw draft.
-  Kind: feature.
-  Source: user-request-2026-11-09.
 
 ## 0.7.0 — Sound, when you ask for it
 
@@ -8217,6 +8278,8 @@ is a front-end to the same recording engine, not a second one.
   and the current rule (user, 2026-10-31) gives a README or CLAUDE.md
   edit no automatic review. Nothing about the window is written there
   until its spec (DEMO-0086) exists.
+  Release note (2026-12-22): no CHANGELOG entry: a project document; the
+  window's own entry is DEMO-0087's.
   **Layman:** Update the project's rules so a graphical window is allowed, and have that change independently reviewed.
   Kind: doc.
   Source: user-request-2026-09-25.
@@ -8255,6 +8318,8 @@ is a front-end to the same recording engine, not a second one.
   docs/reviews/DEMO-0086-recording-window-loop-log.md.
   Shipped 2026-11-15: the spec is written and gated (a27dea3). DEMO-0087
   builds from it next.
+  Release note (2026-12-22): no CHANGELOG entry: a project document; the
+  window's own entry is DEMO-0087's.
   **Layman:** Decide on paper how the window will look and work before building it.
   Kind: doc.
   Source: user-request-2026-09-25.
@@ -8352,6 +8417,8 @@ is a front-end to the same recording engine, not a second one.
   2026-11-18: shipped in 42aac6c as ci.sh step "the window: recorded by
   demoreel, Record and Stop pressed". Record and Stop are pressed by
   key. Seen failing on a copy whose Stop was not connected.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** The automatic checks open the window on a private screen, press Record, and check a video comes out.
   Kind: test.
   Source: user-request-2026-09-25.
@@ -8531,6 +8598,8 @@ is a front-end to the same recording engine, not a second one.
   list is read on its own thread, so ffmpeg's work never holds the
   window. Every other --perf row held within a few percent of the
   9.0.2 baseline.
+  Release note (2026-12-22): no CHANGELOG entry: the window is not in a
+  release yet, so nothing changed for a user.
   **Layman:** The window always answers a click straight away, even while a recording or a film is being made.
   Kind: perf.
   Source: user-request-2026-10-16.
@@ -8614,6 +8683,8 @@ is a front-end to the same recording engine, not a second one.
   any step. The list is read from ci.sh's own dispatch lines. Gate
   step "an unknown mode is refused, naming the modes, before any step
   runs" holds it.
+  Release note (2026-12-22): no CHANGELOG entry: the project's own
+  checks only.
   **Layman:** Mistyping a check command no longer starts the whole slow check by accident.
   Kind: fix.
   Source: found-2026-11-28.
@@ -8633,6 +8704,74 @@ is a front-end to the same recording engine, not a second one.
   **Layman:** Recording an app with its sound works again after this week's ffmpeg update.
   Kind: fix.
   Source: gate-failure-2026-12-02.
+
+- ✅ [DEMO-0362] **A third translation state, reviewed, between draft and confirmed.**
+  Decided by the user 2026-11-09: a language that has been through
+  DEMO-0096's thorough review is labelled reviewed, not draft and not
+  confirmed. An AI pass never confirms a translation (user ruling
+  2026-11-05), so confirmed stays for a native speaker.
+
+  Touches the X-Demoreel-Review header values, the closing --help line
+  (a reviewed language says it was checked by machine, not yet by a
+  native speaker), README § Languages, CONTRIBUTING.md's confirmation
+  steps, the gate's catalog checks, and docs/specs/DEMO-0060 § 4.9.
+  2026-11-14: shipped. A header of `reviewed <digest>` marks a catalog
+  reviewed; the digest is the confirmed one's, so an edit afterwards
+  fails the gate. --help ends with "This translation has been checked
+  by machine, but not yet by a native speaker." when reviewed catalogs
+  and no draft supplied its text; a draft's line wins. The line has
+  drafts in all 16 catalogs. Spec DEMO-0060 § 4.3, § 4.9 and INV-16,
+  README § Languages, CONTRIBUTING, the manual page and the review
+  notes' header follow. No language is reviewed yet: that is DEMO-0096.
+  **Layman:** A language that has been checked thoroughly by machine gets its own label, so users can tell it apart from a raw draft.
+  Kind: feature.
+  Source: user-request-2026-11-09.
+
+- ✅ [DEMO-0096] **Thoroughly review each draft translation, since no native speakers are available.**
+  Changed by the user 2026-11-09: no native speakers are available, so
+  each draft is thoroughly reviewed instead. It replaces the 2026-09-25
+  decision (a draft until a native speaker confirms it). A native speaker
+  can still confirm a language later; confirmed stays theirs alone.
+
+  Thorough, per language, in this order:
+  1. `~/.claude/tools/translate-review --lang <Language> po/<code>.po`
+     (under cc-job). It checks placeholders, back-translates each line,
+     judges it against the English, and proposes fixes on free models.
+     Give it `--rules` with the CLAUDE.md translation traps (a command
+     line, flag, path or stdout is never translated) and
+     `docs/translation-review-notes.md`'s open questions.
+  2. Paste its chrome.txt into Gemini, or DeepSeek for zh_CN, zh_TW, ja
+     and ko, and merge the reply with `--second-opinion`.
+  3. Read report.md. Apply each accepted fix to po/<code>.po by hand, then run
+     `./ci.sh`, whose catalog checks include `msgfmt -c`. The tool never
+     writes po/ itself.
+  4. Answer the language's open questions in
+     docs/translation-review-notes.md, then delete its section.
+  5. Mark the language reviewed (DEMO-0362).
+
+  Done when every catalog in po/ is reviewed. Record each language as it
+  finishes. It does not hold any release.
+  2026-11-15: steps 1 and 3 done for every language as it comes; de, fr, es, nl committed (9c8f659). This session had no Chrome tools, so step 2 used a Claude (Opus) reviewer reading each whole catalogue and judging every free-model proposal instead of Gemini/DeepSeek. It found what the free models missed in every language: register slips (du/tú/je), a capital Sie/Ihre reading as "you", "recording for {time}" worded as a planned length, the keyword ring translated. Per-language answers to the review notes are in the po commits. Nothing is marked reviewed yet, and the notes sections stay until it is.
+  Decided by the user 2026-11-15: yes, the Claude read counts as step 2; mark each language reviewed. Edit-script words stay English only where the user types them (a script line or a backticked name); in ordinary prose they are translated. The question was: (Does the Claude whole-catalogue read count as step 2, so each language can be marked "reviewed <digest>" now? Recommendation: yes — it caught more than the free models and reads every line, not only doubtful ones; Gemini/DeepSeek can still be run later on a reviewed language and its fixes applied, which only moves the digest. Otherwise the marks wait for a session with Chrome connected. 2026-11-15)
+  2026-11-15, later: all 16 catalogues have both passes (9c8f659,
+  42aaa6a, 1dc9038), each with its notes answered in its commit body.
+  What is left is steps 4-5 for each language: delete its notes section,
+  mark it "reviewed <digest>" (./ci.sh --catalog-digest), update README
+  § Languages. That waits on the question above. Things a fluent speaker
+  should weigh are listed per language in the reviewers' reports in
+  those commits.
+  2026-11-15: step 1 now also takes `--forbid po/forbid/<code>.txt`
+  (ba18df7: register slips and translated keywords this review found,
+  narrowed of words that are also correct text). `--pot po/demoreel.pot`
+  adds the template's translator comments, which each .po carries only half of.
+  Every catalogue passes --check-only --forbid.
+  Shipped 2026-11-15 in 3d620fc: all 16 catalogues marked reviewed with
+  their digests; README § Languages and the review notes follow. A later
+  Gemini or DeepSeek pass on a language only moves its digest.
+  **Layman:** Check every machine-drafted translation thoroughly with AI tools, since no fluent speakers are available.
+  Kind: chore.
+  Source: user-request-2026-09-25, changed user-request-2026-11-09.
+  Blocked-by: DEMO-0362.
 
 ## 1.2.0 — Point at it, or hide it
 

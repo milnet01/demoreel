@@ -14,7 +14,8 @@ and what `demoreel check` prints. Report a security problem privately instead, a
 fix, open an issue first:
 [README § What it will never do](README.md#what-it-will-never-do) lists what will
 not be added. Run `./ci.sh` before you send it.
-[README § Checks](README.md#checks) says what it needs installed.
+[README § Checks](README.md#checks) says what it needs installed. GitHub runs the
+checks on it again. It is merged once they pass and the maintainer approves it.
 
 ## Translations
 

@@ -15,7 +15,7 @@ The `[Unreleased]` block stays at the top, always, even when empty.
 ### Added
 
 - **`demoreel window` records an app from a window** (DEMO-0087)
-  Type the app's command, or pick it from the installed applications or as a program file. Set the size, the length or until stopped, the graphics card, the pointer, the sound and the folder. Press Record and Stop, then open the video or its folder. The window runs `demoreel record` and shows that command to copy. It remembers nothing between launches, is named for screen readers and reachable by Tab, and speaks every language demoreel does. It needs PySide6; every other command runs without it.
+  Type the app's command, or pick it from the installed applications or as a program file. Set the size, the length or until stopped, the graphics card, the pointer, the sound and the folder. Press Record and Stop, then open the video or its folder. The window runs `demoreel record` and shows that command to copy. It remembers nothing between launches, is named for screen readers and reachable by Tab (DEMO-0090), and speaks every language demoreel does. The app's command is run as typed, never through a shell (DEMO-0089). It needs PySide6; every other command runs without it.
 - **The window takes scripted steps** (DEMO-0088)
   Add steps from a list of examples, then edit, remove and reorder them. Each is checked as `record` reads it, and Record waits until every step would run. The command to copy shows each step as `-a`; the recording gets them on standard input, so typed text stays out of the list of running programs.
 - **demoreel is in the applications menu, with its own icon** (DEMO-0091)
@@ -25,12 +25,84 @@ The `[Unreleased]` block stays at the top, always, even when empty.
 - **A translation can be marked reviewed, between draft and confirmed** (DEMO-0362)
   A language that has had a thorough machine review says so on the last line of `--help`. Editing any of its translations afterwards fails the checks until it is reviewed again or goes back to draft. All 16 languages are reviewed (DEMO-0096).
 
+### Changed
+
+- **Packages are built for Fedora 45, and no longer for Fedora 43, which has reached its end of life** (DEMO-0445)
+
 ### Fixed
+
+- **A failed take no longer replaces a good one when two runs save to the same file** (DEMO-0381)
+  The failed one is kept beside it, and demoreel says where.
+
+- **A long `--gpu` or `--audio` recording no longer fails at its last copy** (DEMO-0393)
+  That copy had 60 seconds whatever the length. Its limit now grows with the size of the recording.
+
+- **`--gpu` works from cron and over SSH, where `XDG_RUNTIME_DIR` is not set** (DEMO-0390)
+
+- **`demoreel check` says when `ffmpeg` is missing or failing, instead of blaming something else** (DEMO-0397)
+  A failing `ffmpeg` was reported as one without libx264, and `--audio` was called ready with no `ffmpeg` installed (DEMO-0412).
+
+- **`demoreel check` knows the distro when `os-release` uses single quotes or is only in `/usr/lib`** (DEMO-0399)
+  Its install advice was missing there.
+
+- **A zero `--size`, or a zero or negative `--framerate`, is refused before anything starts** (DEMO-0400)
+
+- **The `wait`, `move` and `hold` steps refuse a word too many** (DEMO-0388)
+  `wait 2 3` used to run as `wait 2`.
+
+- **When the private display goes away during a held key or a drag, the first error is the one reported** (DEMO-0389)
+  demoreel used to wait trying to let go, then report that instead.
+
+- **A run that cannot save how it ended still prints its video's path** (DEMO-0387)
+  It used to stop with a crash report although the video was in place.
+
+- **Ctrl+C just as the file is put in place no longer reports a failure for a picture that was saved** (DEMO-0395)
+
+- **A new take can replace a file its owner has no permission to read** (DEMO-0394)
+
+- **An `-o` path with `..` after a link lands where the system would put it** (DEMO-0398)
+
+- **A relative `XDG_RUNTIME_DIR` is ignored, so run files no longer land in the current folder** (DEMO-0383)
+
+- **`shot --settle 0` no longer looks at the screen before taking its picture, so it cannot fail on that look** (DEMO-0413)
+
+- **An error during a countdown starts on its own line** (DEMO-0416)
+
+- **A Flatpak app's leftover processes are ended when demoreel could not make its private sound output** (DEMO-0382)
+
+- **The clean-up after a run no longer crashes on a state folder whose name is not UTF-8, or in a process with over 1,000 files open** (DEMO-0392)
+  The second is DEMO-0391.
+
+- **demoreel in a container no longer misjudges which leftover sound outputs are still in use** (DEMO-0411)
+
+- **In `edit`, stacked texts and split labels with spaces at their ends are measured at their full width** (DEMO-0385)
+  They could be cut off at the edge of the frame.
+
+- **A film many hours long at 29.97 frames a second keeps its last frame** (DEMO-0386)
+
+- **In `edit`, an empty `font` name is refused instead of using the default font** (DEMO-0405)
+
+- **A font file that is not there is reported as missing, not as having a bad character in its path** (DEMO-0415)
+
+- **A film whose sound needs more than 500 files is refused before its picture is made** (DEMO-0406)
+  It used to fail at the last step.
+
+- **Repeating music that would take more than a quarter of the machine's memory is refused before the film is made** (DEMO-0407)
+
+- **`sheet` says when this `ffmpeg` cannot draw text, or when putting the frames together took too long** (DEMO-0408)
+
+- **After an install from source that failed part way, `./install.sh --uninstall` removes everything it had put in place** (DEMO-0410)
 
 - **`record --audio` and a card's `reveal` work with ffmpeg 9.1** (DEMO-0370)
   ffmpeg 9.1 refuses an option demoreel gave it when recording sound, so every `--audio` run failed before it started. demoreel now gives that option only to an ffmpeg that takes it. On 9.1 every film with a card using `reveal` also failed; it is made again.
 
 ### Security
+
+- **A recorded app gets a D-Bus of its own and none to the system, so a file dialog no longer shows your drives in the video** (DEMO-0371)
+  D-Bus is how desktop programs talk to each other. The app's bus starts and ends with the run. `--desktop-bus` lets the app use your desktop's instead. Without that option, `record` and `shot` now need `dbus-daemon`, which the packages bring.
+
+- **`-o` refuses hidden characters that a terminal obeys or that change text direction** (DEMO-0374)
+  Such a path used to be accepted and printed as it was.
 
 - **In a clone using `.githooks/pre-push`, an uncommitted `.gitleaksignore` or `.gitleaks.toml` no longer changes what the secret scan looks for** (DEMO-0377)
 
