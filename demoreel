@@ -2510,17 +2510,28 @@ class CannotTell(Exception):
 def ffmpeg_lists(what):
     """What `ffmpeg -hide_banner WHAT` lists, such as -encoders; CannotTell
     if it does not say."""
+    listing, failure = ffmpeg_answer(what)
+    if failure is not None:
+        raise failure
+    return listing
+
+
+@functools.cache
+def ffmpeg_answer(what):
+    """(what ffmpeg listed, None), or (None, the CannotTell). A failure is kept
+    too: `check` asks for the encoders three times over, and waited out a hung
+    ffmpeg each time."""
     try:
         done = subprocess.run(["ffmpeg", "-hide_banner", what],
                               capture_output=True, text=True, errors="replace",
                               timeout=CALL_TIMEOUT, check=False)
     except subprocess.TimeoutExpired:
-        raise CannotTell from None
+        return None, CannotTell()
     except OSError as exc:
-        raise CannotTell(str(exc)) from None
+        return None, CannotTell(str(exc))
     if done.returncode != 0:
-        raise CannotTell(last_said(done.stderr))
-    return done.stdout
+        return None, CannotTell(last_said(done.stderr))
+    return done.stdout, None
 
 
 def has_libx264():

@@ -11504,6 +11504,18 @@ set -e
 }
 echo "check reports ready here, and names the install command when it is not"
 
+step "demoreel check asks ffmpeg for its encoders once"
+# Each backend's line and the finishing commands' asked again, so a slow ffmpeg
+# was waited for three times.
+mkdir -p "$tmp/askonce"
+printf '#!/bin/sh\ncase "$*" in *-encoders*) echo asked >>"%s" ;; esac\nexec %s "$@"\n' \
+    "$tmp/askonce/log" "$(command -v ffmpeg)" >"$tmp/askonce/ffmpeg"
+chmod +x "$tmp/askonce/ffmpeg"
+PATH="$tmp/askonce:$PATH" ./demoreel check 2>/dev/null || true
+asked=$(wc -l <"$tmp/askonce/log")
+[ "$asked" = 1 ] || { echo "check asked ffmpeg for its encoders $asked times" >&2; exit 1; }
+echo "asked once"
+
 step "check says when it could not tell whether ffmpeg has libx264"
 # DEMO-0202. A probe that times out used to read as "has libx264", so on a
 # loaded machine check printed ready without knowing. An ffmpeg that is slow
