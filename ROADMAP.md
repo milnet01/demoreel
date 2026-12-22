@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=487 -->
+<!-- ants-roadmap-id-high-water: DEMO=488 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -8782,6 +8782,21 @@ is a front-end to the same recording engine, not a second one.
   Kind: chore.
   Source: user-request-2026-09-25, changed user-request-2026-11-09.
   Blocked-by: DEMO-0362.
+
+- 📋 [DEMO-0488] **demoreel 1.0.0 and earlier crash while a newer demoreel is recording, because of its sound output name.**
+  Seen 2026-12-22: 1.0.0's sweep_sinks reads the number after
+  "demoreel-<uid>-" as a pid. e04b38d (DEMO-0411) put the pid namespace
+  there, and 4026531836 does not fit a pid, so os.kill raises
+  OverflowError and `record` ends in a traceback before it starts.
+  Not released yet: fix it before 1.1.0 is cut.
+  Fix: make the namespace start with a letter, demoreel-<uid>-ns<n>-<pid>-
+  <token>, which the old pattern does not match, so an old demoreel leaves
+  it alone. Amend DEMO-0106's name in sections 4.1, 4.2 and INV-4.
+  Test: 1.0.0's pattern does not match a name load_sink makes, seen red
+  on the current name first.
+  **Layman:** On a computer with both an old and a new demoreel, the old one crashes whenever the new one is recording.
+  Kind: fix.
+  Source: found-2026-12-22.
 
 ## 1.2.0 — Point at it, or hide it
 
