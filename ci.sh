@@ -8460,13 +8460,15 @@ for family, (command, names) in demoreel.PACKAGES.items():
             bad += 1
 # And the other way (DEMO-0095): a README line installing plain package names
 # with one of the table's commands is one the table makes, so a stale name kept
-# beside the new line is caught. A file, a URL or an option is another matter.
+# beside the new line is caught. A file, a URL or an option is another matter,
+# and so is demoreel itself, which README installs from the Build Service.
 commands = {command for command, _ in demoreel.PACKAGES.values()}
 plain = re.compile(r"[A-Za-z0-9][A-Za-z0-9+_.-]*")
 for line in readme:
     for command in commands:
         words = line[len(command) + 1:].split() if line.startswith(command + " ") else []
-        if words and all(plain.fullmatch(w) for w in words) and line not in made:
+        if words and words != ["demoreel"] and all(plain.fullmatch(w) for w in words) \
+                and line not in made:
             print(f"README.md installs what the package table does not: {line}",
                   file=sys.stderr)
             bad += 1

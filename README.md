@@ -84,7 +84,8 @@ For any other distro, see [Install from source](#install-from-source).
 repository on the openSUSE Build Service instead of downloading a file:
 <https://download.opensuse.org/repositories/home:/milnet:/demoreel/>. It has
 a folder for openSUSE Tumbleweed and Leap 16.0, Fedora 44 and 45, Debian 12
-and 13, Ubuntu 22.04, 24.04 and 26.04, Arch and Mageia 10.
+and 13, Ubuntu 22.04, 24.04 and 26.04, Arch and Mageia 10. The commands are
+under [Install from the Build Service](#install-from-the-build-service).
 
 **1. Download the package for your distro** from the
 [latest release](https://github.com/milnet01/demoreel/releases/latest): the
@@ -247,14 +248,15 @@ demoreel shot -o menu.png -a 'click 40 12' -- myapp
 demoreel shot --region 0,0,400,300 -- myapp
 ```
 
-`shot` uses the same private screen as `record`, and sizes the window the same
-way. It waits for the app to draw, for up to `--settle` seconds — 10 unless you
-say otherwise. Then it runs your `-a` steps, saves one `.png`, closes the app,
+`shot` runs the app on an invisible screen of its own, as `record` does — see
+[How it avoids filming your desktop](#how-it-avoids-filming-your-desktop) — and
+sizes the window the same way. It waits for the app to draw, for up to
+`--settle` seconds — 10 unless you say otherwise. Then it runs your `-a` steps, saves one `.png`, closes the app,
 and prints the path. For three pictures, run it three times.
 
-It takes the options `record` takes, less `-d`, `-r`, `-n` and `--audio`, and
-adds `--region`. There is nothing to `stop`, so a `shot` has no name. It keeps its
-private screen's files in a folder of its own, removed when it succeeds and kept
+It takes the options `record` takes, less `-d`, `-r`, `-n`, `--audio` and
+`--events`, and adds `--region`. There is nothing to `stop`, so a `shot` has no
+name. It keeps its private screen's files in a folder of its own, removed when it succeeds and kept
 when it fails, like the logs below, and writes nothing `stop` reads — so it can run beside recordings and other shots. Without
 `-o` the name is the app and the time to the second, and a name already taken
 when the picture is ready gets a number. The size need not be even; that rule
@@ -387,8 +389,8 @@ What they share:
   Text also needs an `ffmpeg` built to draw text, and a font on the machine.
   `demoreel check` draws a line of text to find out, and reports the finishing
   commands and their text on lines of their own. Those lines
-  never change its exit status, which still says only whether the default
-  backend can record.
+  never change its exit status, which still says only whether `record` works
+  without `--gpu`.
 
 ### `edit`: a film from a script
 
@@ -466,8 +468,9 @@ takes one zoom line. A text stays where it is, outside the zoom.
 
 **`ring 640 400`** on its own line under a clip draws a ring where the pointer
 clicked, so a viewer with the sound off sees the click. The two numbers are the
-point in the pixels of the clip's own file: the numbers given to `xdotool` when
-it was recorded. demoreel draws a ring only where a script puts one.
+point in the pixels of the clip's own file: the two numbers of the `click`
+step, if a scripted step made the click. demoreel draws a ring only where a
+script puts one.
 
 ```
 clip demo.mp4 from 2 to 14
@@ -896,11 +899,11 @@ for two reasons found the hard way.
 **It films everything you have open.** Whatever else is on screen, private or
 not, ends up in a file that may go on a public pull request.
 
-**It films your accessibility tools.** This machine runs KDE's Magnifier, a lens
-that follows the pointer. It is painted onto the screen itself, so any screen
+**It films your accessibility tools.** demoreel's author uses KDE's Magnifier, a
+lens that follows the pointer. It is painted onto the screen itself, so any screen
 recording catches it. Turning it off is not an option — it is what makes the
-screen readable, so without it the app cannot be driven for the recording at
-all.
+screen readable for them, so without it they cannot drive the app for the
+recording at all.
 
 Recording a single window would dodge both, because it reads that window
 directly rather than the screen. But the recorder has to *ask* the desktop for a
@@ -921,7 +924,7 @@ your own programs: anything running as you can read that file.
 **The app cannot list your drives or reach your desktop's services.** It gets
 a message bus (D-Bus, how desktop programs talk to each other) of its own,
 which ends with the run, and no way to the system's. On your desktop's buses, a
-KDE file dialog showed this machine's real drive names. If an app needs your
+KDE file dialog showed the computer's real drive names. If an app needs your
 desktop's services to work, `--desktop-bus` gives them back, and that risk
 with them.
 
@@ -1004,8 +1007,8 @@ demoreel record --audio -o demo.mp4 -d 30 -- my-app
 - **A Flatpak needs sound permission** in its manifest, usually
   `--socket=pulseaudio`. Without it the app makes no sound, and the track is
   silent.
-- **With `--gpu`, whether sound and picture stay in step is not yet
-  measured.** On the default backend they are within 40 ms.
+- **With `--gpu`, the sound comes a little late**: 50 to 132 ms after the
+  picture, measured on 2026-10-14. Without `--gpu` they are within 40 ms.
 - **The finishing commands keep it.** A film made from an `--audio`
   recording keeps its sound, through cuts and fades — see
   [Sound and music](#sound-and-music).
@@ -1140,7 +1143,11 @@ started fresh for this run, with nothing of your session on it.
 The ordinary screen stays the default, because it is lighter and most apps do
 not need the card. `--gpu` needs `cage`, `Xwayland`, `wlr-randr` and `xauth`
 installed, and `record --gpu` needs `wf-recorder` too; demoreel says so plainly
-if any is missing.
+if any is missing. Mageia packages no `cage`, `wlr-randr` or `wf-recorder`, so
+`--gpu` works there only if you build those three yourself, which is untested.
+
+demoreel's messages, and the notes for maintainers below, call each kind of
+private screen a *backend*. The default one is a program called `Xvfb`.
 
 **`--gpu` records from the compositor, not from the X screen.** The private
 screen is an X screen (`Xwayland`) shown by a small compositor (`cage`). While a
@@ -1201,6 +1208,58 @@ planned*.
 
 This is the case the whole tool was built for. Flathub wants to see the Flatpak
 running, not a source checkout.
+
+## Install from the Build Service
+
+The openSUSE Build Service builds each release for the distros
+[Install](#install) lists. Your system's updates then bring each new version.
+These commands add its repository, trust the key that signs it, and install
+demoreel. zypper and dnf show the key and ask first.
+
+**openSUSE Tumbleweed.** On Leap 16.0, put `openSUSE_Leap_16.0` in place of
+`openSUSE_Tumbleweed`:
+
+```sh
+sudo zypper addrepo https://download.opensuse.org/repositories/home:/milnet:/demoreel/openSUSE_Tumbleweed/home:milnet:demoreel.repo
+sudo zypper install demoreel
+```
+
+**Fedora.** On Mageia 10, put `Mageia_10` in place of
+`Fedora_$(rpm -E %fedora)`:
+
+```sh
+sudo curl -fL -o /etc/yum.repos.d/demoreel.repo "https://download.opensuse.org/repositories/home:/milnet:/demoreel/Fedora_$(rpm -E %fedora)/home:milnet:demoreel.repo"
+sudo dnf install demoreel
+```
+
+**Debian 13.** The first line names your distro's folder: `Debian_12` or
+`Debian_13`, or on Ubuntu `xUbuntu_` and its version, such as
+`xUbuntu_24.04`. If `curl` is missing, install it first:
+
+```sh
+repo=https://download.opensuse.org/repositories/home:/milnet:/demoreel/Debian_13
+sudo install -d /etc/apt/keyrings
+sudo curl -fL -o /etc/apt/keyrings/demoreel.asc "$repo/Release.key"
+echo "deb [signed-by=/etc/apt/keyrings/demoreel.asc] $repo/ /" | sudo tee /etc/apt/sources.list.d/demoreel.list
+sudo apt update
+sudo apt install demoreel
+```
+
+**Arch.** Trust the key, add the repository to `/etc/pacman.conf`, then
+install:
+
+```sh
+repo=https://download.opensuse.org/repositories/home:/milnet:/demoreel/Arch
+curl -fL -o demoreel.key "$repo/x86_64/home_milnet_demoreel_Arch.key"
+sudo pacman-key --add demoreel.key
+sudo pacman-key --lsign-key "$(gpg --with-colons --show-keys demoreel.key | awk -F: '/^fpr/ {print $10; exit}')"
+printf '[home_milnet_demoreel_Arch]\nServer = %s/$arch\n' "$repo" | sudo tee -a /etc/pacman.conf
+sudo pacman -Syu demoreel
+```
+
+On openSUSE, Fedora and Mageia, ffmpeg still needs its H.264 encoder.
+[Install](#install) has the commands for openSUSE and Fedora, and
+`demoreel check` names them for Mageia.
 
 ## Install from source
 
@@ -1274,8 +1333,11 @@ Four requirements follow, and they are requirements rather than preferences:
   and nothing about any particular app is built in; the caller passes the
   command to run.
 - **Discoverable without being told.** A session that has never heard of this
-  tool still has to find it. The `record-demo` skill does that job: it is
-  machine-wide, so a request to record an app routes here on its own.
+  tool still has to find it. A Claude Code skill does that job: a file of
+  instructions in `~/.claude/skills/`, which Claude Code loads when a request
+  matches its description. The maintainer's is called `record-demo` and is not in
+  this repository. On another machine, write one that says to use `demoreel` for
+  a request to record an app.
 - **Safe to run at the same time as itself.** Two sessions may record at the
   same moment and neither should know about the other. So the private screen is
   *found*, never fixed — a hardcoded one is a collision waiting to happen, where
@@ -1365,7 +1427,7 @@ one earns its place only if it is on the list above.
 **An app that only allows one copy at a time will not start here.** If a copy is
 already running on your real desktop, the new one hands over to it and exits
 successfully — so demoreel sees a healthy process that never showed a window.
-finbreak does exactly this (FIBR-0204). Close the running copy first. The error
+finbreak, another app by demoreel's author, does exactly this. Close the running copy first. The error
 message says so, rather than looking like a demoreel bug. An app that keeps its
 one-copy lock under its XDG folders can run beside your copy instead: point
 those folders at a temporary one on the app's own command line. finbreak's lock
@@ -1418,7 +1480,9 @@ and `demoreel shot` only warns.
 
 ## Constraints already verified on this machine
 
-Checked by running them, not assumed. This section is for maintainers.
+Checked by running them, not assumed. This section is for maintainers. *This
+machine*, here and in the sections below, is the maintainer's: openSUSE
+Tumbleweed with a KDE desktop on Wayland.
 
 - `Xvfb`, `xauth`, `xdotool`, `wmctrl`, `ffmpeg` and `xvfb-run` are installed.
   demoreel does not use `xvfb-run`: it starts `Xvfb` itself.
@@ -1583,7 +1647,7 @@ landed within 13 ms of each other over four runs; two runs at once did not hear
 each other. Each of those checks was broken in turn to see it fail. `--gpu
 --audio` verified on 2026-10-14 the same way: all three tones reached the
 video and none reached the speakers. Its sound is not yet in step: the beep
-landed 50 to 132 ms after the flash over four runs (DEMO-0201). The delay is
+landed 50 to 132 ms after the flash over four runs (DEMO-0201, an item in [ROADMAP.md](ROADMAP.md)). The delay is
 `wf-recorder`'s: it dates its sound from after it has connected to the sound
 server, so the fix is waiting on `wf-recorder`.
 
@@ -1605,6 +1669,15 @@ and a run-state directory we do not own, which must be refused. `.github/workflo
 programs and runs that same script, and takes the linter version and the
 documentation-only decision from it rather than restating them. Add a check to
 `ci.sh`, never to the workflow.
+
+**It needs a few programs beyond demoreel's own**, and names any that is
+missing. On Ubuntu 24.04, which GitHub runs it on, these lines install them
+all:
+
+```sh
+sudo apt install python3 pipx xauth procps groff-base $(./ci.sh --ci-packages)
+pipx install "ruff==$(./ci.sh --ruff-version)"
+```
 
 **The finishing commands have their own checks, and `./ci.sh --finishing` runs
 only those.** They make their inputs with ffmpeg, not by recording, so they
@@ -1732,8 +1805,11 @@ and says how to report anything not listed there.
 
 ## Roadmap
 
-`ROADMAP.md` is generated from the roadmap store and should not be hand-edited.
-Query it with the roadmap verbs; a hand edit is reverted by the next write.
+[ROADMAP.md](ROADMAP.md) lists what is planned and what is done. Each item has
+an id such as `DEMO-0201`, which the other documents use to name it. The file is
+generated from a database on the maintainer's machine, so a change made to the
+file itself is overwritten. To propose a change,
+[open an issue](https://github.com/milnet01/demoreel/issues).
 
 ## License
 

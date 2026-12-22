@@ -1,8 +1,20 @@
 # Contributing to demoreel
 
-Thank you for helping. This file says how to help with the translations,
-and how to test the packages.
-Other ways to contribute will be added here as they open.
+Thank you for helping. This file says how to report a bug or send a fix, how to
+help with the translations, and how to test the packages.
+
+## Bugs and fixes
+
+**Report a bug** by opening an issue at
+<https://github.com/milnet01/demoreel/issues>. Say what you ran, what it printed
+and what `demoreel check` prints. Report a security problem privately instead, as
+[SECURITY.md](SECURITY.md#reporting-a-vulnerability) says.
+
+**Send a fix** as a pull request against `main`. For anything larger than a small
+fix, open an issue first:
+[README § What it will never do](README.md#what-it-will-never-do) lists what will
+not be added. Run `./ci.sh` before you send it.
+[README § Checks](README.md#checks) says what it needs installed.
 
 ## Translations
 
@@ -23,9 +35,10 @@ Poedit.
 
 Each language also has a quick-start page,
 `docs/quickstart/<code>.md`: README's install steps and first recording,
-translated. Its words are the catalog's. In its code blocks only the lines
-starting with `#` are translated; the commands must stay exactly as README
-has them, or the checks fail.
+translated. It is edited by hand, not made from the `.po` file. Use the same
+words for the same things as the `.po` file does. In its code blocks only the
+lines starting with `#` are translated; the commands must stay exactly as
+README has them, or the checks fail.
 
 [`docs/translation-review-notes.md`](docs/translation-review-notes.md) lists
 what to check in every language. Start there. Where a
@@ -35,11 +48,13 @@ placeholder's content is not obvious, the template
 
 ### Seeing your language in use
 
-Run demoreel with your language chosen:
+In your clone, run its own copy of demoreel, `./demoreel`, with your language
+chosen. An installed `demoreel` reads the translations it was installed with, not
+your edits.
 
 ```
-LANGUAGE=de LANG=de_DE.UTF-8 demoreel --help
-LANGUAGE=de LANG=de_DE.UTF-8 demoreel trim x.mp4 -o y.mp4
+LANGUAGE=de LANG=de_DE.UTF-8 ./demoreel --help
+LANGUAGE=de LANG=de_DE.UTF-8 ./demoreel trim x.mp4 -o y.mp4
 ```
 
 Use your own language code in place of `de`. The second command fails on
@@ -110,6 +125,9 @@ clean container of each distro, `--uninstall` included.
 
 ### Cutting a release
 
+This part and the next are for the maintainer: they need the private signing key
+and the `home:milnet` account.
+
 Release tags are signed with `~/.ssh/demoreel-release`, a key kept for that
 one job, whose public half is `packaging/release-signers`
 (`docs/specs/DEMO-0084-verify-a-download.md`). The clone a release is cut
@@ -122,9 +140,9 @@ git config tag.gpgSign true
 ```
 
 `./ci.sh --signing-check` says whether the next tag will be signed with a
-key that file lists. The release recipe runs it before anything is bumped,
-and the release workflow attaches nothing to a release whose tag is
-unsigned.
+key that file lists. The maintainer's release tool runs it before anything is
+bumped (`publish_precheck` in `.claude/bump.json`), and the release workflow
+attaches nothing to a release whose tag is unsigned.
 
 A release builds in the images pinned in `packaging/release-images`. Refresh
 them first, and commit the file, or the release is built on old packages:

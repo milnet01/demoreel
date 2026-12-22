@@ -1101,7 +1101,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch B9).
   Lanes: gate: recording checks.
 
-- 📋 [DEMO-0444] **The sound spec says a queue setting is always used, but the code rightly leaves it out on some ffmpeg versions.**
+- ✅ [DEMO-0444] **The sound spec says a queue setting is always used, but the code rightly leaves it out on some ffmpeg versions.**
   Review type: Codebase. Severity: other. Batch: O6.
   demoreel:1571 - _input_queue = ["-thread_queue_size", "1024"] if takes
   else []. docs/specs/DEMO-0106-app-sound.md lines 112 and 116 say the
@@ -1728,7 +1728,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Debt; batch B10).
   Lanes: gate: core.
 
-- 📋 [DEMO-0469] **CONTRIBUTING tells translators to check their work with the installed demoreel, which does not read their edits.**
+- ✅ [DEMO-0469] **CONTRIBUTING tells translators to check their work with the installed demoreel, which does not read their edits.**
   Review type: Document. Severity: other. Batch: O6.
   CONTRIBUTING.md:41 - "LANGUAGE=de LANG=de_DE.UTF-8 demoreel --help".
   The installed command reads catalogs only from beside the installed
@@ -1742,7 +1742,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Document; batch O6).
   Lanes: docs: CONTRIBUTING/SECURITY.
 
-- 📋 [DEMO-0470] **The manual page says videos have no sound, lists shot's options wrongly, and names no repository.**
+- ✅ [DEMO-0470] **The manual page says videos have no sound, lists shot's options wrongly, and names no repository.**
   Review type: Document. Severity: other. Batch: O6.
   - demoreel.1:89 - "A video is an H.264 MP4 with no sound." Stale since
   --audio (demoreel.1:306 documents it).
@@ -1759,7 +1759,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Document; batch O6).
   Lanes: docs: man page.
 
-- 📋 [DEMO-0471] **README uses this project's own names, the author's machine and undefined terms without explaining them.**
+- ✅ [DEMO-0471] **README uses this project's own names, the author's machine and undefined terms without explaining them.**
   Review type: Document. Severity: other. Batch: O6.
   - README.md:1263 - the record-demo skill: where is it and how does a
   reader get it? It is not in the repository.
@@ -1782,7 +1782,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Document; batch O6).
   Lanes: docs: README.
 
-- 📋 [DEMO-0472] **README leaves out how to add the openSUSE repository and where Mageia gets the --gpu programs.**
+- ✅ [DEMO-0472] **README leaves out how to add the openSUSE repository and where Mageia gets the --gpu programs.**
   Review type: Document. Severity: other. Batch: O6.
   - README.md:85 - the OBS repository address is given with no zypper,
   dnf, apt or pacman line, unlike every other step.
@@ -1796,7 +1796,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Document; batch O6).
   Lanes: docs: README.
 
-- 📋 [DEMO-0473] **CONTRIBUTING and SECURITY assume the reader knows the gate, the release recipe, DEMO ids and gh.**
+- ✅ [DEMO-0473] **CONTRIBUTING and SECURITY assume the reader knows the gate, the release recipe, DEMO ids and gh.**
   Review type: Document. Severity: other. Batch: O6.
   - CONTRIBUTING.md:55 (also README.md ~1582) - what must be installed
   before ./ci.sh runs; the linter is named only through ruff.toml.
@@ -1823,7 +1823,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Document; batch O6).
   Lanes: docs: CONTRIBUTING/SECURITY.
 
-- 📋 [DEMO-0474] **CONTRIBUTING and SECURITY do not say how to send a code fix or which roadmap items are known security issues.**
+- ✅ [DEMO-0474] **CONTRIBUTING and SECURITY do not say how to send a code fix or which roadmap items are known security issues.**
   Review type: Document. Severity: other. Batch: O6.
   - CONTRIBUTING.md:5 - "Other ways to contribute will be added here as
   they open." May I send a code fix or a bug report, and how?
@@ -3254,6 +3254,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   ask the user. Only clones without the machine-wide hook use this file.
   See the pre-push readability batch (O5).
   From DEMO-0449.
+  Decided by the user 2026-12-22: pushing a tag alone does not run the gate again
+  on a commit that already passed it.
   **Layman:** Pushing a release tag together with its branch runs the whole set of checks twice, and pushing a tag alone runs them again.
   Kind: perf.
   Source: full-review-2026-12-06 (O2 measurement, 2026-12-12).

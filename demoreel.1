@@ -86,7 +86,9 @@ its progress as JSON lines.
 The app's own output goes to standard error, or to
 .BR \-\-app\-log .
 .PP
-A video is an H.264 MP4 with no sound.
+A recorded video is an H.264 MP4, silent unless
+.B \-\-audio
+puts the app's own sound in it.
 A recording that is one flat colour is refused, not returned.
 .SH COMMANDS
 .TP
@@ -102,9 +104,13 @@ It takes the options of
 .B record
 except
 .BR \-d ,
-.B \-r
+.BR \-r ,
+.BR \-n ,
+.B \-\-audio
 and
-.BR \-n .
+.BR \-\-events ,
+and adds
+.BR \-\-region .
 .TP
 .B stop
 End a running recording early, wait until its video is finished and checked,
@@ -126,7 +132,9 @@ It remembers nothing between launches.
 Needs PySide6.
 .TP
 .B check
-Report what each backend needs and whether it is installed, start a private
+Report what recording needs, with and without
+.BR \-\-gpu ,
+and whether it is installed, start a private
 display to prove it works, and name the install command for anything missing.
 It records nothing.
 .PP
@@ -728,7 +736,9 @@ line.
 The file was written and checked, and its path printed.
 For
 .BR check ,
-the default backend can record.
+.B record
+works without
+.BR \-\-gpu .
 .TP
 .B 1
 The run failed, and the message on standard error says why and what to do.
@@ -851,4 +861,6 @@ demoreel sheet demo.mp4 \-\-every 2 \-o sheet.png
 .BR xdotool (1),
 .BR cage (1)
 .PP
-README.md in the source repository covers why each part works as it does.
+README.md covers why each part works as it does. It is in the source repository,
+.UR https://github.com/milnet01/demoreel
+.UE .

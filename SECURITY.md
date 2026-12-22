@@ -7,7 +7,9 @@ processes can reach, writes state under a path other local users can predict,
 passes text on a command line, and reads files someone else may have made.
 
 Each boundary below says what demoreel does about it, what the gate checks, and
-what is left.
+what is left. The gate is `./ci.sh`, the checks run before every push; see
+[README § Checks](README.md#checks). An id such as DEMO-0039 names an item in
+[ROADMAP.md](ROADMAP.md).
 
 ## Trust boundaries
 
@@ -43,8 +45,9 @@ would read the same `PATH` to do it. What it does mean is that demoreel inherits
 its `PATH` rather than choosing one — it is meant to be started by other tools —
 and a helper substituted under it would see the private display. Start demoreel
 from an environment you trust as much as the one you would run `ffmpeg` in
-directly. Decided under DEMO-0039; the reasoning is also recorded for the audit
-tools, which flag these call sites on every run.
+directly. Decided under DEMO-0039. `bandit` and `ruff`'s security rules flag
+these call sites, as B607 and S607; `.claude/audit/audit-config.json` records
+why that is expected.
 
 **Tab completion.** Pressing Tab after `demoreel stop` asks demoreel which runs
 are live, in whatever folder the shell is in. That folder may be a download or
@@ -56,7 +59,9 @@ modules and hostile run names, and checks each of these in bash, zsh and fish.
 It reports a shell the machine lacks as skipped (DEMO-0094).
 
 **The virtual X display.** The whole point of the tool is that what the app
-draws is private to the run. Both backends put the display behind an
+draws is private to the run. There are two kinds of display, called backends:
+`Xvfb`, the default, and on `--gpu` an `Xwayland` display inside the `cage`
+compositor. Both put the display behind an
 `MIT-MAGIC-COOKIE-1` cookie in an `Xauthority` file at mode 0600, handed to
 every client through `XAUTHORITY`. The file holds a cookie before the X server
 starts, so no client can connect first and stay. The cookie reaches `xauth` on
@@ -240,7 +245,8 @@ pixels.
 From 0.9.0 on, a release can be checked three ways, and they hold together: the
 signed tag names a commit, the build record names that commit and a file's hash,
 and that file is the one you hold. The commands below use 1.0.0; put the version
-you downloaded in its place.
+you downloaded in its place. Two of them use `gh`, the GitHub CLI, which needs a
+GitHub account: run `gh auth login` once first.
 
 **The tag is signed, with the key GitHub publishes.** Release tags are signed
 with an SSH key used for nothing else. It is listed as a signing key on the
@@ -265,8 +271,7 @@ The same key is in the repository, as
 file instead rests on the repository alone.
 
 **GitHub built the files from that commit.** Every file, `SHA256SUMS` included,
-has a build record made by the release workflow. With the GitHub CLI, in the
-clone:
+has a build record made by the release workflow. In the clone:
 
 ```sh
 gh attestation verify demoreel_1.0.0-1_all.deb --repo milnet01/demoreel \
@@ -312,6 +317,7 @@ Report privately through GitHub's advisory form for this repository:
 <https://github.com/milnet01/demoreel/security/advisories/new>. A public issue
 is the wrong channel for anything not already listed above.
 
-The items tracked in [ROADMAP.md](ROADMAP.md) are already known and do not need
-reporting. They are recorded here so that anyone deciding whether to use this
-tool on a shared machine can see them before they do.
+Problems listed in [ROADMAP.md](ROADMAP.md) are already known and do not need
+reporting. A security one has the line `Kind: security.`, and is not fixed yet if
+it is marked 📋 or 🚧. The list is public so that anyone deciding whether to use
+this tool on a shared machine can read it first.

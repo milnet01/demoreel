@@ -114,12 +114,13 @@ values the run cannot record (none today). With it, `start_ffmpeg` adds a
 second input and the audio encoder:
 
 ```
--thread_queue_size 1024 -f pulse -i <sink>.monitor
+[-thread_queue_size 1024] -f pulse -i <sink>.monitor
 -c:a aac -b:a 192k -ar 48000 -ac 2
 ```
 
-The x11grab input gets `-thread_queue_size 1024` too, so neither input drops
-packets while the other is read.
+Where this ffmpeg takes `-thread_queue_size` before an input, both inputs get it,
+the x11grab one too, so neither drops packets while the other is read. ffmpeg 9.1
+refuses it there, so `input_queue` leaves it out and ffmpeg's own queue serves.
 
 `--gpu --audio` adds `--audio=<sink>.monitor -C aac` to
 `start_wf_recorder`, as one argument: `man wf-recorder` gives the device as
