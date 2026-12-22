@@ -6434,12 +6434,16 @@ def film_shape(scenes, size, rate):
                even=f"{width + width % 2}x{height + height % 2}"))
     if rate is None:
         rate = first["rate"] if first and first["rate"] else 30
-    if not rate > 0:
+    # One so small that ffmpeg would be given 0 is no rate either.
+    if not rate > 0 or (rate < 1 and not float(rate_text(rate))):
         die(tr("--framerate takes a number above zero, not {rate}.", rate=f"{rate:g}"))
     if rate > FILM_RATE_MOST:
         die(tr("a film's frame rate is at most {most} a second, and this one would be "
                "{rate}.", most=FILM_RATE_MOST, rate=f"{rate:g}"))
-    return width, height, rate
+    # The rate ffmpeg is given, for the sound and the lengths too. Timed at a
+    # clip's own 29.995 while the picture was drawn at 30, the sound outlasted
+    # it by 0.6 s an hour (DEMO-0479).
+    return width, height, float(rate_text(rate))
 
 
 def text_filters(scene, width, height):
@@ -7658,8 +7662,8 @@ def make_film(scenes, raw_output, size=None, rate=None, also_read=(), music=None
                  "-an", *ENCODER, *NO_TAGS, "-y", str(piece_file)],
                 count / rate, cap, piece_file, count)
         if piece_files != [part]:
-            # The sound is timed at the float rate and atrim ends it at total; the
-            # picture at rate_text's. The longer cuts neither.
+            # The picture ends on a frame of its own, and atrim ends the sound at
+            # total, up to half a frame away. The longer cuts neither.
             longest = max(frames_seconds(origins[-1], rate), total + 0.5 / rate)
             run_film_ffmpeg(
                 ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",

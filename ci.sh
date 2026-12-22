@@ -6894,9 +6894,7 @@ CASES
     # from the float lost a piece's last frame past about 1.5 M frames. The
     # first clip sets the rate; four long cards make two pieces and a join.
     # Nothing is encoded: each call's -t is held against the frames it must
-    # keep, at the rate ffmpeg is given, and the join's against the sound,
-    # which is timed at the clip's own rate: at 29.995, given as 30, a -t from
-    # the picture alone cut the sound's end.
+    # keep, at the rate ffmpeg is given, and the join's against the sound.
     ff -f lavfi -i "testsrc2=s=320x240:r=5999/200:d=2" "${x264[@]}" "$ft/R.mp4"
     cat > "$ft/rate.py" <<'RATEPY'
 import importlib.machinery, importlib.util, sys
@@ -6935,6 +6933,10 @@ for t, frames, join in calls:
     # A piece's -t is its frames' own; the join's may run past them, to the sound's end.
     if not frames - 0.75 < kept or (not join and kept >= frames + 1):
         sys.exit(f"-t {t} at {per} frames a second does not keep {frames} frames whole")
+    # DEMO-0479: the picture was drawn at 30 and the sound timed at 29.995, so
+    # this film's picture ended 8 s before its sound.
+    if join and abs(float(frames / per) - total[0]) > 1 / per:
+        sys.exit(f"the picture lasts {float(frames / per):.3f} s and the sound {total[0]}")
     if join and float(t) < total[0]:
         sys.exit(f"the join's -t {t} cuts the sound, which lasts {total[0]}")
 RATEPY
