@@ -6925,6 +6925,12 @@ except SystemExit as exc:
     if exc.code:
         raise
 per = fractions.Fraction(d.rate_text(float(rate)))
+# The film's rate is written out more than once, so the text must give itself
+# back: 59.9896 became 59.990, and that became 60.
+twice = [n for n in range(1, 130_000) if d.rate_text(float(d.rate_text(n / 1000 + 0.0004)))
+         != d.rate_text(n / 1000 + 0.0004)]
+if twice:
+    sys.exit(f"{len(twice)} rates change when written out twice, {twice[0] / 1000 + 0.0004} among them")
 if len(calls) < 3 or not total:
     sys.exit(f"expected two pieces, a join and a planned length, got {calls} {total}")
 for t, frames, join in calls:
@@ -7732,6 +7738,14 @@ FAKESCAN
     base=$(wc -l < "$gate_log")
     chain_push unproven
     chain_gated "a tag alone on a commit pushed with no gate" 1
+    chain_commit code.sh
+    (cd "$repo" && git push -q --no-verify origin main)
+    chain_commit notes.md
+    chain_push main
+    (cd "$repo" && git tag words-over-unproven)
+    base=$(wc -l < "$gate_log")
+    chain_push words-over-unproven
+    chain_gated "a tag alone on documentation over code pushed with no gate" 1
 
     # What must stop a push, and what must not.
     (cd "$repo" && touch fail-the-gate && git add fail-the-gate && git commit -qm fail)
@@ -9514,23 +9528,23 @@ echo "the bus was at $sock, and its folder went with the run"
 step "--cursor draws an arrow over an app that sets no pointer"
 # DEMO-0480. A display's root window starts with X's bare cross, and a widget
 # that sets no pointer shows the root's. An arrow's hot spot is its tip, so it
-# draws nothing up and left of the pointer; the cross is centred there.
-for pointer in "" --cursor; do
-    # shellcheck disable=SC2086  # empty is no argument
-    ./demoreel shot $pointer -a 'move 60 60' -o "$tmp/arrow$pointer.png" -s 320x240 \
-        -- xclock >/dev/null 2>&1
-    ffmpeg -v error -y -i "$tmp/arrow$pointer.png" -f rawvideo -pix_fmt gray "$tmp/arrow$pointer.raw"
-done
-python3 - "$tmp/arrow.raw" "$tmp/arrow--cursor.raw" <<'ARROWPY'
+# draws nothing up and left of the pointer; the cross is centred there. One
+# picture, of the corner the clock's face leaves blank: its hands move between
+# two. No theme of the desktop's, whose arrow may be any size.
+env -u XCURSOR_THEME -u XCURSOR_SIZE ./demoreel shot --cursor -a 'move 20 20' \
+    -o "$tmp/arrow.png" -s 320x240 -- xclock >/dev/null
+ffmpeg -v error -y -i "$tmp/arrow.png" -f rawvideo -pix_fmt gray "$tmp/arrow.raw"
+python3 - "$tmp/arrow.raw" <<'ARROWPY'
 import sys
-bare, drawn = (open(p, "rb").read() for p in sys.argv[1:])
-changed = [(i % 320, i // 320) for i in range(len(bare)) if abs(bare[i] - drawn[i]) > 40]
-before = [p for p in changed if p[0] < 57 or p[1] < 57]
-if len(changed) < 20:
-    sys.exit(f"the pointer was not drawn: {len(changed)} pixels changed")
+seen = open(sys.argv[1], "rb").read()
+# From 3, past the window's own edge, to where the face begins.
+drawn = [(x, y) for y in range(3, 42) for x in range(3, 45) if seen[y * 320 + x] < 128]
+before = [p for p in drawn if p[0] < 17 or p[1] < 17]
+if len(drawn) < 20:
+    sys.exit(f"the pointer was not drawn: {len(drawn)} dark pixels in the corner")
 if before:
-    sys.exit(f"the pointer is not an arrow: {len(before)} of its {len(changed)} pixels are before its tip")
-print(f"an arrow of {len(changed)} pixels, none before its tip")
+    sys.exit(f"the pointer is not an arrow: {len(before)} of its {len(drawn)} pixels are before its tip")
+print(f"an arrow of {len(drawn)} pixels, none before its tip")
 ARROWPY
 
 step "--steps reaches the app and keeps typed text off the command line"

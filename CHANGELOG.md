@@ -103,7 +103,7 @@ The `[Unreleased]` block stays at the top, always, even when empty.
 - **`record --steps` refuses a steps file of more than 1 MB** (DEMO-0476)
   It used to read an endless one until memory ran out.
 
-- **A film's picture and sound stay together when its first clip runs at a rate such as 29.97 or 29.995** (DEMO-0479)
+- **A film's picture and sound stay together when its first clip runs at a rate just under a whole number, such as 29.995** (DEMO-0479)
   The picture ended before the sound: by 8.65 seconds in a 14-hour film at 29.995.
 
 - **`demoreel check` waits for a slow `ffmpeg` once, not three times**

@@ -5678,7 +5678,9 @@ def refuse_a_list(said, path, where):
 
 
 def rate_text(rate):
-    """A frame rate as ffmpeg takes it: whole where it is whole."""
+    """A frame rate as ffmpeg takes it: whole where it is whole. Rounded first,
+    so the rate it names gives the same text again."""
+    rate = round(rate, 3)
     return str(round(rate)) if abs(rate - round(rate)) < 0.01 else f"{rate:.3f}"
 
 

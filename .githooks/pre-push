@@ -33,6 +33,7 @@ ZERO=0000000000000000000000000000000000000000
 changed=""
 tips=()
 refs=()
+bases=()     # what the remote has there, or zeros
 ranges=()
 unresolved=false    # a ref whose changed paths could not be listed
 
@@ -41,6 +42,7 @@ while read -r _lref lsha rref rsha; do
     # An annotated tag's own id is not its commit's.
     tips+=("$(git rev-parse --verify --quiet "$lsha^{commit}" || echo "$lsha")")
     refs+=("$rref")
+    bases+=("$rsha")
     if [ "$rsha" = "$ZERO" ]; then
         # A branch the remote has never seen has no "since" to diff against.
         ranges+=("$lsha --not --remotes")
@@ -125,10 +127,10 @@ for i in "${!tips[@]}"; do
     fi
     # Not again on a commit that passed: a branch and a tag pushed together, or
     # a tag pushed later, which names no changed file and so asks for the full
-    # gate (DEMO-0486). A tag takes either pass, since it adds nothing to what
-    # its commit's own push was gated for; a branch needs the gate it asks for.
+    # gate (DEMO-0486). A documentation pass alone never answers for a tag:
+    # the code under it may have been pushed with no gate.
     enough="full|$kind"
-    [[ ${refs[$i]} != refs/tags/* ]] || enough="full|docs"
+    [[ ${refs[$i]} != refs/tags/* ]] || enough=full
     if grep -qxE "($enough) $tip" "$passed" 2>/dev/null; then
         say "${tip:0:12} passed the gate here already — not run again"
         cleanup
@@ -141,6 +143,10 @@ for i in "${!tips[@]}"; do
         say "gate FAILED on ${tip:0:12} — push aborted"
         say '  fix it. Bypassing a gate that failed needs a deliberate decision.'
         exit 1
+    fi
+    # Documentation over a commit that passed in full has its code: full too.
+    if [ "$kind" = docs ] && grep -qx "full ${bases[$i]}" "$passed" 2>/dev/null; then
+        kind=full
     fi
     echo "$kind $tip" >> "$passed"
     cleanup
