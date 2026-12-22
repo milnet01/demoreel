@@ -3195,7 +3195,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Kind: test.
   Source: DEMO-0282-2026-11-14.
 
-- 📋 [DEMO-0367] **The gate's sound-and-picture sync step still fails when the machine is busy.**
+- ✅ [DEMO-0367] **The gate's sound-and-picture sync step still fails when the machine is busy.**
   "--audio keeps sound and picture in step" failed the push of 78c07b4
   on 2026-11-15 at load 21 (85 ms apart against the 40 ms bound). The
   same tree passed the full gate minutes earlier. DEMO-0282 (shipped)
@@ -3223,6 +3223,13 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   timing does not explain it. Next: say whether the shift (pulse start
   minus x11grab start, finish_audio_video) or drift during the run
   carries it, e.g. two flashes a few seconds apart, then fix there.
+  2026-12-23: two causes. The picture, not the sound, was late: opening
+  the pulse input stalls x11grab, and the frames it then grabbed at once
+  pushed every later frame one slot on. An fps filter now lays the
+  picture out by each frame's time. And the fixture's own beep came up to
+  155 ms after its flash under load, so the step now compares the video
+  with the times the app noted. Fixed recorder: 9 of 9 at load 13-33;
+  the old one failed 3 of 6.
   **Layman:** A test that checks sound lines up with the picture fails when other programs are busy, so a correct change can be blocked from going out.
   Kind: test.
   Source: gate-failure-2026-11-15.

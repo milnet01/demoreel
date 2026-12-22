@@ -9228,21 +9228,33 @@ if sound_step "record --audio finds the sound server with no XDG_RUNTIME_DIR"; t
 fi
 
 if sound_step "--audio keeps sound and picture in step"; then
-    # DEMO-0106 INV-5. The app turns its window white and starts a beep at
-    # the same moment. The beep goes into a stream already open: starting a
-    # player at the flash put the player's own start-up into the gap.
-    # Without the shift the sound came out half a second early. The flash
-    # comes 1 s after the state file says the run records: 2 s after the app
-    # started could fall before a slow recorder's first frame (DEMO-0366).
+    # DEMO-0106 INV-5. The app flashes its window white and beeps, four times.
+    # On a busy machine its own beep comes up to 155 ms after its flash
+    # (measured 2026-12-22), so it notes when each really happened: the flash
+    # once the X server has drawn it, the beep as heard on the run's own
+    # output. The video must keep the gap the app noted. The flashes are not a
+    # whole number of frames apart, so they fall at different points of a
+    # frame. They start 1 s after the state file says the run records: 2 s
+    # after the app started could fall before a slow recorder's first frame
+    # (DEMO-0366).
     cat >"$tmp/flash.py" <<'PY'
-import math, struct, subprocess, sys, threading, time, tkinter
+import array, json, math, os, struct, subprocess, sys, threading, time, tkinter
 RATE, CHUNK = 48000, 480  # 10 ms of stereo 16-bit samples per write
 player = subprocess.Popen(["pacat", "--raw", "--format=s16le", f"--rate={RATE}",
                            "--channels=2", "--latency-msec=10"], stdin=subprocess.PIPE)
+listener = subprocess.Popen(["parec", "-d", os.environ["PULSE_SINK"] + ".monitor", "--raw",
+                             "--format=s16le", f"--rate={RATE}", "--channels=1",
+                             "--latency-msec=5"], stdout=subprocess.PIPE)
 beep = b"".join(struct.pack("<hh", v, v) for v in (
-    int(12000 * math.sin(2 * math.pi * 1000 * n / RATE)) for n in range(RATE // 2)))
+    int(12000 * math.sin(2 * math.pi * 1000 * n / RATE)) for n in range(RATE * 3 // 10)))
 silence = bytes(CHUNK * 4)
 pending = []
+noted = {"flashes": [], "beeps": []}
+
+def note(kind, when):
+    noted[kind].append(when)
+    with open(sys.argv[2], "w") as out:
+        json.dump(noted, out)
 
 def feed():
     start, sent = time.monotonic(), 0
@@ -9253,7 +9265,23 @@ def feed():
         sent += len(data) // 4
         time.sleep(max(0.0, start + sent / RATE - time.monotonic() - 0.02))
 
+def listen():
+    # A read can come late but never early, so the earliest gives the time of
+    # the first sample, and the count of samples gives every other.
+    heard, first, quiet = 0, math.inf, RATE
+    while data := listener.stdout.read(CHUNK):
+        first = min(first, time.time() - (heard + len(data) // 2) / RATE)
+        for sample in array.array("h", data):
+            if abs(sample) > 120:  # silencedetect's -40 dB, near enough
+                if quiet > RATE // 10:
+                    note("beeps", first + heard / RATE)
+                quiet = 0
+            else:
+                quiet += 1
+            heard += 1
+
 threading.Thread(target=feed, daemon=True).start()
+threading.Thread(target=listen, daemon=True).start()
 root = tkinter.Tk()
 root.title("flash")
 root.configure(background="black")
@@ -9262,8 +9290,13 @@ tkinter.Label(root, text="sound and picture in step", fg="grey", bg="black").pac
 
 def flash():
     root.configure(background="white")
-    root.update_idletasks()
+    root.update()
+    root.winfo_pointerxy()  # answered once the X server has drawn the white
+    note("flashes", time.time())
     pending.extend(beep[i:i + CHUNK * 4] for i in range(0, len(beep), CHUNK * 4))
+    root.after(300, lambda: root.configure(background="black"))
+    if len(noted["flashes"]) < 4:
+        root.after(1010, flash)
 
 def when_recording():
     try:
@@ -9275,33 +9308,39 @@ def when_recording():
 when_recording()
 root.mainloop()
 PY
-    ./demoreel record --audio -n "${GATE_RUN}sound-sync" -o "$tmp/sync.mp4" -d 4 -s 640x480 \
-        -- python3 "$tmp/flash.py" "$statedir/${GATE_RUN}sound-sync.json" >/dev/null
-    python3 - "$tmp/sync.mp4" <<'PY'
-import re, subprocess, sys
+    ./demoreel record --audio -n "${GATE_RUN}sound-sync" -o "$tmp/sync.mp4" -d 6 -s 640x480 \
+        -- python3 "$tmp/flash.py" "$statedir/${GATE_RUN}sound-sync.json" "$tmp/sync.json" >/dev/null
+    python3 - "$tmp/sync.mp4" "$tmp/sync.json" <<'PY'
+import json, re, statistics, subprocess, sys
 video = sys.argv[1]
-log = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-i", video, "-map", "0:v",
-                      "-vf", "signalstats,metadata=print:key=lavfi.signalstats.YAVG",
-                      "-f", "null", "-"], capture_output=True, text=True).stderr
-flash = when = None
-for line in log.splitlines():
+noted = json.load(open(sys.argv[2]))
+
+def said(*args):
+    return subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-i", video, *args,
+                           "-f", "null", "-"], capture_output=True, text=True).stderr
+
+flashes, when, white = [], None, False
+for line in said("-map", "0:v", "-vf",
+                 "signalstats,metadata=print:key=lavfi.signalstats.YAVG").splitlines():
     found = re.search(r"pts_time:([\d.]+)", line)
     if found:
         when = float(found[1])
     found = re.search(r"YAVG=([\d.]+)", line)
-    if found and float(found[1]) > 128:
-        flash = when
-        break
-log = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-i", video, "-map", "0:a",
-                      "-af", "silencedetect=n=-40dB:d=0.1", "-f", "null", "-"],
-                     capture_output=True, text=True).stderr
-found = re.search(r"silence_end: ([\d.]+)", log)
-beep = float(found[1]) if found else None
-if flash is None or beep is None:
-    sys.exit(f"the flash was at {flash}s and the beep at {beep}s")
-print(f"the flash at {flash:.3f}s, the beep at {beep:.3f}s")
-if abs(flash - beep) > 0.040:
-    sys.exit(f"sound and picture are {abs(flash - beep) * 1000:.0f} ms apart")
+    if found:
+        if float(found[1]) > 128 and not white:
+            flashes.append(when)
+        white = float(found[1]) > 128
+beeps = [float(at) for at in re.findall(
+    r"silence_end: ([\d.]+)", said("-map", "0:a", "-af", "silencedetect=n=-40dB:d=0.1"))][:4]
+if not len(flashes) == len(beeps) == len(noted["flashes"]) == len(noted["beeps"]) == 4:
+    sys.exit(f"four flashes and beeps were due: the video has {flashes} and {beeps}, "
+             f"the app noted {noted}")
+off = [(beep - flash - (true_beep - true_flash)) * 1000 for flash, beep, true_flash, true_beep
+       in zip(flashes, beeps, noted["flashes"], noted["beeps"])]
+late = ", ".join(f"{ms:.0f}" for ms in off)
+print(f"the sound is {late} ms after the picture")
+if abs(statistics.mean(off)) > 40:
+    sys.exit(f"sound and picture are {abs(statistics.mean(off)):.0f} ms apart")
 PY
 fi
 

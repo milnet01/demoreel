@@ -168,6 +168,14 @@ started at the same instant: before the shift the beep led by 0.53 s; after
 it, the flash was at 1.933 s and the beep at 1.919 s, 14 ms apart. Setting
 `-use_wallclock_as_timestamps 1 -copyts` instead did not move the gap.
 
+The picture is laid out by each frame's own time (`-vf fps=<framerate>`).
+Opening the `pulse` input stalls `x11grab`, which then grabs the missed frames
+at once. Without the filter, ffmpeg gave each of those a slot of its own, and
+every later frame came one slot late. Measured 2026-12-22 at 30 frames a
+second, against the times the screen changed: the picture was 41 to 48 ms late
+on average without the filter and 18 to 26 ms with it. The sound was at most
+7 ms late.
+
 A run whose log lacks either `start:` line fails rather than writing a file
 it cannot vouch for.
 
@@ -241,14 +249,15 @@ template.
 
 - **INV-5** — In an `--audio` video recorded on Xvfb, sound and picture are
   within 40 ms of each other. `--gpu` is outside it until § 13 is settled.
-  *Test:* ci.sh: record an app that turns its window white and starts a beep
-  at the same instant; the first bright frame's time and the beep's onset
-  (`silencedetect` `silence_end`) differ by at most 0.040 s. The app plays
-  the beep into a sound stream it opened at start: a player started at the
-  flash put its own start-up in the gap, 56 ms measured 2026-10-10. Isolates the
-  shift: without it the gap measured 0.53 s.
+  *Test:* ci.sh: record an app that flashes its window white and beeps, and
+  notes when each really happened: the flash once the X server has drawn it,
+  the beep as heard on the run's own output. Under load the app's beep comes up
+  to 155 ms after its flash (measured 2026-12-22), which is not the
+  recording's error. Over several flashes, the mean gap in the video (bright
+  frame to `silencedetect` `silence_end`) differs from the mean gap noted by at
+  most 0.040 s. Isolates the shift: without it the gap measured 0.16 s or more.
   *Breaks when:* the remux shift is missing, has the wrong sign, or reads the
-  wrong input's `start:`.
+  wrong input's `start:`; or the picture is not laid out by its frames' times.
 
 - **INV-6** — An `--audio` video recorded on Xvfb has exactly one audio
   stream, AAC, 48000 Hz, stereo, which ends within 0.1 s of the video

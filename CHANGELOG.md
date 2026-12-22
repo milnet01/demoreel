@@ -95,6 +95,9 @@ The `[Unreleased]` block stays at the top, always, even when empty.
 
 - **`record --audio` works from cron and over SSH, where `XDG_RUNTIME_DIR` is not set** (DEMO-0478)
 
+- **In a `record --audio` video, the picture no longer runs a frame or so behind the sound** (DEMO-0367)
+  At 30 frames a second it was late by about 45 thousandths of a second, on some runs more when the computer was busy. It is now within one frame.
+
 - **`--cursor` shows an arrow over an app that sets no pointer of its own** (DEMO-0480)
   It used to show a black X.
 

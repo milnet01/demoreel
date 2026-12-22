@@ -1676,6 +1676,11 @@ def start_ffmpeg(env, display, width, height, framerate, part, logfile, cursor,
         "-draw_mouse", "1" if cursor else "0",
         "-video_size", f"{width}x{height}", "-i", f"{display}.0",
         *([*input_queue(), "-f", "pulse", "-i", monitor] if monitor else []),
+        # Each frame goes to the slot its own time names. Opening the sound
+        # stalls the picture, and the frames grabbed late then pushed every
+        # frame after them one slot on: the picture ran a frame behind the
+        # sound for the whole recording (DEMO-0367).
+        *(["-vf", f"fps={framerate}"] if monitor else []),
         *ENCODER, *(AUDIO_ENCODER if monitor else []),
         "-y", str(part),
     ]
