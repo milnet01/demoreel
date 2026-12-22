@@ -9478,6 +9478,28 @@ sock=$(sed 's/^unix:path=//; s/,.*//' "$tmp/longbus.addr")
     echo "the bus's own folder was left behind: '$sock'" >&2; exit 1; }
 echo "the bus was at $sock, and its folder went with the run"
 
+step "--cursor draws an arrow over an app that sets no pointer"
+# DEMO-0480. A display's root window starts with X's bare cross, and a widget
+# that sets no pointer shows the root's. An arrow's hot spot is its tip, so it
+# draws nothing up and left of the pointer; the cross is centred there.
+for pointer in "" --cursor; do
+    # shellcheck disable=SC2086  # empty is no argument
+    ./demoreel shot $pointer -a 'move 60 60' -o "$tmp/arrow$pointer.png" -s 320x240 \
+        -- xclock >/dev/null 2>&1
+    ffmpeg -v error -y -i "$tmp/arrow$pointer.png" -f rawvideo -pix_fmt gray "$tmp/arrow$pointer.raw"
+done
+python3 - "$tmp/arrow.raw" "$tmp/arrow--cursor.raw" <<'ARROWPY'
+import sys
+bare, drawn = (open(p, "rb").read() for p in sys.argv[1:])
+changed = [(i % 320, i // 320) for i in range(len(bare)) if abs(bare[i] - drawn[i]) > 40]
+before = [p for p in changed if p[0] < 57 or p[1] < 57]
+if len(changed) < 20:
+    sys.exit(f"the pointer was not drawn: {len(changed)} pixels changed")
+if before:
+    sys.exit(f"the pointer is not an arrow: {len(before)} of its {len(changed)} pixels are before its tip")
+print(f"an arrow of {len(changed)} pixels, none before its tip")
+ARROWPY
+
 step "--steps reaches the app and keeps typed text off the command line"
 # DEMO-0025. -a puts typed text in demoreel's own command line, which any
 # local user can read for the whole run. --steps reads the same steps from a
@@ -12042,7 +12064,7 @@ d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", 
 loader.exec_module(d)
 d.park_pointer = lambda *_: d.die("stopped answering")
 try:
-    d.launch(types.SimpleNamespace(gpu=False, desktop_bus=False), ["xclock"], 320, 240,
+    d.launch(types.SimpleNamespace(gpu=False, desktop_bus=False, cursor=False), ["xclock"], 320, 240,
              d.state_dir() / f"{os.environ['GATE_RUN']}park", d.state_dir() / f"{os.environ['GATE_RUN']}park.display.log",
              sys.stderr, None)
 except SystemExit:

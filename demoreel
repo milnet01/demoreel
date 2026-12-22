@@ -3025,6 +3025,37 @@ def park_pointer(env, width, height):
     xdotool(env, "mousemove", width - 1, height - 1)
 
 
+# Run in a process of its own: Xlib ends the process whose display goes away.
+# 68 is XC_left_ptr, the arrow, in X11/cursorfont.h.
+ARROW_POINTER = """
+import ctypes
+x = ctypes.CDLL("libX11.so.6")
+x.XOpenDisplay.restype = ctypes.c_void_p
+x.XOpenDisplay.argtypes = [ctypes.c_char_p]
+x.XDefaultRootWindow.restype = ctypes.c_ulong
+x.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+x.XCreateFontCursor.restype = ctypes.c_ulong
+x.XCreateFontCursor.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+x.XDefineCursor.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong]
+x.XCloseDisplay.argtypes = [ctypes.c_void_p]
+display = x.XOpenDisplay(None)
+if display:
+    root = x.XDefaultRootWindow(display)
+    x.XDefineCursor(display, root, x.XCreateFontCursor(display, 68))
+    x.XCloseDisplay(display)
+"""
+
+
+def arrow_pointer(env):
+    """Make the display's own pointer an arrow. It starts as X's bare cross,
+    and shows over every widget that sets no pointer of its own (DEMO-0480).
+    Should it fail, the cross stays and the run goes on."""
+    with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+        subprocess.run([sys.executable, "-I", "-S", "-c", ARROW_POINTER], env=env,
+                       stdin=subprocess.DEVNULL, capture_output=True,
+                       timeout=CALL_TIMEOUT, check=False)
+
+
 # The app gets a session D-Bus of its own and a system D-Bus it cannot reach,
 # unless --desktop-bus (DEMO-0371). A KDE file dialog listed the user's real
 # drives in a recording: it reads them from UDisks on the system bus, and a
@@ -3172,6 +3203,8 @@ def launch(a, command, width, height, base, displaylog, appout, sound):
             bus = start_private_bus(env, base)
             env["DBUS_SESSION_BUS_ADDRESS"] = bus.address
         park_pointer(env, width, height)
+        if a.cursor:
+            arrow_pointer(env)
         try:
             app = subprocess.Popen(command, env=env, start_new_session=True,
                                    stdout=appout, stderr=subprocess.STDOUT)
