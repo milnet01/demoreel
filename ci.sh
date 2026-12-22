@@ -9213,6 +9213,7 @@ fi
 if sound_step "record --audio finds the sound server with no XDG_RUNTIME_DIR"; then
     # DEMO-0478. cron, and SSH without PAM, have no such variable.
     if [ -S "/run/user/$(id -u)/pulse/native" ]; then
+        # shellcheck disable=SC2016  # the app's own shell expands it
         env -u XDG_RUNTIME_DIR -u PULSE_SERVER ./demoreel record --audio -n "${GATE_RUN}cron" \
             -o "$tmp/cron.mp4" -d 2 -s 320x240 -- \
             sh -c 'echo "${XDG_RUNTIME_DIR-unset}" >"$0"; exec xclock' "$tmp/cron.dir" \
