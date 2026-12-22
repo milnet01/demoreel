@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: es\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 932c364c1e82b229\n"
+"X-Demoreel-Review: reviewed e5f7bf781d895778\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: el texto {words} está en pantalla con {first} en el mismo lugar, y uno tiene banda y el otro no. Los textos apilados juntos tienen todos banda o ninguno."
@@ -1698,12 +1698,6 @@ msgstr "Subir el paso"
 msgid "Move the step down"
 msgstr "Bajar el paso"
 
-msgid "New step:"
-msgstr "Paso nuevo:"
-
-msgid "Add the step"
-msgstr "Añadir el paso"
-
 msgid "The step {step} holds a line break, and each step must be one line."
 msgstr "El paso {step} contiene un salto de línea, y cada paso debe ser una sola línea."
 
@@ -1774,3 +1768,9 @@ msgstr "el sonido de esta película necesita demasiados archivos abiertos a la v
 
 msgid "putting the frames together took over {seconds}s, so it was stopped."
 msgstr "juntar los fotogramas tardó más de {seconds} s, así que se detuvo."
+
+msgid "Add a step"
+msgstr "Añadir un paso"
+
+msgid "To record, pick an application or type its command."
+msgstr "Para grabar, elija una aplicación o escriba su orden."

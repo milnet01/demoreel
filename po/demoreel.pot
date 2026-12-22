@@ -567,9 +567,6 @@ msgstr ""
 msgid "The recording failed."
 msgstr ""
 
-msgid "App command:"
-msgstr ""
-
 msgid "Search the installed applications:"
 msgstr ""
 
@@ -580,6 +577,9 @@ msgid "Installed applications:"
 msgstr ""
 
 msgid "Choose a program file…"
+msgstr ""
+
+msgid "App command:"
 msgstr ""
 
 msgid "Size:"
@@ -600,16 +600,19 @@ msgstr ""
 msgid "Record the app's sound"
 msgstr ""
 
+msgid "Choose a folder…"
+msgstr ""
+
 msgid "Save in folder:"
 msgstr ""
 
-msgid "Choose a folder…"
+msgid "Copy the command"
 msgstr ""
 
 msgid "The same from the command line:"
 msgstr ""
 
-msgid "Copy the command"
+msgid "To record, pick an application or type its command."
 msgstr ""
 
 msgid "Record"
@@ -633,6 +636,9 @@ msgstr ""
 msgid "Scripted steps:"
 msgstr ""
 
+msgid "Add a step"
+msgstr ""
+
 msgid "The selected step:"
 msgstr ""
 
@@ -643,12 +649,6 @@ msgid "Move the step up"
 msgstr ""
 
 msgid "Move the step down"
-msgstr ""
-
-msgid "New step:"
-msgstr ""
-
-msgid "Add the step"
 msgstr ""
 
 msgid "The app command cannot be split into words: check its quotes and backslashes."

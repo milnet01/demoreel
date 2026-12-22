@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: nl\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 9e3e89d467784b50\n"
+"X-Demoreel-Review: reviewed 27e355d826a1d78a\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: de tekst {words} staat tegelijk met {first} op dezelfde plek, en de ene heeft een band en de andere niet. Gestapelde teksten hebben allemaal een band of geen van alle."
@@ -1698,12 +1698,6 @@ msgstr "De stap omhoog verplaatsen"
 msgid "Move the step down"
 msgstr "De stap omlaag verplaatsen"
 
-msgid "New step:"
-msgstr "Nieuwe stap:"
-
-msgid "Add the step"
-msgstr "De stap toevoegen"
-
 msgid "The step {step} holds a line break, and each step must be one line."
 msgstr "De stap {step} bevat een regeleinde, en elke stap moet één regel zijn."
 
@@ -1774,3 +1768,9 @@ msgstr "het geluid van deze film heeft te veel bestanden tegelijk open nodig: de
 
 msgid "putting the frames together took over {seconds}s, so it was stopped."
 msgstr "het samenvoegen van de beelden duurde langer dan {seconds}s, dus is het afgebroken."
+
+msgid "Add a step"
+msgstr "Een stap toevoegen"
+
+msgid "To record, pick an application or type its command."
+msgstr "Kies een toepassing of typ de opdracht ervan om op te nemen."

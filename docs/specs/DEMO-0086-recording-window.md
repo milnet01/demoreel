@@ -158,8 +158,8 @@ nothing but demoreel's own words: the app's output goes to stderr or
 
 | Control | Becomes | Default |
 |---|---|---|
+| Installed applications, a searchable list | fills the App command field (§ 4.5) | — |
 | App command, a text field | the argv after `--`, by `shlex.split` | empty |
-| Installed applications, a searchable list | fills the text field (§ 4.5) | — |
 | Choose a program file | fills the text field with `shlex.quote(path)` | — |
 | Size, an editable list | `-s` | `record`'s default |
 | Length in seconds, or until stopped | `-d N`, or `-d 0` | `record`'s default |
@@ -168,6 +168,18 @@ nothing but demoreel's own words: the app's output goes to stderr or
 | Record the app's sound | `--audio` | off |
 | Scripted steps, a list (DEMO-0088) | `--steps -` | none |
 | Save in folder | the child's working directory | § 4.2 |
+
+The table is in the form's order, which is the order a person works in: the
+app, how to record it, its steps, where the video goes. The window opens with
+focus in the search. One click on an application fills the App command field
+and leaves focus alone. Enter, in the search or the list, fills it from the
+selected application, the first match while searching, and moves focus to
+Record. A button whose menu lists the examples adds a step; the
+steps list and its controls show only while there is a step.
+
+The form scrolls where the screen is too short for it. Record and Stop are
+outside the part that scrolls, so they stay in view (INV-16). While no app is
+chosen, a line above them says what Record waits for.
 
 Every default is read from the `record` parser `build_parser` builds, never
 written as a literal in the window (INV-14).
@@ -241,7 +253,8 @@ fallback, which the person can type into the field.
   font, and layouts, not fixed geometry, size the window.
 - Focus moves where the next action is: to Stop when a run starts, to Open
   video when it ends, to the error text when it fails. KWin's magnifier
-  follows focus, so the person's view moves with it.
+  follows focus, so the person's view moves with it. The form scrolls to a
+  control given focus.
 - Starting, finishing and failing are announced to screen readers with
   `QAccessibleAnnouncementEvent`. The countdown is not: once a second is
   noise. It stays readable as a label.
@@ -417,6 +430,22 @@ fallback, which the person can type into the field.
   the first field, which a screen reader names, before the next control takes
   it.
 
+- **INV-16** — Each common task takes no more clicks than its target, each on a
+  control in view with the form unscrolled, and by keyboard needs no Tab:
+
+  | Task | Clicks |
+  |---|---|
+  | Record an installed application, stop, open the video | 4 |
+  | Record it again | 1 |
+  | Add a scripted step | 2 |
+
+  Record and Stop stay in view in a window made as short as it goes.
+  *Test:* `ci.sh` step `the window: clicks for each common task` — mouse and
+  key events sent to the window, offscreen, on a stand-in that records until
+  told to stop. The keyboard half covers the first task only.
+  *Breaks when:* a click selects an application without using it, Record moves
+  into the form, or a task gains a dialog or a second press.
+
 ## 6. Failure modes
 
 - **PySide6 missing:** INV-1's message; the command line is untouched.
@@ -449,7 +478,7 @@ fallback, which the person can type into the field.
 
 The steps INV-1 to INV-14 name are new `ci.sh` steps. INV-15's focus half is a
 `ci.sh` step DEMO-0090 added; its announcements were checked once, by hand.
-The steps of INV-9, INV-11, INV-12, INV-14 and INV-15 build the window
+The steps of INV-9, INV-11, INV-12, and INV-14 to INV-16 build the window
 and need PySide6. Where it is missing, they skip and are counted on the gate's
 last line, as a step that could not run is now. A skip is not a pass. The
 other steps need no PySide6 and always run.
@@ -459,7 +488,10 @@ the top; INV-2 against one that prints the path outside `done`; INV-8 with
 the string escapes undone last; INV-9 with a `QSettings` write; INV-10 with
 the death signal removed; INV-11 with one button's name blanked; INV-15's
 focus half against the window as DEMO-0088 left it, which disabled Record and
-Stop before moving focus.
+Stop before moving focus. INV-16 is seen failing against copies with one
+behaviour removed each: the click that uses an application, the scrolling form, the scroll to
+the focused control, and the focus moves of Enter and of removing the last
+step.
 
 `ci.sh` step `the window: recorded by demoreel, Record and Stop pressed`
 (DEMO-0092) records the window with demoreel and presses Record and Stop
@@ -499,7 +531,6 @@ window whose Stop was not connected.
   DEMO-0088; not yet queued.
 - Packaging PySide6, the desktop entry and the icon — DEMO-0091.
 - Start-up time, idle CPU and memory — DEMO-0253.
-- Click counts per task — DEMO-0264.
 - The usage log and reports, which would store a file — DEMO-0274 and
   DEMO-0275 must settle that against INV-9 before they are built.
 
@@ -522,6 +553,7 @@ window whose Stop was not connected.
 | INV-13 | Partial: `ci.sh` step `the window: no shell` names the known blocking calls only; `the window: a run or a stop that goes wrong` watches the folder check |
 | INV-14 | `ci.sh` step `the window: every control is named and reachable` |
 | INV-15 | Partial: `ci.sh` step `the window: focus follows the run` checks where focus goes; the announcements, an AT-SPI listener run once by DEMO-0090 |
+| INV-16 | `ci.sh` step `the window: clicks for each common task` |
 | § 4.6, no fixed sizes | **nothing** automatic — DEMO-0090's check by hand under the magnifier, 2026-11-18 |
 | § 4.5, no per-app knowledge | **nothing** — review; the window holds no app names to grep for |
 

@@ -10514,8 +10514,8 @@ echo "a pipe hangs nothing, a relative folder is not read, and names follow the"
 echo "Desktop Entry Specification's order"
 
 # The window built offscreen, its event loop replaced by checks: one of names,
-# pseudo, rtl, remembers, steps or focus (DEMO-0086 INV-9, INV-11, INV-12,
-# INV-14 and INV-15, DEMO-0088).
+# pseudo, rtl, remembers, steps, focus or clicks (DEMO-0086 INV-9, INV-11,
+# INV-12 and INV-14 to INV-16, DEMO-0088), or one of the failures' modes.
 cat >"$tmp/window_check.py" <<'EOF'
 import importlib.machinery, importlib.util, json, os, shlex, sys, time
 
@@ -10558,11 +10558,12 @@ def name_of(widget):
 
 
 def check_names(window):
+    window.command.setText("xclock")  # so Record and Copy join the chain
+    add_step(window, "wait 2")  # so the steps' own controls do
+    QtWidgets.QApplication.processEvents()
     # A disabled control is named too: a screen reader reads it.
     bad.extend(f"no accessible name: {type(w).__name__}" for w in controls(window, False)
                if not name_of(w).strip())
-    window.command.setText("xclock")  # so Record and Copy join the chain
-    QtWidgets.QApplication.processEvents()
     found = controls(window)
     if len(found) < 12:
         bad.append(f"only {len(found)} controls found, so this checked too little")
@@ -10647,18 +10648,152 @@ def run_with(window, standin):
         return json.load(f)
 
 
+def add_step(window, example):
+    """Add a step as the menu of Add a step does."""
+    action = next((a for a in window.add_step.menu().actions() if a.text() == example), None)
+    if action is None:
+        raise SystemExit(f"Add a step offers no {example!r}")
+    action.trigger()
+
+
+def check_clicks(window):
+    """DEMO-0264, INV-16: each common task takes no more clicks than its
+    target, each on a control in view, and none needs the form scrolled."""
+    if window.minimumSizeHint().height() > 400:
+        bad.append(f"the window cannot be made shorter than {window.minimumSizeHint().height()}")
+    clicks = []
+
+    def click(widget, at=None):
+        at = widget.rect().center() if at is None else at
+        settle(widget.isEnabled, 5)
+        if not (widget.isEnabled() and widget.visibleRegion().contains(at)):
+            bad.append(f"click {len(clicks) + 1} is on a control not in view, or disabled: "
+                       f"{type(widget).__name__} {getattr(widget, 'text', str)()!r}")
+        for kind, held in ((QtCore.QEvent.Type.MouseButtonPress, QtCore.Qt.MouseButton.LeftButton),
+                           (QtCore.QEvent.Type.MouseButtonRelease, QtCore.Qt.MouseButton.NoButton)):
+            QtWidgets.QApplication.sendEvent(widget, QtGui.QMouseEvent(
+                kind, QtCore.QPointF(at), QtCore.QPointF(widget.mapToGlobal(at)),
+                QtCore.Qt.MouseButton.LeftButton, held, QtCore.Qt.KeyboardModifier.NoModifier))
+        clicks.append(widget)
+        if window.area.verticalScrollBar().value():
+            bad.append(f"the form was scrolled at click {len(clicks)}")
+
+    def key(code, text="", held=QtCore.Qt.KeyboardModifier.NoModifier):
+        for kind in (QtCore.QEvent.Type.KeyPress, QtCore.QEvent.Type.KeyRelease):
+            QtWidgets.QApplication.sendEvent(QtWidgets.QApplication.focusWidget(),
+                                             QtGui.QKeyEvent(kind, code, held, text))
+
+    def task(name, target):
+        if len(clicks) > target:
+            bad.append(f"{name} took {len(clicks)} clicks; its target is {target}")
+        clicks.clear()
+
+    opened = []
+    window.open_path = opened.append
+    window.script = os.environ["STANDIN_STOPS"]
+    window.activateWindow()
+    settle(window.isActiveWindow, 5)
+    if QtWidgets.QApplication.focusWidget() is not window.search:
+        bad.append("the window does not open ready to type an application's name")
+
+    def finish(press):
+        """From Record on: Record, Stop, Open the video."""
+        opened.clear()
+        press(window.record)
+        settle(lambda: window.status.text() == "on", 10)  # the stand-in's note
+        press(window.stop)
+        settle(lambda: window.record_child is None, 10)
+        press(window.open_video)
+        if opened != ["/nowhere.mp4"]:
+            bad.append(f"the video was not recorded and opened; the window says "
+                       f"{window.status.text()!r} {window.error.toPlainText()!r}")
+
+    # An installed application, by mouse.
+    row = window.apps.visualItemRect(window.apps.item(1)).center()
+    click(window.apps.viewport(), row)
+    if window.command.text() != "true beta":
+        bad.append(f"one click on an application gave the command {window.command.text()!r}")
+    finish(click)
+    task("recording an installed application, and opening the video", 4)
+    click(window.record)
+    task("recording it again", 1)
+    settle(lambda: window.status.text() == "on", 10)
+    window.stop_run()
+    settle(lambda: window.record_child is None, 10)
+
+    # The same by keyboard alone, with no Tab.
+    window.command.clear()
+    window.search.setFocus()
+    for letter in "zeb":
+        key(0, letter)
+    key(QtCore.Qt.Key.Key_Return, "\r")
+    if window.command.text() != "true Zebra":
+        bad.append(f"Enter in the search gave the command {window.command.text()!r}")
+
+    def space(widget):
+        if QtWidgets.QApplication.focusWidget() is not widget:
+            bad.append(f"focus is not on {widget.text()!r} when it is the next to press")
+        key(QtCore.Qt.Key.Key_Space, " ")
+
+    finish(space)
+    window.search.clear()
+    if window.command.text() != "true Zebra":
+        bad.append("clearing the search changed the command")
+    # Enter in the list, the keypad's too, uses the selected application.
+    for code, held in ((QtCore.Qt.Key.Key_Return, QtCore.Qt.KeyboardModifier.NoModifier),
+                       (QtCore.Qt.Key.Key_Enter, QtCore.Qt.KeyboardModifier.KeypadModifier)):
+        window.command.clear()
+        window.apps.setFocus()
+        window.apps.setCurrentRow(1)
+        key(code, "\r", held)
+        if window.command.text() != "true beta" or not window.record.hasFocus():
+            bad.append(f"{code} in the list gave the command {window.command.text()!r}, "
+                       f"with focus on Record: {window.record.hasFocus()}")
+
+    # A scripted step: the button, then an example in its menu.
+    shown = []
+
+    def pick():
+        menu = window.add_step.menu()
+        shown.append(menu.isVisible())
+        at = menu.actionGeometry(menu.actions()[0]).center()
+        QtWidgets.QApplication.sendEvent(menu, QtGui.QMouseEvent(
+            QtCore.QEvent.Type.MouseMove, QtCore.QPointF(at), QtCore.QPointF(menu.mapToGlobal(at)),
+            QtCore.Qt.MouseButton.NoButton, QtCore.Qt.MouseButton.NoButton,
+            QtCore.Qt.KeyboardModifier.NoModifier))
+        click(menu, at)
+        menu.close()
+
+    QtCore.QTimer.singleShot(200, pick)  # the menu's own loop runs until it closes
+    click(window.add_step)
+    settle(lambda: bool(shown), 5)
+    if window.step_list() != ["wait 2"]:
+        bad.append(f"two clicks on Add a step gave the steps {window.step_list()}")
+    task("adding a step", 2)
+    # In a short window its field is scrolled to.
+    window.remove_step.click()
+    if QtWidgets.QApplication.focusWidget() is not window.add_step:
+        bad.append("removing the last step did not leave focus on Add a step")
+    window.resize(window.width(), window.minimumSizeHint().height())
+    settle(lambda: False, 0.3)
+    add_step(window, "wait 2")
+    settle(lambda: not window.step.visibleRegion().isEmpty(), 5)
+    if window.step.visibleRegion().isEmpty():
+        bad.append("in a short window, the field of a step just added is out of view")
+    if window.record.visibleRegion().isEmpty() or window.stop.visibleRegion().isEmpty():
+        bad.append("in a short window, Record or Stop is out of view")
+
+
 def check_steps(window):
     """DEMO-0088: the steps list makes the -a steps the command line takes,
     and Record hands them over on standard input."""
     window.command.setText("xclock")
-    window.new_step.setCurrentText("type some text")
-    window.insert_step()
+    add_step(window, "type some text")
     window.step.setText("type it's  \"$HOME\" `x`")
-    window.new_step.setCurrentText("key Return")
-    window.insert_step()
+    add_step(window, "key Return")
     window.step_up.click()
     window.steps.setCurrentRow(0)
-    window.insert_step()
+    add_step(window, "key Return")
     window.step.setText("wait 1")
     want = ["key Return", "wait 1", "type it's  \"$HOME\" `x`"]
     if window.step_list() != want:
@@ -10863,6 +10998,8 @@ def check(*_):
         check_steps(window)
     elif mode == "focus":
         check_focus(window)
+    elif mode == "clicks":
+        check_clicks(window)
     elif mode == "stopfails":
         check_stop_fails(window)
     elif mode == "crash":
@@ -11026,6 +11163,38 @@ else
     skipped "PySide6 cannot be imported, so the window was not built to follow its focus"
 fi
 
+step "the window: clicks for each common task"
+# DEMO-0264, DEMO-0086 INV-16. Counted with mouse events sent to the window, on
+# a stand-in that records until it is told to stop.
+if [ -n "$have_pyside" ]; then
+    cat >"$tmp/standin-stops.py" <<'EOF'
+import json, os, sys, time
+flag = sys.argv[0] + ".stop"
+if sys.argv[1:2] == ["stop"]:
+    open(flag, "w").close()
+    sys.exit()
+print(json.dumps({"event": "note", "text": "on"}), flush=True)
+for _ in range(300):
+    if os.path.exists(flag):
+        break
+    time.sleep(0.05)
+os.remove(flag)
+print(json.dumps({"event": "done", "path": "/nowhere.mp4"}), flush=True)
+EOF
+    rm -rf "$tmp/apps-clicks"
+    mkdir -p "$tmp/apps-clicks/applications"
+    for name in Alpha beta Zebra; do
+        printf '[Desktop Entry]\nType=Application\nExec=true %s\nName=%s\n' "$name" "$name" \
+            >"$tmp/apps-clicks/applications/$name.desktop"
+    done
+    window_check clicks ./demoreel LC_ALL=C.UTF-8 STANDIN_STOPS="$tmp/standin-stops.py" \
+        XDG_DATA_HOME="$tmp/apps-clicks" XDG_DATA_DIRS="$tmp/apps-clicks/none"
+    echo "four clicks record an installed application and open the video, two add a"
+    echo "step, the keyboard needs no Tab, and Record stays in view in a short window"
+else
+    skipped "PySide6 cannot be imported, so no click was counted"
+fi
+
 step "the window: a run or a stop that goes wrong"
 # DEMO-0384, DEMO-0403, DEMO-0404, DEMO-0414. A stop that cannot start is
 # reported and leaves Stop working; a crashed run says so; the folder is looked
@@ -11061,8 +11230,10 @@ fi
 
 step "the window: recorded by demoreel, Record and Stop pressed"
 # DEMO-0092. The window runs on a run's private display, and xdotool presses
-# Record and then Stop by key, as focus moves to each. The window's own run
-# starts a display of its own. Its video must appear while the window is
+# Record and then Stop by key, as focus moves to each. The app is picked from the
+# installed applications by typing its name and Enter, after a wait taken to be
+# long enough to read the list: Enter before that does nothing. The window's own
+# run starts a display of its own. Its video must appear while the window is
 # still open: once the outer run ends, a run the window started finishes on
 # its parent's death (INV-10), which would hide a Stop that did nothing.
 # Unstopped, the run lasts record's default 30 seconds. The keys need no wait
@@ -11070,11 +11241,13 @@ step "the window: recorded by demoreel, Record and Stop pressed"
 window_recorded() {  # DEMOREEL
     local dir=$tmp/window-rec status=0 inner=
     rm -rf "$dir"
-    mkdir -p "$dir/config" "$dir/videos"
+    mkdir -p "$dir/config" "$dir/videos" "$dir/data/applications"
+    printf '[Desktop Entry]\nType=Application\nExec=xclock\nName=Gate clock\n' \
+        >"$dir/data/applications/gate-clock.desktop"
     printf 'XDG_VIDEOS_DIR="%s"\n' "$dir/videos" >"$dir/config/user-dirs.dirs"
-    env LC_ALL=C.UTF-8 XDG_CONFIG_HOME="$dir/config" "$1" record -n "${GATE_RUN}window" \
+    env LC_ALL=C.UTF-8 XDG_CONFIG_HOME="$dir/config" XDG_DATA_HOME="$dir/data" "$1" record -n "${GATE_RUN}window" \
         -d 0 -s 1000x1000 -o "$dir/window.mp4" --app-log "$dir/app.log" \
-        -a "type xclock" -a "key shift+Tab" -a "key space" -a "key space" -- "$(realpath "$1")" window >/dev/null 2>"$dir/record.err" &
+        -a "wait 4" -a "type gate clock" -a "key Return" -a "key space" -a "key space" -- "$(realpath "$1")" window >/dev/null 2>"$dir/record.err" &
     local recorder=$!
     for _ in $(seq 300); do
         inner=$(find "$dir/videos" -name 'xclock-*.mp4')

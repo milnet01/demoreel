@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ar\n"
 "Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
-"X-Demoreel-Review: reviewed 1578ce8e98bd7fe0\n"
+"X-Demoreel-Review: reviewed 10c54866867d6085\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: النص {words} يظهر مع {first} في المكان نفسه، وأحدهما له شريط والآخر بلا شريط. النصوص المكدّسة معًا لها كلها شريط أو لا شريط لأيٍّ منها."
@@ -1722,12 +1722,6 @@ msgstr "انقل الخطوة لأعلى"
 msgid "Move the step down"
 msgstr "انقل الخطوة لأسفل"
 
-msgid "New step:"
-msgstr "خطوة جديدة:"
-
-msgid "Add the step"
-msgstr "أضف الخطوة"
-
 msgid "The step {step} holds a line break, and each step must be one line."
 msgstr "الخطوة {step} تحتوي على فاصل أسطر، ويجب أن تكون كل خطوة سطرًا واحدًا."
 
@@ -1798,3 +1792,9 @@ msgstr "يحتاج صوت هذا الفيلم إلى ملفات كثيرة جد�
 
 msgid "putting the frames together took over {seconds}s, so it was stopped."
 msgstr "استغرق جمع الإطارات أكثر من {seconds} ثانية، لذا أُوقف."
+
+msgid "Add a step"
+msgstr "أضف خطوة"
+
+msgid "To record, pick an application or type its command."
+msgstr "للتسجيل، اختر تطبيقًا أو اكتب أمره."

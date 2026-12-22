@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: zh_CN\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 28cb0355d50a81e8\n"
+"X-Demoreel-Review: reviewed d94c8d07af93d2f6\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}：文字 {words} 与 {first} 同时显示在同一位置，但一个有底条，另一个没有。叠在一起的文字要么都有底条，要么都没有。"
@@ -1692,12 +1692,6 @@ msgstr "上移步骤"
 msgid "Move the step down"
 msgstr "下移步骤"
 
-msgid "New step:"
-msgstr "新步骤："
-
-msgid "Add the step"
-msgstr "添加步骤"
-
 msgid "The step {step} holds a line break, and each step must be one line."
 msgstr "步骤 {step} 含有换行符，每个步骤只能占一行。"
 
@@ -1768,3 +1762,9 @@ msgstr "这部影片的声音需要同时打开太多文件：保留声音的片
 
 msgid "putting the frames together took over {seconds}s, so it was stopped."
 msgstr "拼合这些帧用时超过 {seconds} 秒，因此已被停止。"
+
+msgid "Add a step"
+msgstr "添加步骤"
+
+msgid "To record, pick an application or type its command."
+msgstr "要录制，请选择一个应用或输入它的命令。"

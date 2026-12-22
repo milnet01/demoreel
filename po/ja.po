@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ja\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed fd7dd94cf4c4bf9b\n"
+"X-Demoreel-Review: reviewed 33fa16a3e93b4059\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: テキスト {words} は {first} と同時に同じ位置に表示されますが、一方には帯があり、もう一方にはありません。重ねて並べるテキストは、すべて帯ありか、すべて帯なしのどちらかでなければなりません。"
@@ -1692,12 +1692,6 @@ msgstr "ステップを上へ移動"
 msgid "Move the step down"
 msgstr "ステップを下へ移動"
 
-msgid "New step:"
-msgstr "新しいステップ:"
-
-msgid "Add the step"
-msgstr "ステップを追加"
-
 msgid "The step {step} holds a line break, and each step must be one line."
 msgstr "ステップ {step} に改行が含まれています。各ステップは 1 行で書いてください。"
 
@@ -1768,3 +1762,9 @@ msgstr "この映像の音声には、同時に開くファイルが多すぎま
 
 msgid "putting the frames together took over {seconds}s, so it was stopped."
 msgstr "フレームをまとめるのに {seconds}秒以上かかったため、停止しました。"
+
+msgid "Add a step"
+msgstr "ステップを追加"
+
+msgid "To record, pick an application or type its command."
+msgstr "録画するには、アプリを選ぶか、そのコマンドを入力してください。"

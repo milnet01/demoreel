@@ -4329,12 +4329,9 @@ def window_class(QtCore, QtGui, QtWidgets):
                 return parser.get_default(name)
 
             page, form = QtWidgets.QVBoxLayout(self), QtWidgets.QFormLayout()
-            page.addLayout(form)
-
-            self.command = QtWidgets.QLineEdit()
-            form.addRow(tr("App command:"), self.command)
-            self.command_problem = self.run_text_label()
-            form.addRow(self.command_problem)
+            self.area = self.scrolled(form)
+            page.addWidget(self.area)
+            QtWidgets.QApplication.instance().focusChanged.connect(self.show_focus)
 
             self.search = QtWidgets.QLineEdit()
             form.addRow(tr("Search the installed applications:"), self.search)
@@ -4342,8 +4339,11 @@ def window_class(QtCore, QtGui, QtWidgets):
             self.apps.addItem(tr("Reading the installed applications…"))
             self.apps.setEnabled(False)
             form.addRow(tr("Installed applications:"), self.apps)
+            self.command = QtWidgets.QLineEdit()
             self.choose_program = QtWidgets.QPushButton(tr("Choose a program file…"))
-            form.addRow(self.choose_program)
+            self.add_row(form, tr("App command:"), self.command, self.choose_program)
+            self.command_problem = self.run_text_label()
+            form.addRow(self.command_problem)
 
             self.size = QtWidgets.QComboBox()
             self.size.setEditable(True)
@@ -4369,18 +4369,20 @@ def window_class(QtCore, QtGui, QtWidgets):
             self.build_steps(form)
 
             self.folder = QtWidgets.QLineEdit(window_folder(QtCore))
-            form.addRow(tr("Save in folder:"), self.folder)
+            self.choose_folder = QtWidgets.QPushButton(tr("Choose a folder…"))
+            self.add_row(form, tr("Save in folder:"), self.folder, self.choose_folder)
             self.folder_problem = self.run_text_label()
             form.addRow(self.folder_problem)
-            self.choose_folder = QtWidgets.QPushButton(tr("Choose a folder…"))
-            form.addRow(self.choose_folder)
 
             self.equivalent = QtWidgets.QLineEdit()
             self.equivalent.setReadOnly(True)
-            form.addRow(tr("The same from the command line:"), self.equivalent)
             self.copy = QtWidgets.QPushButton(tr("Copy the command"))
-            form.addRow(self.copy)
+            self.add_row(form, tr("The same from the command line:"), self.equivalent, self.copy)
 
+            # From here on, outside the part that scrolls: always in view.
+            self.needs_app = self.run_text_label()
+            self.needs_app.setText(tr("To record, pick an application or type its command."))
+            page.addWidget(self.needs_app)
             buttons = QtWidgets.QHBoxLayout()
             self.record = QtWidgets.QPushButton(tr("Record"))
             self.stop = QtWidgets.QPushButton(tr("Stop"))
@@ -4417,7 +4419,13 @@ def window_class(QtCore, QtGui, QtWidgets):
             for box in (self.until_stopped, self.gpu, self.cursor, self.audio):
                 box.toggled.connect(self.form_changed)
             self.search.textChanged.connect(self.filter_apps)
-            self.apps.itemActivated.connect(self.use_app)
+            self.search.returnPressed.connect(self.enter_app)
+            self.apps.itemClicked.connect(self.use_app)
+            # Not itemActivated: some desktops send it for a click too, and a
+            # click must not move focus, and the magnifier, away.
+            for key in (QtCore.Qt.Key.Key_Return, QtCore.Qt.Key.Key_Enter):
+                QtGui.QShortcut(QtGui.QKeySequence(key), self.apps, self.enter_app,
+                                context=QtCore.Qt.ShortcutContext.WidgetShortcut)
             self.choose_program.clicked.connect(self.pick_program)
             self.choose_folder.clicked.connect(self.pick_folder)
             self.copy.clicked.connect(
@@ -4429,6 +4437,41 @@ def window_class(QtCore, QtGui, QtWidgets):
                 lambda: self.open_path(os.path.dirname(self.video.text())))
 
         @staticmethod
+        def scrolled(form):
+            """The form in an area that scrolls where the screen is too short
+            for it, so that Record and Stop, below it, stay in view."""
+            class Area(QtWidgets.QScrollArea):
+                def sizeHint(self):  # Qt's own stops at 24 lines of text
+                    return self.widget().sizeHint()
+
+            area, inside = Area(), QtWidgets.QWidget()
+            inside.setLayout(form)
+            area.setWidget(inside)
+            area.setWidgetResizable(True)
+            area.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+            area.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)  # its fields take it
+            return area
+
+        def show_focus(self, _old, new):
+            """Scroll to the control given focus. Qt does it for Tab alone, and
+            a step just added has its field further down the form. Not for a
+            click, which would lose the control from under the pointer."""
+            if (new is not None and self.area.isAncestorOf(new)
+                    and not QtWidgets.QApplication.mouseButtons()):
+                # Once the layout has placed a control that was hidden.
+                QtCore.QTimer.singleShot(0, new, lambda: self.area.ensureWidgetVisible(new))
+
+        @staticmethod
+        def add_row(form, text, field, button):
+            """A labelled field with its button beside it. Qt makes the label
+            a buddy only of a field that has the row to itself."""
+            label, row = QtWidgets.QLabel(text), QtWidgets.QHBoxLayout()
+            label.setBuddy(field)
+            row.addWidget(field, 1)
+            row.addWidget(button)
+            form.addRow(label, row)
+
+        @staticmethod
         def run_text_label():
             """A label for text a run or a check made, which can hold an app's
             or a file's name: shown as it is, never read as HTML (DEMO-0379)."""
@@ -4438,10 +4481,19 @@ def window_class(QtCore, QtGui, QtWidgets):
             return label
 
         def build_steps(self, form):
-            """The scripted steps (DEMO-0088): a list, a field that edits the
-            selected step, and a new step made from one of the examples."""
+            """The scripted steps (DEMO-0088): a button whose menu adds one of
+            the examples, a list, and a field that edits the selected step.
+            All but the button are hidden while there are no steps."""
+            label = QtWidgets.QLabel(tr("Scripted steps:"))
+            self.add_step = QtWidgets.QPushButton(tr("Add a step"))
+            menu = QtWidgets.QMenu(self.add_step)
+            for example in ACTION_EXAMPLES.values():
+                menu.addAction(example, lambda example=example: self.insert_step(example))
+            self.add_step.setMenu(menu)
+            form.addRow(label, self.add_step)
             self.steps = QtWidgets.QListWidget()
-            form.addRow(tr("Scripted steps:"), self.steps)
+            label.setBuddy(self.steps)
+            form.addRow(self.steps)
             self.step = QtWidgets.QLineEdit()
             form.addRow(tr("The selected step:"), self.step)
             self.step_problem = self.run_text_label()
@@ -4453,15 +4505,10 @@ def window_class(QtCore, QtGui, QtWidgets):
             for button in (self.remove_step, self.step_up, self.step_down):
                 moves.addWidget(button)
             form.addRow(moves)
-            self.new_step = QtWidgets.QComboBox()
-            self.new_step.addItems(list(ACTION_EXAMPLES.values()))
-            form.addRow(tr("New step:"), self.new_step)
-            self.add_step = QtWidgets.QPushButton(tr("Add the step"))
-            form.addRow(self.add_step)
+            self.form, self.step_rows = form, (self.steps, self.step, moves)
 
             self.steps.currentRowChanged.connect(self.step_chosen)
             self.step.textChanged.connect(self.step_edited)
-            self.add_step.clicked.connect(self.insert_step)
             self.remove_step.clicked.connect(self.delete_step)
             self.step_up.clicked.connect(lambda: self.shift_step(-1))
             self.step_down.clicked.connect(lambda: self.shift_step(1))
@@ -4476,6 +4523,8 @@ def window_class(QtCore, QtGui, QtWidgets):
 
         def step_chosen(self, row):
             """Show the selected step in the field, and enable what applies."""
+            for form_row in self.step_rows:
+                self.form.setRowVisible(form_row, self.steps.count() > 0)
             item = self.steps.item(row)
             self.step.blockSignals(True)
             self.step.setText(item.text() if item is not None else "")
@@ -4491,10 +4540,10 @@ def window_class(QtCore, QtGui, QtWidgets):
                 item.setText(text)
             self.form_changed()
 
-        def insert_step(self):
+        def insert_step(self, example):
             current = self.steps.currentRow()
             row = current + 1 if current >= 0 else self.steps.count()
-            self.steps.insertItem(row, self.new_step.currentText())
+            self.steps.insertItem(row, example)
             self.steps.setCurrentRow(row)
             self.step.setFocus()
             self.step.selectAll()
@@ -4502,6 +4551,8 @@ def window_class(QtCore, QtGui, QtWidgets):
 
         def delete_step(self):
             row = self.steps.currentRow()
+            if self.steps.count() == 1:
+                self.add_step.setFocus()  # before Remove, which has focus, is hidden
             self.steps.takeItem(row)
             self.steps.setCurrentRow(min(row, self.steps.count() - 1))
             # takeItem names the new current row as numbered before the removal
@@ -4562,6 +4613,7 @@ def window_class(QtCore, QtGui, QtWidgets):
                  *(word for step in steps for word in ("-a", step)), "--", *argv])
                 if argv else "")
             self.copy.setEnabled(bool(argv))
+            self.needs_app.setVisible(not argv and not problem)
             self.record.setEnabled(bool(argv) and folder_problem is None and not step_problem
                                    and self.record_child is None)
 
@@ -4599,16 +4651,30 @@ def window_class(QtCore, QtGui, QtWidgets):
             self.filter_apps(self.search.text())
 
         def filter_apps(self, text):
-            wanted = text.casefold()
+            """Show the applications whose name holds the text, with the first
+            one selected: the one Enter picks."""
+            wanted, first = text.casefold(), None
             for row in range(self.apps.count()):
                 item = self.apps.item(row)
                 item.setHidden(wanted not in item.text().casefold())
+                if wanted and first is None and not item.isHidden():
+                    first = item
+            self.apps.setCurrentItem(first)
 
         def use_app(self, item):
             argv = item.data(QtCore.Qt.ItemDataRole.UserRole)
             if argv:
                 self.command.setText(shlex.join(argv))
-                self.command.setFocus()
+
+        def enter_app(self):
+            """Enter in the search or the list: use the selected application,
+            and go to Record, the next thing to press, unless it is disabled."""
+            item = self.apps.currentItem()
+            if item is None or not item.data(QtCore.Qt.ItemDataRole.UserRole):
+                return
+            self.use_app(item)
+            if self.record.isEnabled():
+                self.record.setFocus()
 
         def file_dialog(self, title, on_chosen):
             """Qt's own dialog, opened without waiting on it. A desktop's own

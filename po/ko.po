@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ko\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 6c0c4b5a34e6ef59\n"
+"X-Demoreel-Review: reviewed 14b78de6bcd61ca2\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: 텍스트 {words}이(가) {first}와(과) 같은 자리에 함께 표시되는데, 하나는 띠가 있고 다른 하나는 없습니다. 함께 쌓이는 텍스트는 모두 띠가 있거나 모두 없어야 합니다."
@@ -1692,12 +1692,6 @@ msgstr "단계를 위로 이동"
 msgid "Move the step down"
 msgstr "단계를 아래로 이동"
 
-msgid "New step:"
-msgstr "새 단계:"
-
-msgid "Add the step"
-msgstr "단계 추가"
-
 msgid "The step {step} holds a line break, and each step must be one line."
 msgstr "단계 {step}에 줄 바꿈이 있습니다. 각 단계는 한 줄이어야 합니다."
 
@@ -1768,3 +1762,9 @@ msgstr "이 영상의 소리에는 한 번에 열어야 하는 파일이 너무 
 
 msgid "putting the frames together took over {seconds}s, so it was stopped."
 msgstr "프레임들을 합치는 데 {seconds}초 넘게 걸려 중지했습니다."
+
+msgid "Add a step"
+msgstr "단계 추가"
+
+msgid "To record, pick an application or type its command."
+msgstr "녹화하려면 응용 프로그램을 고르거나 그 명령을 입력하십시오."

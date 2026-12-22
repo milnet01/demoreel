@@ -296,13 +296,17 @@ demoreel window
 ```
 
 opens a window that records an app the way `demoreel record` does, because it
-runs `demoreel record` for you. Type the app's command, or pick it from the
-installed applications or as a program file. Set the size, the length or
-"Record until stopped", the graphics-card mode, the pointer and the app's
-sound, and the folder to save in. Add [scripted steps](#scripted-steps) from
-a list of examples, then edit, remove and reorder them. A step that would not
-run is explained under the list, and Record waits until it is fixed. Press
-Record, and Stop when you have enough. Then open the video or its folder.
+runs `demoreel record` for you. Type part of an installed application's name
+and press Enter, or click it in the list. For an app that is not listed, type
+its command or choose its program file. Press Record, and Stop when you have
+enough. Then open the video or its folder.
+
+Before you record, you can set the size, the length or "Record until
+stopped", the graphics-card mode, the pointer, the app's sound and the folder
+to save in. **Add a step** offers examples of
+[scripted steps](#scripted-steps), which you can then edit, remove and
+reorder. A step that would not run is explained under the list, and Record
+waits until it is fixed.
 
 Under the form, the window shows the same recording as a command, with a
 button to copy it, each step as an `-a`. The window itself hands the steps
