@@ -1477,7 +1477,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Test; batch O1).
   Lanes: gate: finishing checks.
 
-- 📋 [DEMO-0455] **Display start-up, unsafe-character lists and record/shot teardown are each written twice and have drifted.**
+- ✅ [DEMO-0455] **Display start-up, unsafe-character lists and record/shot teardown are each written twice and have drifted.**
   Review type: Debt. Severity: other. Batch: S3.
   - demoreel:960 (MEDIUM) - Xvfb and --gpu display start-up each carry
   their own pipe-read loop and failure cleanup (kill+wait vs
@@ -1980,7 +1980,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (Document; batch O7).
   Lanes: roadmap/changelog.
 
-- 📋 [DEMO-0476] **record --steps reads its steps file or standard input whole, with no size limit.**
+- ✅ [DEMO-0476] **record --steps reads its steps file or standard input whole, with no size limit.**
   demoreel read_steps: "text = sys.stdin.read() if path == \"-\" else
   Path(path).expanduser().read_text(...)". The same defect DEMO-0376
   fixed in edit: /dev/zero or a huge file is read whole. Found checking
@@ -1993,7 +1993,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Kind: fix.
   Source: in-session-2026-12-07.
 
-- 📋 [DEMO-0478] **pactl runs without the session's XDG_RUNTIME_DIR, so --audio from cron or SSH likely finds no sound server.**
+- ✅ [DEMO-0478] **pactl runs without the session's XDG_RUNTIME_DIR, so --audio from cron or SSH likely finds no sound server.**
   demoreel: pactl() runs pactl with the inherited environment. From cron or
   SSH without PAM there is no XDG_RUNTIME_DIR, so libpulse cannot find
   /run/user/<uid>/pulse/native. B3 (DEMO-0390) gave cage and wf-recorder
@@ -2004,7 +2004,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Kind: fix.
   Source: user-request-2026-12-08.
 
-- 📋 [DEMO-0479] **A film whose first clip runs just under a whole frame rate draws its picture at the whole rate and times its sound at the clip's, so they drift apart.**
+- ✅ [DEMO-0479] **A film whose first clip runs just under a whole frame rate draws its picture at the whole rate and times its sound at the clip's, so they drift apart.**
   Severity: bug. demoreel: rate_text gives "30" for any rate within 0.01 of a whole number, so a first clip at 29.995 (5999/200) makes the pieces at 30 frames a second, while lengths, total, atrim and the music's fade-out use 29.995. Measured 2026-12-08 in ci.sh's "a film's -t keeps its last frame and its sound" stand-in: a 52002 s film's picture lasted 51993.35 s, 8.65 s short of its sound, about 0.6 s an hour. B6 (DEMO-0386) keeps the sound whole by giving the join the longer -t; the picture still ends early.
   Fix: one rate for both: time lengths and total from Fraction(rate_text(rate)), or give ffmpeg the clip's own rational.
   **Layman:** A long film made from a clip whose frame rate is a hair under 30 can end its picture before its sound.
@@ -3281,7 +3281,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Kind: feature.
   Source: peer-request-2026-12-06 (Vestige via claude-config, CFG-0947).
 
-- 📋 [DEMO-0477] **A long XDG_RUNTIME_DIR makes every run fail: the private D-Bus socket's path passes the kernel's 108-byte limit.**
+- ✅ [DEMO-0477] **A long XDG_RUNTIME_DIR makes every run fail: the private D-Bus socket's path passes the kernel's 108-byte limit.**
   Measured 2026-12-08: shot with XDG_RUNTIME_DIR set to a folder of about
   70 characters failed at start with "dbus-daemon: Failed to start
   message bus: Socket name too long" (DEMO-0371's bus lives in the run's
@@ -3295,14 +3295,14 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Kind: fix.
   Source: found-in-session-2026-12-08 (batch B1 red run).
 
-- 📋 [DEMO-0480] **With --cursor, an app's widgets that set no pointer of their own show X's bare root cursor, a black X, instead of an arrow.**
+- ✅ [DEMO-0480] **With --cursor, an app's widgets that set no pointer of their own show X's bare root cursor, a black X, instead of an arrow.**
   Severity: bug. Xvfb's root window has no cursor set, so a GTK4 app recorded with record --cursor shows the X11 default 'X' over every widget that sets no cursor of its own. Reported by the rolodex session 2026-12-09 (inbox message 3131), on demoreel 1.0.0; XCURSOR_THEME=Adwaita did not help. Its workaround was in the app (set_cursor_from_name('default')).
   Fix to try: set the root window's cursor to left_ptr (as xsetroot -cursor_name left_ptr does) once the display is up, on both backends, then check a GTK4 frame shows an arrow. Measure first whether it needs --cursor only or every run.
   **Layman:** In a recording that shows the mouse pointer, the pointer can appear as a black X instead of the usual arrow.
   Kind: fix.
   Source: rolodex session, inbox message 3131, 2026-12-09.
 
-- 📋 [DEMO-0481] **A long state directory stops every record and shot: the private D-Bus socket name is too long.**
+- ✅ [DEMO-0481] **A long state directory stops every record and shot: the private D-Bus socket name is too long.**
   start_private_bus (DEMO-0371) has dbus-daemon listen in the run's folder
   (unix:dir=<state dir>/<run folder>). A unix socket path holds at most
   108 bytes, so a long XDG_RUNTIME_DIR fails the run before the app starts:
@@ -3374,7 +3374,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (O2 measurement, 2026-12-12).
   Lanes: packaging/release chain.
 
-- 📋 [DEMO-0486] **Speed: .githooks/pre-push gates one commit twice when a branch and a tag point at it.**
+- ✅ [DEMO-0486] **Speed: .githooks/pre-push gates one commit twice when a branch and a tag point at it.**
   Read 2026-12-12: the hook loops over every pushed ref, so a branch and
   a tag at one commit run ./ci.sh twice, a whole gate each (8 min 51 s on
   GitHub, 2026-12-02). A new tag on a commit the remote already has lists
@@ -3390,7 +3390,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Source: full-review-2026-12-06 (O2 measurement, 2026-12-12).
   Lanes: packaging/release chain.
 
-- 📋 [DEMO-0487] **The quick-start pages do not say that demoreel check may be unable to tell.**
+- ✅ [DEMO-0487] **The quick-start pages do not say that demoreel check may be unable to tell.**
   README § Install step 3 says `demoreel check` says ready, names what is
   missing, or says it could not tell and why (5247882). The step in every
   docs/quickstart/<code>.md gives only the first two. Add the third in each
