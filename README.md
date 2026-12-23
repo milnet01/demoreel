@@ -997,7 +997,7 @@ you would only find out by watching it.
 | `--desktop-bus` | Let the app use your desktop's D-Bus. Off by default: the app gets a bus of its own and none to the system, so a file dialog cannot show your drives. |
 | `--region` | Keep only one rectangle of the picture, as `x,y,w,h`. Not for `record`: `shot` takes it, see [Taking a picture](#taking-a-picture), and `motion` and `sheet` take it to look at one rectangle of a video. |
 | `--startup-timeout` | How long to wait for the app's window to appear. |
-| `--events` | For a program that drives the run, such as `demoreel window`. stdout then carries one JSON object per line instead of the bare path: `note`, `recording`, `time`, `finishing`, and last `done` with the `path`, or `error`. A `note` or `error` holds its message as `text`, as stderr shows it. `record` only. |
+| `--events` | For a program that drives the run, such as `demoreel window`. stdout then carries one JSON object per line instead of the bare path: `note`, `recording`, `step`, `time`, `finishing`, and last `done` with the `path`, or `error`. A `note` or `error` holds its message as `text`, as stderr shows it. A `step` says when a scripted step started: its `number`, its `text`, and `at`, the seconds from the video's first frame. A `type` step's `text` is only `type`, so what was typed stays out of a log. `record` only. |
 
 ### `--audio`: the app's own sound
 

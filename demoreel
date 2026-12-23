@@ -3411,9 +3411,14 @@ def run_countdown(a, env, app, window, display, recorder, width, height,
     It ends at the -d deadline, on a stop request, when the recorder or the
     app goes away, or when the halfway sample finds the display blank.
     """
-    for action in a.action:
+    for number, action in enumerate(a.action, 1):
         if _stop.is_set():
             break
+        # A type step's text may be a password, and the events may be logged, so
+        # it is named by its verb alone. The number says which step it is.
+        verb = action.split(None, 1)[:1]
+        emit("step", number=number, text="type" if verb == ["type"] else action,
+             at=round(time.monotonic() - started, 3))
         run_action(action, env)
 
     # Counted from when the steps finish, or with no steps from the first

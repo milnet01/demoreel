@@ -10227,7 +10227,7 @@ import json, os, subprocess, sys, time
 
 tmp, pseudo_demoreel = sys.argv[1:]
 run = os.environ["GATE_RUN"] + "events"
-names = {"note", "recording", "time", "finishing", "done", "error"}
+names = {"note", "recording", "step", "time", "finishing", "done", "error"}
 pseudo_env = {k: v for k, v in os.environ.items() if k not in ("LC_ALL", "LC_MESSAGES")}
 pseudo_env.update(LANGUAGE="zz", LANG="de_DE.UTF-8")
 
@@ -10284,6 +10284,29 @@ if [e["event"] for e in english].count("recording") != 1:
     raise SystemExit(f"a 2-second run: not one recording event: {english}")
 same_as_stderr(english, err, "a 2-second run")
 counted_down(english, 2, "a 2-second run")
+
+# DEMO-0372: each step says when it started, from the video's first frame, and a
+# type step never says what it types.
+steps_video = f"{tmp}/events-steps.mp4"
+status, out, err = record(["-d", "1", "-s", "320x240", "-o", steps_video, "--app-log",
+                           f"{tmp}/events-app.log", "-a", "wait 1.5", "-a", "move 10 10",
+                           "-a", "type hunter2", "--events", "--", "xclock"])
+stepped = events(out, "a run with steps")
+steps = [e for e in stepped if e["event"] == "step"]
+if status != 0 or [(s["number"], s["text"]) for s in steps] != [
+        (1, "wait 1.5"), (2, "move 10 10"), (3, "type")]:
+    raise SystemExit(f"a run with steps: exit {status}, step events {steps}\n{err}")
+if "hunter2" in out:
+    raise SystemExit(f"a type step's text is in the events: {out}")
+length = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                               "-of", "csv=p=0", steps_video], capture_output=True,
+                              text=True, check=True).stdout)
+at = [s["at"] for s in steps]
+# The countdown is 1 s from the last step's end, so that step's moment is held
+# to the video itself, and not only to demoreel's own clock.
+if not (0 <= at[0] < 1 and at[1] - at[0] >= 1.5 and at[1] <= at[2]
+        and -0.1 <= length - 1 - at[2] < 1.5):
+    raise SystemExit(f"a run with steps: they started at {at} in a video of {length} s")
 
 # INV-4: under the pseudo-locale only `text` changes, and the texts did change.
 os.unlink(video)

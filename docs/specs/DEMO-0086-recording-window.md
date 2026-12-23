@@ -120,6 +120,7 @@ nothing but demoreel's own words: the app's output goes to stderr or
 ```
 {"event": "note",      "text": "<message>"}
 {"event": "recording"}                       # recording has begun
+{"event": "step",      "number": <int>, "text": "<step>", "at": <seconds>}
 {"event": "time",      "left": <int>}        # once a second, -d N runs
 {"event": "time",      "elapsed": <int>}     # once a second, -d 0 runs
 {"event": "finishing"}                       # the countdown has ended
@@ -138,6 +139,12 @@ nothing but demoreel's own words: the app's output goes to stderr or
   `run_countdown`, whether or not stderr is a terminal; the terminal line is
   unchanged. Those run five times a second, so a `time` event is sent only
   when its number changes.
+- A `step` event goes out as each `-a` or `--steps` step starts. `number`
+  counts the steps from 1, `-a` and `--steps` together in the order they run.
+  `at` is the seconds since the video's first frame, to three decimals, so it can
+  be given to `trim` or a clip's `from`. `text` is the step as it was written,
+  but for a `type` step it is the word `type` alone: the text typed may be a
+  password, and a program may log what it reads.
 - Each event is flushed as written. A write that fails means the reader has
   gone: the events stop, and the run finishes its video as on SIGHUP. Once
   the steps have run, a `time` event goes out each second, so this also
@@ -307,7 +314,7 @@ fallback, which the person can type into the field.
   *Breaks when:* the event is built from a separate string, or `--events`
   moves a message off stderr.
 
-- **INV-4** — Under the pseudo-locale, every event field but `text` is the
+- **INV-4** — Under the pseudo-locale, every event field but a message's `text` is the
   same bytes as under `LC_ALL=C`, `time` events apart, whose count is timing's. This narrows DEMO-0060 INV-2, which held
   stdout fixed under every locale, to runs without `--events`.
   *Test:* the step of INV-2, with a fixed `-o`, run again under DEMO-0060

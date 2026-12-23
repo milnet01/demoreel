@@ -354,6 +354,7 @@ for a program that drives the run.
 Standard output then carries one JSON object per line instead of the path:
 .BR note ,
 .BR recording ,
+.BR step ,
 .BR time ,
 .BR finishing ,
 and last
@@ -362,6 +363,9 @@ with the
 .BR path ,
 or
 .BR error .
+A
+.B step
+says how many seconds into the video a scripted step started.
 Standard error is unchanged.
 .TP
 .BI \-\-from " seconds" "\fR, \fP" \-\-to " seconds"
