@@ -1387,7 +1387,7 @@ ACTION_EXAMPLES = {"wait": "wait 2", "move": "move 400 300",
                    "drag": "drag 200 300 600 300"}
 # How each verb's step is written, for record's and shot's -a help: the same
 # verbs as ACTION_EXAMPLES, with the numbers named.
-ACTION_FORMS = {"wait": "wait 2", "move": "move X Y",
+ACTION_FORMS = {"wait": "wait 2", "move": "move X Y [SECONDS]",
                 "click": "click [X Y] [right]", "type": "type some text",
                 "key": "key Return", "hold": "hold w 3",
                 "drag": "drag X1 Y1 X2 Y2"}
@@ -1395,10 +1395,10 @@ STEP_FORMS = ", ".join(repr(form) for form in ACTION_FORMS.values())
 # The buttons a click or a drag may end by naming, as xdotool numbers them.
 # Left is the default, so a step that names none presses button 1.
 BUTTONS = {"left": "1", "middle": "2", "right": "3"}
-# How long a drag takes when its step does not say, and how many times a
-# second it moves the pointer on the way: often enough to look smooth.
+# How long a drag takes when its step does not say, and how many times a second
+# a drag or a glide moves the pointer on the way: often enough to look smooth.
 DRAG_SECONDS = 0.5
-DRAG_STEPS_PER_SECOND = 60
+SLIDE_STEPS_PER_SECOND = 60
 # The longest time a step may name: far past any recording, and short of what
 # a wait on the clock can hold. `wait inf` raised OverflowError mid-recording.
 STEP_SECONDS_MAX = 1e9
@@ -1472,7 +1472,7 @@ def parse_step(spec):
     # the run with a Python traceback.
     try:
         # A word too many is a typo, not a word to drop: "wait 2 3" waited 2.
-        if len(args) > {"wait": 1, "hold": 2, "move": 2}.get(verb, len(args)):
+        if len(args) > {"wait": 1, "hold": 2, "move": 3}.get(verb, len(args)):
             raise IndexError
         if verb == "wait":
             return verb, {"seconds": step_seconds(args[0])}
@@ -1493,7 +1493,8 @@ def parse_step(spec):
             at = (str(int(args[0])), str(int(args[1]))) if args else None
             return verb, {"at": at, "button": button}
         if verb == "move":
-            return verb, {"at": (str(int(args[0])), str(int(args[1])))}
+            return verb, {"at": (int(args[0]), int(args[1])),
+                          "seconds": step_seconds(args[2]) if len(args) == 3 else 0}
         if verb == "key" and not (args and all(map(is_key, args))):
             raise IndexError
     except (IndexError, ValueError):
@@ -1558,20 +1559,44 @@ def run_action(spec, env):
         if not _display_gone.is_set():
             xdotool(env, *args)
 
+    def pointer():
+        """Where the pointer is, as (x, y), or None if xdotool did not say."""
+        said = xdotool(env, "getmouselocation", "--shell").stdout
+        at = dict(line.split("=", 1) for line in said.split() if "=" in line)
+        return (int(at["X"]), int(at["Y"])) if "X" in at and "Y" in at else None
+
     def move_to(x, y):
         # --sync waits for the pointer to move. On Ubuntu 24.04's xdotool
         # (3.20160805.1), a move to where it already is never returns, so two
         # clicks at one spot ended the run as a display that stopped answering
         # (DEMO-0287). There is nothing to wait for then.
-        said = xdotool(env, "getmouselocation", "--shell").stdout
-        at = dict(line.split("=", 1) for line in said.split() if "=" in line)
-        if (at.get("X"), at.get("Y")) != (str(x), str(y)):
+        if pointer() != (int(x), int(y)):
             act("mousemove", "--sync", str(x), str(y))
+
+    def slide(start, end, seconds, ease=lambda part: part):
+        """Move the pointer from one point to the other in small steps."""
+        (x1, y1), (x2, y2) = start, end
+        steps = max(1, round(seconds * SLIDE_STEPS_PER_SECOND))
+        started = time.monotonic()
+        for i in range(1, steps + 1):
+            # Each move is timed from the start, so a slow xdotool shortens
+            # the waits rather than stretching the slide.
+            if _stop.wait(max(0, started + seconds * i / steps - time.monotonic())):
+                break
+            # No --sync: it waits for the pointer to move, and a short
+            # slide lands on the same pixel twice.
+            part = ease(i / steps)
+            act("mousemove", str(round(x1 + (x2 - x1) * part)),
+                str(round(y1 + (y2 - y1) * part)))
 
     if verb == "wait":
         _stop.wait(v["seconds"])  # a stop ends the wait, as it ends the run
     elif verb == "move":
-        move_to(*v["at"])
+        start = pointer() if v["seconds"] else None
+        if start is None:
+            move_to(*v["at"])
+        else:  # a glide gathers speed and slows into its end, as a hand does
+            slide(start, v["at"], v["seconds"], lambda part: part * part * (3 - 2 * part))
     elif verb == "click":
         if v["at"]:
             move_to(*v["at"])
@@ -1593,23 +1618,11 @@ def run_action(spec, env):
         finally:
             release("keyup", v["key"])
     elif verb == "drag":
-        (x1, y1), (x2, y2) = v["from"], v["to"]
-        move_to(x1, y1)
-        steps = max(1, round(v["seconds"] * DRAG_STEPS_PER_SECOND))
-        started = time.monotonic()
+        move_to(*v["from"])
         # The button comes up however the drag ends, as a held key does.
         act("mousedown", v["button"])
         try:
-            for i in range(1, steps + 1):
-                # Each move is timed from the start, so a slow xdotool shortens
-                # the waits rather than stretching the drag.
-                if _stop.wait(max(0, started + v["seconds"] * i / steps
-                                  - time.monotonic())):
-                    break
-                # No --sync: it waits for the pointer to move, and a short
-                # drag lands on the same pixel twice.
-                act("mousemove", str(round(x1 + (x2 - x1) * i / steps)),
-                    str(round(y1 + (y2 - y1) * i / steps)))
+            slide(v["from"], v["to"], v["seconds"])
         finally:
             release("mouseup", v["button"])
 

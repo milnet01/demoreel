@@ -1037,7 +1037,9 @@ demoreel record --audio -o demo.mp4 -d 30 -- my-app
 the recording is going. A step with a word too many is refused, not cut short:
 
 - `wait 2` — pause for two seconds
-- `move 400 300` — move the pointer
+- `move 400 300` — move the pointer there at once. A third number makes it glide
+  there over that many seconds, starting and ending gently, as in
+  `move 400 300 1`.
 - `click 400 300` — click there, or just `click` where it already is. End
   with `right` or `middle` for that button, as in `click 400 300 right` to
   open a menu. The pointer starts in the bottom-right corner, so it lights up

@@ -11905,6 +11905,26 @@ try:
     demoreel.run_action("drag 20 40 400 40 right", env)
     settled(mouse)
     right = reports(mouse)[probe + len(whole):]
+
+    # DEMO-0301: a move with a time glides. What xdotool is told is the path,
+    # and where the pointer then is shows the display followed it.
+    def where():
+        said = demoreel.xdotool(env, "getmouselocation", "--shell").stdout.split()
+        return said[:2]
+
+    demoreel.run_action("move 20 110", env)
+    told, real = [], demoreel.xdotool
+
+    def spy(env, *args, **kwargs):
+        if args[0] == "mousemove":
+            told.append(int(args[-2]))
+        return real(env, *args, **kwargs)
+
+    demoreel.xdotool = spy
+    demoreel.run_action("move 420 110 0.5", env)
+    demoreel.xdotool = real
+    glided = where()
+
     def stop_mid_drag():
         # The stop waits for this drag's press and a move, not a fixed 0.3 s:
         # a slow xdotool let it land before the press (DEMO-0366).
@@ -11919,6 +11939,8 @@ try:
     began = time.monotonic()
     demoreel.run_action("drag 20 80 400 80 30", env)
     dragged = time.monotonic() - began
+    demoreel.run_action("move 20 110 30", env)  # the stop still stands
+    glide_stopped = time.monotonic() - began - dragged
     settled(mouse)
     cut = reports(mouse)[probe + len(whole) + len(right):]
 finally:
@@ -11932,6 +11954,14 @@ if kinds[:1] != ["press"] or kinds[-1:] != ["release"] or len(columns) < 5:
     raise SystemExit(f"a drag should be a press, several moves and a release: {kinds}")
 if columns != sorted(columns) or columns[-1] - columns[0] < 30:
     raise SystemExit(f"the moves did not slide right across the xterm: {columns}")
+hops = [b - a for a, b in zip([20] + told, told)]
+if len(told) < 10 or min(hops) < 0 or glided != ["X=420", "Y=110"]:
+    raise SystemExit(f"a move over half a second did not glide to 420,110: {told}, "
+                     f"ending at {glided}")
+if not hops[0] < max(hops) / 2 > hops[-1]:
+    raise SystemExit(f"a glide does not start and end gently: it moved by {hops}")
+if glide_stopped > 10:
+    raise SystemExit(f"a stop did not cut a 30 s glide short: it took {glide_stopped:.1f} s")
 if dragged > 10:
     raise SystemExit(f"the stop did not cut the 30 s drag short: it took {dragged:.1f} s")
 if [k for k, _, _ in cut][-1:] != ["release"]:
@@ -11942,7 +11972,8 @@ if presses != [2, 2] or [k for k, _, _ in right][-1:] != ["release"]:
                      f"twice and let go: {right}")
 print(f"press, {len(columns)} moves from column {columns[0]} to "
       f"{columns[-1]}, release; a stopped drag still released; right "
-      "click and drag pressed the right button")
+      "click and drag pressed the right button; a timed move glided "
+      f"in {len(told)} moves")
 DRAGPY
 
 step "a missing program, or an ffmpeg without libx264, says what to install"
@@ -13580,7 +13611,7 @@ else:
     os.environ["XDG_RUNTIME_DIR"] = saved
 
 # DEMO-0388. Extra words are refused, naming the step; the right count is read.
-for step in ("wait 2 3", "move 1 2 3", "hold a 1 2"):
+for step in ("wait 2 3", "move 1 2 3 4", "move 1 2 soon", "hold a 1 2"):
     try:
         d.parse_step(step)
     except SystemExit as exc:
@@ -13588,7 +13619,7 @@ for step in ("wait 2 3", "move 1 2 3", "hold a 1 2"):
             failed.append(f"{step!r} was refused without naming it: {exc.code}")
         continue
     failed.append(f"{step!r} was accepted")
-for step in ("wait 2", "move 1 2", "hold a 1"):
+for step in ("wait 2", "move 1 2", "move 1 2 0.5", "hold a 1"):
     try:
         d.parse_step(step)
     except SystemExit as exc:
