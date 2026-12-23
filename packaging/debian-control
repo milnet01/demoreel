@@ -5,7 +5,7 @@ Maintainer: Anthony Schemel <milnet01@users.noreply.github.com>
 Section: video
 Priority: optional
 Homepage: https://github.com/milnet01/demoreel
-Depends: python3, xvfb, xauth, xdotool, ffmpeg, dbus-daemon, fontconfig, fonts-dejavu-core
+Depends: python3, xvfb, xauth, xdotool, ffmpeg, dbus-daemon | dbus, fontconfig, fonts-dejavu-core
 Recommends: cage, xwayland, wlr-randr, wf-recorder, python3-pyside6.qtwidgets (>= 6.8)
 Description: record a GUI app on a private virtual display
  demoreel records a video or a picture of one app running on a display of

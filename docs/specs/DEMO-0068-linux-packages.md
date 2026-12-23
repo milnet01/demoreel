@@ -119,7 +119,7 @@ file (DEMO-0084) also checks the installed one. `#!/usr/bin/env python3` stays.
 
 | Need | `.deb` | `.rpm` | `PKGBUILD` |
 |------|--------|--------|------------|
-| required | `python3, xvfb, xauth, xdotool, ffmpeg, dbus-daemon, fontconfig, fonts-dejavu-core` | `Requires: /usr/bin/python3 /usr/bin/Xvfb /usr/bin/xauth /usr/bin/xdotool /usr/bin/ffmpeg /usr/bin/dbus-daemon /usr/bin/fc-match font(dejavusans)` | `depends=(python xorg-server-xvfb xorg-xauth xdotool ffmpeg dbus fontconfig ttf-font)` |
+| required | `python3, xvfb, xauth, xdotool, ffmpeg, dbus-daemon \| dbus, fontconfig, fonts-dejavu-core` | `Requires: /usr/bin/python3 /usr/bin/Xvfb /usr/bin/xauth /usr/bin/xdotool /usr/bin/ffmpeg /usr/bin/dbus-daemon /usr/bin/fc-match font(dejavusans)` | `depends=(python xorg-server-xvfb xorg-xauth xdotool ffmpeg dbus fontconfig ttf-font)` |
 | `--gpu` | `Recommends: cage, xwayland, wlr-randr, wf-recorder` | `Recommends:` the four by `/usr/bin/` path | `optdepends=` the four |
 | the window | `Recommends: python3-pyside6.qtwidgets (>= 6.8)` | `Recommends: python3dist(pyside6) >= 6.8` | `optdepends=` `pyside6` |
 

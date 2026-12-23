@@ -740,6 +740,12 @@ def _argparse_ngettext(singular, plural, count):
 class Parser(argparse.ArgumentParser):
     """argparse's parser, with the review line at the end of --help (§ 4.9)."""
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Python 3.14 colours help and errors on a terminal, and _print_message
+        # would show the codes as text. The versions before it ignore this.
+        self.color = False
+
     def format_help(self):
         text = super().format_help()
         # The weakest state that supplied a message decides the line.
@@ -1463,6 +1469,11 @@ def parse_step(spec):
     if not parts:
         return None
     verb, args = parts[0], parts[1:]
+    # The verb of a `type` step in quotes: what follows may be a password, so
+    # the refusal shows none of it.
+    if verb.split()[:1] == ["type"]:
+        die(tr("cannot read the step {step}: write it like {example}.",
+               step="...", example=repr(ACTION_EXAMPLES["type"])))
     if verb not in ACTION_EXAMPLES:
         die(tr("unknown action {action}. The steps are: {steps}.", action=repr(verb),
                steps=", ".join(repr(e) for e in ACTION_EXAMPLES.values())))
@@ -1504,6 +1515,15 @@ def parse_step(spec):
     return verb, {"keys": args, "at": None}
 
 
+def expanded(path):
+    """`path` with a leading ~ made the home folder. A ~name that is nobody's
+    here is an ordinary file name, as a shell takes it."""
+    try:
+        return Path(path).expanduser()
+    except RuntimeError:
+        return Path(path)
+
+
 def read_limited(path, limit):
     """The bytes of a file the caller named, or of stdin for `-`; None if there
     are more than `limit`. Read whole, /dev/zero took demoreel's memory with it
@@ -1511,7 +1531,7 @@ def read_limited(path, limit):
     if path == "-":
         data = sys.stdin.buffer.read(limit + 1)
     else:
-        with open(Path(path).expanduser(), "rb") as file:
+        with open(expanded(path), "rb") as file:
             data = file.read(limit + 1)
     return data if len(data) <= limit else None
 
@@ -1791,15 +1811,25 @@ class CopiedLog:
 
     def copy(self, pipe):
         while chunk := pipe.read(4096):
-            self.log.write(chunk)
-            self.log.flush()
+            # A full disk loses the log, never the reading: the recorder would block.
+            with contextlib.suppress(OSError):
+                self.log.write(chunk)
+                self.log.flush()
 
     def close(self):
         """A child still holding the pipe gets a moment; then the file is left
         for the exit to close, since closing it now would fail the thread."""
         self.copying.join(timeout=5)
         if not self.copying.is_alive():
-            self.log.close()
+            close_log(self.log)
+
+
+def close_log(log):
+    """Close a log or the app's output, whether or not its last words fit: on a
+    full disk close() raises, and in a run's finally that left the app, the
+    display and the sound output running."""
+    with contextlib.suppress(OSError):
+        log.close()
 
 
 def start_wf_recorder(env, wayland, framerate, part, logfile, monitor=None):
@@ -1924,7 +1954,7 @@ def stream_length(path, stream):
             ["ffprobe", "-v", "error", "-select_streams", stream,
              "-show_entries", "stream=duration", "-of", "csv=p=0", str(path)],
             capture_output=True, text=True, errors="replace", timeout=CALL_TIMEOUT,
-            check=True).stdout)
+            check=True, start_new_session=True).stdout)
     except (subprocess.SubprocessError, ValueError):
         return None
 
@@ -1941,7 +1971,8 @@ def finish_part(part, output, logfile, inputs):
         copy = subprocess.run(  # noqa: PLW1510 - a failed copy is handled below
             ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
              *inputs, "-movflags", "+faststart", "-y", str(done)],
-            capture_output=True,
+            # Its own session, or a second Ctrl+C ends it and a good take fails.
+            capture_output=True, start_new_session=True,
             timeout=6 * CALL_TIMEOUT + part.stat().st_size / SLOWEST_COPY)
         failed, said = copy.returncode != 0, copy.stderr
     except subprocess.TimeoutExpired as exc:
@@ -2029,7 +2060,7 @@ def video_is_blank(output, at, width, height):
             ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
              *seek, "-i", str(output), "-frames:v", "1",
              "-pix_fmt", "gray", "-f", "rawvideo", "-"],
-            capture_output=True, timeout=CALL_TIMEOUT)
+            capture_output=True, timeout=CALL_TIMEOUT, start_new_session=True)
     except subprocess.TimeoutExpired:
         raise SampleError(tr("reading a frame of {path} took over {seconds}s",
                              path=output, seconds=CALL_TIMEOUT)) from None
@@ -2106,10 +2137,11 @@ def wait_until_drawn(env, display, width, height, timeout):
                      timeout, interval=0.1, grow=1.5, ceiling=1.0))
 
 
-def stop_recorder(proc):
+def stop_recorder(proc, part):
     """Ask the recorder to finish so the file gets its index written; a killed
     recorder leaves an mp4 that most players refuse to open. ffmpeg takes `q`
-    on its stdin, wf-recorder takes SIGINT."""
+    on its stdin, wf-recorder takes SIGINT. To put the index first ffmpeg writes
+    the whole file again, so its time grows with the file, as finish_part's does."""
     if proc.poll() is not None:
         return
     if _display_gone.is_set():  # no video to save, and it cannot finish
@@ -2126,7 +2158,11 @@ def stop_recorder(proc):
     except OSError:
         proc.terminate()
     try:
-        proc.wait(timeout=15)
+        size = part.stat().st_size
+    except OSError:
+        size = 0
+    try:
+        proc.wait(timeout=15 + size / SLOWEST_COPY)
     except subprocess.TimeoutExpired:
         proc.terminate()
         try:
@@ -2397,7 +2433,8 @@ def loudest(output):
 # (DEMO-0091); Debian 12 and Ubuntu 22.04 and 24.04 have none, so the apt
 # name is Debian 13's and Ubuntu 26.04's. dbus-daemon's, for the app's own
 # session bus, the same way on 2026-12-07 (DEMO-0371), Ubuntu 24.04 and Debian
-# 12 by the files in the package. Knowledge about distros, not about apps.
+# 12 by the files in the package; apt's is dbus, which holds it on Ubuntu 22.04
+# and brings it on every later one (2026-12-24). Knowledge about distros, not about apps.
 PACKAGES = {
     "zypper": ("sudo zypper install", {
         "ffmpeg": "ffmpeg", "ffprobe": "ffmpeg", "xdotool": "xdotool",
@@ -2410,7 +2447,7 @@ PACKAGES = {
         "xauth": "xauth", "Xvfb": "xvfb", "cage": "cage",
         "Xwayland": "xwayland", "wlr-randr": "wlr-randr",
         "wf-recorder": "wf-recorder", "pactl": "pulseaudio-utils",
-        "PySide6": "python3-pyside6.qtwidgets", "dbus-daemon": "dbus-daemon"}),
+        "PySide6": "python3-pyside6.qtwidgets", "dbus-daemon": "dbus"}),
     "dnf": ("sudo dnf install", {
         "ffmpeg": "ffmpeg", "ffprobe": "ffmpeg", "xdotool": "xdotool",
         "xauth": "xorg-x11-xauth", "Xvfb": "xorg-x11-server-Xvfb",
@@ -3000,7 +3037,7 @@ def own_path(raw, what):
         raise ValueError(f"own_path takes 'output' or 'app log', not {what!r}")
     # Joined, not folded: ".." after a link climbs from where the link leads,
     # as the kernel does, so walk_links is the one to take it (DEMO-0398).
-    path = Path.cwd() / Path(raw).expanduser()
+    path = Path.cwd() / expanded(raw)
     refuse_control_characters(path, what)
     # `--app-log >(cmd)` names one of this run's own descriptors. /dev/fd and
     # /proc/self are the system's, but inside a container /proc/self belongs to
@@ -3321,6 +3358,19 @@ def blank_causes(gpu):
 CLOSING_GRACE = 2
 
 
+def app_has_closed(app, env, window):
+    """Whether the app is gone. One that forked and exited 0, as Kate 23.08
+    does, lives on in its group while a window of its is up (DEMO-0351). A
+    helper it left behind with no window is not the app. With no `window` found
+    at the start there is none to miss, so the group alone decides."""
+    if app.poll() is None:
+        return False
+    if app.returncode != 0 or not signal_group(app, 0):
+        return True
+    # A splash may go a moment before the main window comes.
+    return window is not None and not poll(lambda: named_windows(env), CLOSING_GRACE)
+
+
 class Checks:
     """What the display samples found during a run, read after teardown.
 
@@ -3336,7 +3386,8 @@ class Checks:
     asked them to, so the video stops short of what was asked for.
     """
 
-    def __init__(self):
+    def __init__(self, window=None):
+        self.window = window
         self.stopped_early = False
         self.blank = None
         self.unsampled = None
@@ -3354,10 +3405,9 @@ class Checks:
         self.sampled.append((when, at))
         try:
             if display_is_blank(env, display, width, height):
-                try:
-                    app.wait(timeout=CLOSING_GRACE)
+                if poll(lambda: app_has_closed(app, env, self.window), CLOSING_GRACE):
                     self.sampled.pop()
-                except subprocess.TimeoutExpired:
+                else:
                     self.blank = when
         except SampleError as exc:
             self.unsampled = str(exc)
@@ -3452,7 +3502,7 @@ def run_countdown(a, env, app, window, display, recorder, width, height,
                 break
             if halfway and now >= halfway:
                 halfway = None
-                if app.poll() is None:
+                if not app_has_closed(app, env, window):
                     checks.look_at_window(env, window, width, height,
                                           now - started)
                     checks.sample("halfway", now - started, app, env, display,
@@ -3471,7 +3521,7 @@ def run_countdown(a, env, app, window, display, recorder, width, height,
                 progress(tr("recording for {time} (Ctrl+C to finish)",
                             time=f"{seconds // 60}:{seconds % 60:02d}"))
                 emit_time(elapsed=seconds)
-            if app.poll() is not None:
+            if app_has_closed(app, env, window):
                 note(tr("the app closed; ending the recording."))
                 break
             # Never wait past the deadline: a fixed interval here added up to
@@ -3491,7 +3541,7 @@ def check_at_end(env, app, window, display, width, height, checks):
     one that closed itself mid-run leaves an empty display behind, and that
     video is fine.
     """
-    if app.poll() is not None:
+    if app_has_closed(app, env, window):
         return
     checks.look_at_window(env, window, width, height)
     if not checks.failed():
@@ -3560,7 +3610,7 @@ def video_error(output):
     try:
         probe = subprocess.run(["ffprobe", "-v", "error", str(output)],
                                capture_output=True, text=True, errors="replace",
-                               timeout=CALL_TIMEOUT, check=False)
+                               timeout=CALL_TIMEOUT, check=False, start_new_session=True)
     except subprocess.TimeoutExpired:
         return tr("reading it back took over {seconds}s.", seconds=CALL_TIMEOUT)
     if probe.returncode == 0:
@@ -3576,7 +3626,7 @@ def summarise(output):
         seconds = float(subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries", "format=duration",
              "-of", "csv=p=0", str(output)], capture_output=True, text=True, errors="replace",
-            timeout=CALL_TIMEOUT, check=True).stdout)
+            timeout=CALL_TIMEOUT, check=True, start_new_session=True).stdout)
     except (subprocess.SubprocessError, ValueError):
         return  # the video was already vouched for; this is only a courtesy
     size = output.stat().st_size
@@ -3637,7 +3687,7 @@ def cmd_record(a):
         server, app, display, auth, env, wayland, bus = launch(
             a, command, width, height, state_dir() / a.name, displaylog, appout,
             sound)
-        window = place_window(env, app, a, width, height, picture=False)
+        window = checks.window = place_window(env, app, a, width, height, picture=False)
         settle(a, env, display, width, height)
 
         # A chosen ending picks the container. --gpu and --audio make their
@@ -3661,7 +3711,7 @@ def cmd_record(a):
         # like an app that closed, so that is asked too, and last: the app can
         # see the connection go before the server can be seen to have ended.
         early = recorder.poll() is not None
-        stop_recorder(recorder)
+        stop_recorder(recorder, part)
         checks.stopped_early = early or server.poll() is not None
         check_at_end(env, app, window, display, width, height, checks)
         ran_through = True
@@ -3669,11 +3719,11 @@ def cmd_record(a):
         # Order matters: finish the video before the app and display go away,
         # or the last frames catch a half-dead app.
         if recorder is not None:
-            stop_recorder(recorder)
+            stop_recorder(recorder, part)
         if log is not None:
-            log.close()
+            log.close() if isinstance(log, CopiedLog) else close_log(log)
         if appout is not sys.stderr:
-            appout.close()
+            close_log(appout)
         end_run(app, bus, sound, server, auth)
         if recorder is None:
             if part is not None:
@@ -3712,7 +3762,10 @@ def cmd_record(a):
     # The video is in place by now, so a failure here still ends on its path
     # (DEMO-0387).
     try:
-        write_state(statefile, dict(state, output=str(output), result="ok"))
+        # Recording stays true: a stop that read this file as the run started, and
+        # waits for that, is still answered with the video.
+        write_state(statefile, dict(state, output=str(output), recording=True,
+                                    result="ok"))
     except OSError as exc:
         note(tr("the video is in place, but how the run ended could not be saved "
                 "in {path}: {reason}.", path=statefile, reason=exc.strerror))
@@ -3877,7 +3930,7 @@ def cmd_shot(a):
     finally:
         hold_signals()
         if appout is not sys.stderr:
-            appout.close()
+            close_log(appout)
         end_run(app, bus, sound, server, auth)
     if failed:
         die(f"{failed}\n  " + tr("Its display log is kept in {folder}", folder=rundir))
@@ -4056,8 +4109,9 @@ def cmd_stop(a):
     entry = wait_until_recording(live[0])
     # It may have ended on its own since; wait_for_video reads how.
     # PermissionError: the pid has gone to another user since the check.
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.kill(entry["pid"], signal.SIGUSR1)
+    if is_our_run(entry):
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.kill(entry["pid"], signal.SIGUSR1)
     finished = wait_for_video(entry)
     if not finished:
         die(tr("the recording failed after it was stopped, so there is no "
@@ -4111,6 +4165,10 @@ def wait_until_recording(entry):
         return entry
 
     def recording():
+        # Asked before the file is read, or a run ending between the two is
+        # taken for one that never recorded. A zombie is over, as in
+        # wait_for_video.
+        over = not is_our_run(entry) or proc_stat(pid, 3) == "Z"
         try:
             current = json.loads(statefile.read_text())
         except (OSError, ValueError):
@@ -4118,7 +4176,7 @@ def wait_until_recording(entry):
         # Same pid, or a new run that took the name after this one died would
         # be stopped in its place.
         if (not isinstance(current, dict) or current.get("pid") != pid
-                or not is_our_run(current)):
+                or (over and not current.get("recording", True))):
             die(tr("the recording ended before it started recording, so there "
                    "is no video to stop."))
         return current if current.get("recording", True) else None
@@ -5174,7 +5232,7 @@ def text_font(name=None, where=None):
                "this one is empty.", where=where))
     families = ""
     if name and "/" in name:
-        found = str(Path(name).expanduser())
+        found = str(expanded(name))
         if not Path(found).is_file():
             die(tr("{where}: there is no font file {path}", where=where, path=found))
     else:
@@ -5263,11 +5321,12 @@ def frame_at(moment, step):
     return math.floor((moment + TIME_SLACK) / step + 1e-9)
 
 
-def from_start(moment):
+def from_start(moment, speed=1):
     """Seconds from a scene's start, with a moment up to TIME_SLACK before it
     meaning the start, as in frame_at (DEMO-0136). An earlier one is handed back
-    below zero, for the caller to refuse."""
-    return 0.0 if -TIME_SLACK <= moment < 0 else moment
+    below zero, for the caller to refuse. The slack is in the file's time, which
+    `speed` stretches."""
+    return 0.0 if -TIME_SLACK / speed <= moment < 0 else moment
 
 
 SCENE_WORDS = {
@@ -5562,7 +5621,7 @@ def parse_script(text):
                        "one.", where=where, first=music.where))
             if not rest:
                 die(tr("{where}: music needs a sound file after it.", where=where))
-            music = Music(Path(rest[0]).expanduser(), where)
+            music = Music(expanded(rest[0]), where)
             script_words(music, rest[1:], "music", where)
         elif verb == "level":
             if above not in ("music", "level"):
@@ -5595,7 +5654,7 @@ def parse_script(text):
             if not rest:
                 die(tr("{where}: sound needs a sound file after it: "
                        "sound click.wav at 2", where=where))
-            entry = {"path": Path(rest[0]).expanduser(), "where": where}
+            entry = {"path": expanded(rest[0]), "where": where}
             script_words(entry, rest[1:], "sound", where)
             scenes[-1].sounds.append(entry)
         elif verb == "zoom":
@@ -5640,7 +5699,7 @@ def parse_script(text):
             if not rest:
                 die(tr("{where}: clip needs a video file after it.", where=where))
             scene = Scene("clip", where)
-            scene.path = Path(rest[0]).expanduser()
+            scene.path = expanded(rest[0])
             script_words(scene, rest[1:], "clip", where)
             scenes.append(scene)
         elif verb == "split":
@@ -5662,7 +5721,7 @@ def parse_script(text):
                 die(tr("{where}: slice needs a video file after it.", where=where))
             else:
                 part = Scene("slice", where)
-                part.path = Path(rest[0]).expanduser()
+                part.path = expanded(rest[0])
                 script_words(part, rest[1:], "slice", where)
                 scenes[-1].slices.append(part)
                 # A split is read as a clip of its first slice: its shape, its cut.
@@ -5674,7 +5733,7 @@ def parse_script(text):
             scene.seconds = script_number(rest[0], where, "card")
             rest = rest[1:]
             if rest and rest[0] not in SCENE_WORDS["card"]:
-                scene.path = Path(rest[0]).expanduser()
+                scene.path = expanded(rest[0])
                 rest = rest[1:]
             script_words(scene, rest, "card", where)
             scenes.append(scene)
@@ -5729,14 +5788,15 @@ def picture_end(stream, picture_at, whole):
 def probe(path, where):
     """What ffprobe says of a video or a picture: its size, frame rate, length
     and format. Dies if it cannot be read, naming the scene that asked."""
-    if not Path(path).expanduser().is_file():
+    if not expanded(path).is_file():
         die(tr("{where}: there is no file {path}", where=where, path=path))
     try:
         out = read_file_capped(
             ["ffprobe", "-v", "error", "-select_streams", "v:0",
              "-show_entries",
              "stream=width,height,avg_frame_rate,r_frame_rate,time_base,start_time,nb_frames,"
-             "duration:stream_tags=DURATION:format=duration,format_name,start_time",
+             "duration:stream_tags=DURATION:stream_side_data=rotation:"
+             "format=duration,format_name,start_time",
              "-of", "json", *probe_input(path)], CALL_TIMEOUT, path)
     except subprocess.TimeoutExpired:
         die(tr("{where}: reading {path} took over {seconds}s.", where=where,
@@ -5752,7 +5812,12 @@ def probe(path, where):
         if int(stream["width"]) <= 0 or int(stream["height"]) <= 0:
             raise ValueError
         whole = float(info["format"].get("duration") or 0)
-        return {"width": int(stream["width"]), "height": int(stream["height"]),
+        # ffmpeg turns a phone's clip upright as it reads it, so its size is the
+        # turned one everywhere here.
+        turned = any(round(float(side.get("rotation", 0))) % 180 == 90
+                     for side in stream.get("side_data_list", ()))
+        wide, high = (("height", "width") if turned else ("width", "height"))
+        return {"width": int(stream[wide]), "height": int(stream[high]),
                 "rate": rate,
                 "steady": rate > 0 and is_steady(stream, starts, info["format"]),
                 # When the file starts, and how far into it its picture does.
@@ -5770,13 +5835,19 @@ def probe(path, where):
     return None  # unreachable; die() exits
 
 
-def pause_seek(path, info, start, step):
+# How far before a frame's own time a read starts, to be sure of being given it.
+JUST_BEFORE = 0.0005
+
+
+def pause_seek(path, info, start, step, exact=False):
     """Where to start reading a video to be given the frame on screen at `start`,
     where that began before it: in a pause between the file's frames, or past its
     picture's end. None where a frame begins at `start`, or the file does not say.
     A recording made on a busy machine, and one of an app that only draws on a
-    change, has such pauses."""
-    near, begins, ends = start + step / 2, info["begins"], info["picture_end"]
+    change, has such pauses. `start` is a frame's start by the file's average
+    rate, or with `exact` a moment, whose frame is then always looked up."""
+    near = start + (TIME_SLACK if exact else step / 2)
+    begins, ends = info["begins"], info["picture_end"]
     past = start > ends - step / 2 and info["duration"] - ends > TIME_SLACK
     if info["steady"]:
         return max(0.0, ends - 1.5 * step) if past else None  # its last frame
@@ -5813,9 +5884,10 @@ def pause_seek(path, info, start, step):
         with contextlib.suppress(ValueError):
             if at + float(lasts) < ends - step:
                 return None
-    if at >= start - step / 2:
+    if at >= start - step / 2 and not exact:
         return None
-    return max(0.0, at - step / 2)
+    # Not half a step: the frame before this one may be nearer than that.
+    return max(0.0, at - JUST_BEFORE)
 
 
 # A card's picture is held in memory to be shown again and again, so an
@@ -5865,15 +5937,14 @@ def memory_cap():
 
 
 def resident(pid):
-    """The memory a process is using, in bytes, from /proc; 0 once it has
-    gone."""
+    """The memory a process is using, in bytes, from /proc, with what has been
+    pushed to swap; 0 once it has gone."""
     try:
-        for line in Path(f"/proc/{pid}/status").read_text().splitlines():
-            if line.startswith("VmRSS:"):
-                return int(line.split()[1]) * 1024
+        return sum(int(line.split()[1]) * 1024
+                   for line in Path(f"/proc/{pid}/status").read_text().splitlines()
+                   if line.startswith(("VmRSS:", "VmSwap:")))
     except (OSError, ValueError, IndexError):
-        pass
-    return 0
+        return 0
 
 
 # How much of a program's output is kept. Its last lines are all a message or a
@@ -5985,7 +6056,7 @@ def absolute_input(path):
     `12:30:05.mp4` and `concat:a|b` are names rather than protocols, and
     `-report.mp4` is a name rather than an option. inputs.count("-i") counts
     ffmpeg's inputs because of this too."""
-    return str(Path(path).expanduser().absolute())
+    return str(expanded(path).absolute())
 
 
 def probe_input(path):
@@ -6187,7 +6258,7 @@ def check_zoom(scene, length):
                    "0 to 100, not {value}.", where=where, word=word,
                    value=f"{zoom[word]:g}"))
     played = length - scene.hold
-    begin = from_start(scene_time(scene, zoom.get("start", scene.start)))
+    begin = from_start(scene_time(scene, zoom.get("start", scene.start)), scene.speed)
     finish = scene_time(scene, zoom["end"]) if "end" in zoom else played
     if begin < 0 or finish > played + TIME_SLACK or begin >= finish:
         die(tr("{where}: the zoom is asked to run from {start} to {end}, which "
@@ -6225,7 +6296,7 @@ def check_rings(scene, length):
             die(tr("{where}: the ring's point {x} {y} is outside {path}, which is "
                    "{size}.", where=where, x=f"{ring['x']:g}", y=f"{ring['y']:g}",
                    path=scene.path, size=f"{file_w}x{file_h}"))
-        begin = from_start(scene_time(scene, at))
+        begin = from_start(scene_time(scene, at), scene.speed)
         if not 0 <= begin < played:
             die(tr("{where}: the ring at {at} is not inside its clip ({start} to "
                    "{end}).", where=where, at=f"{at:g}", start=f"{scene.start:g}",
@@ -6305,7 +6376,7 @@ def check_texts(scene, length, width, height, workdir):
         if LINE_BREAKS.search(words):
             die(tr("{where}: a text is one line of words, and this one is more "
                    "than one line.", where=where))
-        begin = from_start(scene_time(scene, text.get("start", scene.start)))
+        begin = from_start(scene_time(scene, text.get("start", scene.start)), scene.speed)
         finish = scene_time(scene, text["end"]) if "end" in text else length
         if begin < 0 or finish > length + TIME_SLACK or begin >= finish:
             die(tr("{where}: the text {words} is asked to show from "
@@ -6889,7 +6960,8 @@ def fade_filters(scene, length, fade="fade"):
         filters.append(f"{fade}=t=in:st={at:.4f}:d={half:.4f}:"
                        f"enable='gt(t,{at:.4f})*lte(t,{at + half:.4f})'")
     if scene.fade_out:
-        filters.append(f"{fade}=t=out:st={length - scene.fade_out:.4f}:"
+        # A scene is a whole number of frames, so it may end just short of its fade.
+        filters.append(f"{fade}=t=out:st={max(0.0, length - scene.fade_out):.4f}:"
                        f"d={scene.fade_out:.4f}")
     return filters
 
@@ -6929,7 +7001,7 @@ def sound_info(path, where):
     (DEMO-0191); the file's stands in where the stream gives none, as in a
     .mkv. Dies if ffprobe cannot read it, naming the line or option that
     asked."""
-    if not Path(path).expanduser().is_file():
+    if not expanded(path).is_file():
         die(tr("{where}: there is no file {path}", where=where, path=path))
     try:
         out = read_file_capped(
@@ -7126,7 +7198,7 @@ def check_sounds(scene, length, begins):
             die(tr("{where}: {path} has no sound in it.", where=where,
                    path=entry["path"]))
         check_volume(entry.setdefault("volume", 0.0), where)
-        at = from_start(scene_time(scene, entry.get("at", scene.start)))
+        at = from_start(scene_time(scene, entry.get("at", scene.start)), scene.speed)
         if not 0 <= at < length:
             # translators: {name} is a file name; the times are seconds.
             die(tr("{where}: the sound {name} is asked to play at {at}, which is "
@@ -7708,7 +7780,7 @@ def finishing_output(raw, inputs, endings):
         die(tr("-o must end in {ending} or {other}, and {name} does not.",
                ending=ending, other=other, name=output.name))
     for source in inputs:
-        if Path(source).expanduser().resolve() == output:
+        if expanded(source).resolve() == output:
             die(tr("-o is {output}, which is also a file this command reads. "
                    "demoreel never writes over its own input.", output=output))
     make_parent(output)
@@ -8135,7 +8207,7 @@ def shortcut_music(a):
             die(tr("{option} sets the music, and needs --music FILE as well.",
                    option=given[0][0]))
         return None
-    music = Music(Path(a.music).expanduser(), "--music")
+    music = Music(expanded(a.music), "--music")
     music.level, music.fade_in, music.fade_out = (
         a.music_level, a.music_fade_in, a.music_fade_out)
     return music
@@ -8151,7 +8223,7 @@ def without_sound(scenes, a):
 
 def one_clip(path, a):
     scene = Scene("clip", Path(path).name)
-    scene.path = Path(path).expanduser()
+    scene.path = expanded(path)
     scene.fade_in, scene.fade_out = a.fade_in, a.fade_out
     return scene
 
@@ -8184,7 +8256,7 @@ def cmd_join(a):
     scenes = []
     for path in a.inputs:
         scene = Scene("clip", Path(path).name)
-        scene.path = Path(path).expanduser()
+        scene.path = expanded(path)
         scene.crossfade = a.crossfade if scenes else 0.0
         scenes.append(scene)
     scenes[0].fade_in, scenes[-1].fade_out = a.fade_in, a.fade_out
@@ -8196,7 +8268,7 @@ def cmd_card(a):
     """One card. Its size and rate come from --like unless -s and -r say."""
     scene = Scene("card", "card")  # the command's name, which is never translated
     scene.seconds, scene.background = a.duration, a.background
-    scene.path = Path(a.image).expanduser() if a.image else None
+    scene.path = expanded(a.image) if a.image else None
     scene.fade_in, scene.fade_out = a.fade_in, a.fade_out
     if a.text is not None:
         scene.texts = [{"words": a.text}
@@ -8315,16 +8387,30 @@ def frame_on_screen(moment, info):
                max(0, math.ceil((info["picture_end"] - TIME_SLACK) / step) - 1)), step
 
 
-def grab_frame(path, moment, info, picture, look=None):
-    """Write the frame on screen at `moment` in the video at path to picture,
-    through the filters `look` if given, or die naming the moment. The caller
-    removes a picture left half-written."""
+def still_at(path, moment, info):
+    """Where to start reading to be given the frame on screen at `moment`, and
+    that frame's own start. A steady file's frames are found by number. Any
+    other's are looked up: its average rate does not say when one starts."""
     frame, step = frame_on_screen(moment, info)
-    # The frame on screen at a time is the last one that started at or before
-    # it; seeking lands on the first frame at or after the point given, so
-    # aim half a frame before that frame's own start.
-    seek = pause_seek(path, info, frame * step, step)
-    seek = max(0.0, (frame - 0.5) * step) if seek is None else seek
+    seek = pause_seek(path, info, frame * step if info["steady"] else moment, step,
+                      exact=not info["steady"])
+    if seek is None:
+        # The frame on screen at a time is the last one that started at or
+        # before it; seeking lands on the first frame at or after the point
+        # given, so aim half a frame before that frame's own start.
+        return max(0.0, (frame - 0.5) * step), frame * step
+    if info["steady"]:
+        return seek, frame * step
+    return seek, seek + JUST_BEFORE if seek else 0.0
+
+
+def grab_frame(path, moment, info, picture, look=None, seek=None):
+    """Write the frame on screen at `moment` in the video at path to picture,
+    through the filters `look` if given, or die naming the moment. `seek` is
+    still_at's answer, where the caller has asked. The caller removes a picture
+    left half-written."""
+    if seek is None:
+        seek, _ = still_at(path, moment, info)
     try:
         grab = read_file_capped(
             ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
@@ -8572,8 +8658,11 @@ def cmd_sheet(a):
         # frames as a hundred inputs, it failed under a 6 GB address-space
         # cap (measured 2026-10-16, 1920x1080).
         look = f"{crop}scale={tile}:{tall},pad={tile}:{tall + band}:0:0:black"
-        frames = [frame_on_screen(moment, info)[0] for moment in times]
         step = frame_on_screen(0, info)[1]
+        stills = [] if info["steady"] else [still_at(a.input, moment, info) for moment in times]
+        # Each frame's own start names it: by number, or as it was looked up.
+        frames = ([frame_on_screen(moment, info)[0] for moment in times] if info["steady"]
+                  else [begins / step for _, begins in stills])
         labels = {frame: f"drawtext={font}:text='{frame * step:.3f}':"
                          f"fontsize={size}:fontcolor=white:x=(w-text_w)/2:"
                          f"y={tall}+({band}-text_h)/2" for frame in sorted(set(frames))}
@@ -8587,7 +8676,8 @@ def cmd_sheet(a):
                 # A copy: --at may ask for one frame twice.
                 shutil.copyfile(workdir / f"pass{wanted.index(frame):03d}.png", picture)
             else:
-                grab_frame(a.input, moment, info, picture, f"{look},{labels[frame]}")
+                grab_frame(a.input, moment, info, picture, f"{look},{labels[frame]}",
+                           stills[i][0] if stills else None)
         try:
             made = subprocess.run(  # noqa: PLW1510 - a failure is handled below
                 ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",

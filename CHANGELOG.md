@@ -43,6 +43,27 @@ The `[Unreleased]` block stays at the top, always, even when empty.
 
 ### Fixed
 
+- **An app that starts a second process and closes its first is recorded to the end** (DEMO-0498)
+  Its video stopped after a fraction of a second, and the run called itself a success.
+
+- **A long recording is no longer cut off while its file is finished** (DEMO-0498)
+  That step had 15 seconds whatever the size. Its limit now grows with the file. Neither a second Ctrl+C nor a full disk at the end spoils a good take any more, and `stop` no longer waits for ever on a run that has ended.
+
+- **`poster`, `thumbnail` and `sheet` show the right frame of a video whose frames are unevenly spaced** (DEMO-0498)
+
+- **A video filmed on a phone held upright keeps its shape** (DEMO-0498)
+  It was stretched sideways.
+
+- **The package installs on Ubuntu 22.04, which has no `dbus-daemon` package** (DEMO-0498)
+
+- **Help and errors are readable on Python 3.14**, which colours them (DEMO-0498)
+  The colour codes were shown as text.
+
+- **A `type` step written in quotes is refused before the recording starts, and its text is not shown** (DEMO-0498)
+
+- **Smaller fixes to films** (DEMO-0498)
+  A fade-out as long as its scene, a text or a sound at the very start of a slowed clip, and a file name starting with `~` no longer fail.
+
 - **`trim` and `edit` no longer fail when a cut lands in a pause between a clip's frames** (DEMO-0491)
   A recording made on a busy machine has such pauses. The picture on screen at the cut is now held
   until the next one. A pause that did not fail the film made its picture run ahead of its sound.

@@ -1302,7 +1302,7 @@ line for your distro:
 # openSUSE
 sudo zypper install ffmpeg xdotool xauth xorg-x11-server-Xvfb dbus-1-daemon
 # Debian and Ubuntu
-sudo apt install ffmpeg xdotool xauth xvfb dbus-daemon
+sudo apt install ffmpeg xdotool xauth xvfb dbus
 # Fedora
 sudo dnf install ffmpeg xdotool xorg-x11-xauth xorg-x11-server-Xvfb dbus-daemon
 # Arch

@@ -1196,7 +1196,9 @@ check_sums() {
         diff <(echo "$listed") <(echo "$present") >&2 || true
         return 1
     fi
-    sha256sum -c --quiet SHA256SUMS
+    # --strict: without it a line that is no checksum is passed over, and the
+    # file it names is not checked.
+    sha256sum -c --strict --quiet SHA256SUMS
 }
 
 # DEMO-0084 § 4.2: the tag is signed by a key packaging/release-signers lists,
@@ -1204,9 +1206,12 @@ check_sums() {
 # old signed object pushed under a new name passes it, and a signed tag can sit
 # on a tree that is another version. The object may be given apart from the
 # name, for one fetched somewhere other than refs/tags.
+# git picks the program by the signature's kind, and a PGP one is judged by this
+# machine's own keyring, not by the file: only an ssh signature may pass.
+ssh_only=(-c gpg.program=false -c gpg.openpgp.program=false -c gpg.x509.program=false)
 verify_tag() {  # tag [object]
     local tag=$1 object=${2:-refs/tags/$1} named version
-    git -c gpg.ssh.allowedSignersFile=packaging/release-signers verify-tag "$object" >/dev/null || {
+    git "${ssh_only[@]}" -c gpg.ssh.allowedSignersFile=packaging/release-signers verify-tag "$object" >/dev/null || {
         echo "$tag is not signed by a key in packaging/release-signers" >&2
         return 1; }
     named=$(git cat-file tag "$object" | sed -n '/^$/q; s/^tag //p')
@@ -1230,7 +1235,7 @@ verify_tag_published() {  # tag object
     gh api users/milnet01/ssh_signing_keys \
         --jq '.[] | "milnet01@users.noreply.github.com namespaces=\"git\" " + .key' > "$signers" \
         && [ -s "$signers" ] \
-        && git -c gpg.ssh.allowedSignersFile="$signers" verify-tag "$2" >/dev/null 2>&1 || rc=$?
+        && git "${ssh_only[@]}" -c gpg.ssh.allowedSignersFile="$signers" verify-tag "$2" >/dev/null 2>&1 || rc=$?
     rm -f "$signers"
     [ "$rc" = 0 ] || {
         echo "$1 is not signed by a key the GitHub account milnet01 publishes" >&2
@@ -7166,7 +7171,7 @@ LIMPY
     # of an app that draws only on a change has long ones. Each clip is red until
     # its pause and blue after it: cut in the pause, the film is red until then.
     # key.mp4's pause ends on a keyframe, where a seek into the pause lands.
-    local file pause from to blue
+    local file pause from to blue at script
     for file in pause.mp4:20,30 pause.mkv:20,30 key.mp4:50,179; do
         pause=${file#*:}
         ff -f lavfi -i color=red:s=160x120:r=30:d=8 -f lavfi -i color=blue:s=160x120:r=30:d=8 \
@@ -7206,6 +7211,32 @@ PAUSES
             "$(for x in .25 .75; do px px "$ft/out/pause.png" 0 "$x" .4; done \
                 | awk '{ printf "%s%d", sep, ($1 > $3); sep = " " }')"
     done
+    # Frames far closer together than the file's average: half an average step
+    # back from the one on screen is another frame.
+    ff -f lavfi -i testsrc2=s=160x120:r=30:d=4 -vf "select='lt(n,30)+not(mod(n,15))'" \
+        -fps_mode passthrough -pix_fmt yuv420p "$ft/dense.mp4"
+    for at in 0.5 0.97 1.2 1.7; do
+        run poster dense.mp4 -t "$at" -o "$ft/out/dense.png"; expect_ok "a still at $at of uneven frames"
+        ff -i "$ft/dense.mp4" -vf "select='lte(t,$at+0.0005)'" -fps_mode passthrough -update 1 "$ft/dense.png"
+        assert_eq "the still at $at of uneven frames is the one on screen" \
+            "$(ffmpeg -v error -i "$ft/dense.png" -pix_fmt rgb24 -f md5 -)" \
+            "$(ffmpeg -v error -i "$ft/out/dense.png" -pix_fmt rgb24 -f md5 -)"
+    done
+    # A phone's clip is stored on its side with a note to turn it.
+    ff -f lavfi -i testsrc2=s=320x240:r=30:d=1 -pix_fmt yuv420p "$ft/side.mp4"
+    ff -display_rotation 90 -i "$ft/side.mp4" -c copy "$ft/turned.mp4"
+    run trim turned.mp4 --to 0.5 -o "$ft/out/turned.mp4"; expect_ok "a turned clip"
+    assert_eq "a turned clip keeps its shape" 240,320 "$(ffprobe -v error -select_streams v \
+        -show_entries stream=width,height -of csv=p=0 "$ft/out/turned.mp4")"
+    # Scenes that ended a hair short of their fade, and a text at a slowed clip's
+    # own start: written to three places, that is a little before it.
+    for script in 'card 0.51 fade-out 0.51' 'clip side.mp4 from 0.033 to 0.5 speed 0.25\ntext "x" from 0.033'; do
+        # shellcheck disable=SC2059  # the script's own line breaks
+        printf "$script\n" > "$ft/edge.txt"
+        run edit "$ft/edge.txt" -r 30 -o "$ft/out/edge.mp4"; expect_ok "a scene used to its edge: $script"
+    done
+    run poster '~no-such-user/x.mp4' -t 0 -o "$ft/out/x.png"
+    expect_refused "a name starting with a ~ that is nobody's" "there is no file"
     echo "the picture on screen at the cut is held until the clip's next one"
     }
     fin_s114() {
@@ -7648,6 +7679,21 @@ chain_tag_checks() {
     )
     chain_expect_refusal "a tag signed by a key packaging/release-signers does not list" \
         "is not signed by a key in packaging/release-signers" ./ci.sh --verify-tag v1.3.0
+    # A PGP signature is judged by this machine's keyring, whose answer the
+    # stand-in gives: it must not be asked.
+    printf '#!/bin/sh\ncat >/dev/null\nprintf "\\n[GNUPG:] %%s\\n" NEWSIG "GOODSIG 0123456789ABCDEF x" "VALIDSIG 0123456789ABCDEF0123456789ABCDEF01234567 2026-01-01 0 0 4 0 1 10 00 0123456789ABCDEF0123456789ABCDEF01234567" "TRUST_ULTIMATE 0 pgp"\n' > "$at/gpg-yes"
+    chmod +x "$at/gpg-yes"
+    (
+        cd "$repo"
+        git config gpg.program "$at/gpg-yes"
+        printf 'object %s\ntype commit\ntag v1.3.1\ntagger x <x@example.invalid> 0 +0000\n\nm\n-----BEGIN PGP SIGNATURE-----\n\nx\n-----END PGP SIGNATURE-----\n' \
+            "$(git rev-parse HEAD)" | git hash-object -t tag -w --stdin > "$at/pgp-tag"
+        git update-ref refs/tags/v1.3.1 "$(cat "$at/pgp-tag")"
+        git verify-tag v1.3.1 2>/dev/null
+    ) || { echo "FAIL: the stand-in keyring did not vouch, so the next refusal proves nothing" >&2; exit 1; }
+    chain_expect_refusal "a tag a PGP keyring vouches for" \
+        "is not signed by a key in packaging/release-signers" ./ci.sh --verify-tag v1.3.1
+    (cd "$repo" && git config --unset gpg.program && git tag -d v1.3.1 >/dev/null)
     (
         cd "$repo"
         git checkout -q -
@@ -8020,6 +8066,20 @@ FAKESCAN
     base=$(wc -l < "$gate_log")
     chain_push words-over-unproven
     chain_gated "a tag alone on documentation over code pushed with no gate" 1
+    chain_commit code.sh
+    (cd "$repo" && git push -q --no-verify origin main)
+    chain_commit notes.md
+    (cd "$repo" && git tag words-first)
+    chain_push words-first
+    chain_gate_ran "a tag whose own commit is documentation, over ungated code" full
+    # What another remote has is new to this one, and a merge's own edits are
+    # scanned.
+    (cd "$repo" && git update-ref refs/remotes/other/x HEAD && git checkout -q -b elsewhere)
+    chain_push elsewhere
+    [ "$rc" = 0 ] && grep -q -- '--diff-merges=remerge .*--remotes=origin' <<<"$(tail -1 "$gate_log.scan")" || {
+        echo "FAIL: a new branch was not scanned for what this remote lacks: $(tail -1 "$gate_log.scan")" >&2
+        exit 1; }
+    (cd "$repo" && git update-ref -d refs/remotes/other/x && git checkout -q main)
 
     # What must stop a push, and what must not.
     (cd "$repo" && touch fail-the-gate && git add fail-the-gate && git commit -qm fail)
@@ -8105,6 +8165,10 @@ chain_attach_checks() {
         echo "FAIL: a set with its sums deleted was refused" >&2; exit 1; }
     echo damaged >> "$files/PKGBUILD"
     chain_expect_refusal "files that fail their sums" "fail their SHA256SUMS" \
+        ./ci.sh --release-ready v1 "$files"
+    # A line that is no checksum is not passed over.
+    (cd "$files" && sha256sum demoreel_1-1_all.deb > SHA256SUMS && echo "short  PKGBUILD" >> SHA256SUMS)
+    chain_expect_refusal "sums with a line that checks nothing" "fail their SHA256SUMS" \
         ./ci.sh --release-ready v1 "$files"
     echo "SHA256SUMS last, a whole set refused, and a re-run recovers"
 
@@ -8462,7 +8526,7 @@ parity_run() {  # the cores it runs on; writes parity.log and parity.rc
 # With fewer cores it runs in its step, after the packages, on cores 0-3.
 parity_name=''; parity_pid=''; parity_early=''
 cores=$(nproc)
-if [ -z "${GITHUB_ACTIONS:-}" ] && [ -z "${DEMOREEL_PARITY_INSIDE:-}" ] \
+if ! $DOCS_ONLY && [ -z "${GITHUB_ACTIONS:-}" ] && [ -z "${DEMOREEL_PARITY_INSIDE:-}" ] \
         && command -v podman >/dev/null && podman image exists "$PARITY_IMAGE" \
         && [ "$cores" -ge 8 ] && [ "$cores" = "$(nproc --all)" ]; then
     parity_name=demoreel-parity-$$
@@ -9986,7 +10050,65 @@ grep -q 'the app exited immediately (status 0)' "$tmp/gone.err" \
     && [ $((SECONDS - started)) -lt 8 ] || {
     echo "an app that exited at once was not told so promptly:" >&2
     cat "$tmp/gone.err" >&2; exit 1; }
-echo "a forked app was waited for, and an app that left nothing was told so"
+# Its recording lasts as long as asked, and ends when its window goes, though a
+# helper it started lives on.
+while read -r name least most seconds app; do
+    ./demoreel record -n "${GATE_RUN}main" -o "$tmp/fork-$name.mp4" -d "$seconds" -s 640x480 \
+        -- sh -c "$app" >/dev/null 2>"$tmp/forked.err" || {
+        echo "a forked app ($name) was not recorded:" >&2; cat "$tmp/forked.err" >&2; exit 1; }
+    ran=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$tmp/fork-$name.mp4")
+    awk -v ran="$ran" -v least="$least" -v most="$most" 'BEGIN { exit !(ran >= least && ran <= most) }' || {
+        echo "a forked app ($name) was recorded for $ran s, not $least to $most:" >&2
+        cat "$tmp/forked.err" >&2; exit 1; }
+done <<'FORKED'
+stays 2.5 3.5 3 sleep 0.5; xclock & exit 0
+leaves 0.5 16 20 (timeout 3 xclock; sleep 60) & exit 0
+FORKED
+echo "a forked app was waited for and recorded, and an app that left nothing was told so"
+
+step "a run's end survives a full disk, a big take and a second Ctrl+C"
+python3 - "$tmp" <<'ENDPY'
+import os, pathlib, signal, subprocess, sys, types
+import importlib.machinery, importlib.util
+loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+# A log whose last words do not fit must not end the teardown part way.
+full = open("/dev/full", "wb")
+full.write(b"x")
+d.close_log(full)
+proc = subprocess.Popen(["sh", "-c", "head -c 1000000 /dev/zero"], stdout=subprocess.PIPE)
+copied = d.CopiedLog(proc, open("/dev/full", "wb"))
+assert proc.wait(timeout=20) == 0
+copied.close()
+# The recorder writes the whole file again to finish it, so a big one gets longer.
+part = pathlib.Path(sys.argv[1], "big.part")
+with open(part, "wb") as big:
+    big.truncate(100 * d.SLOWEST_COPY)
+waits = []
+recorder = types.SimpleNamespace(args=["wf-recorder"], poll=lambda: None, send_signal=lambda _: None,
+                                 wait=lambda timeout: waits.append(timeout))
+d.stop_recorder(recorder, part)
+part.unlink()
+assert waits == [115], waits
+d.stop_recorder(recorder, part)
+assert waits == [115, 15], waits
+# A terminal's Ctrl+C goes to the whole group. What reads a finished take back
+# must not be in it.
+groups = []
+real = subprocess.run
+def spy(argv, **kwargs):
+    groups.append((argv[0], bool(kwargs.get("start_new_session"))))
+    return real(["false"], capture_output=True, timeout=5)
+d.subprocess.run = spy
+d.stream_length(part, "v:0")
+d.video_error(part)
+d.subprocess.run = real
+assert groups and all(own for _, own in groups), groups
+# Python 3.14 colours help on a terminal, and demoreel shows the codes as text.
+assert d.build_parser().color is False
+print("a full disk, a big take and Ctrl+C each leave the run's end whole")
+ENDPY
 
 step "a long type step is given time for its pace, and its text stays off the process list"
 # DEMO-0094. A type step was allowed 50 ms a character and typed at 60, so text
@@ -10316,7 +10438,7 @@ echo "the pointer started in the corner"
 step "a blank sample of an app that is closing is not a blank recording"
 # Its window goes before its process, so a sample can fall between the two.
 python3 - <<'CLOSINGPY'
-import importlib.machinery, importlib.util, subprocess
+import importlib.machinery, importlib.util, os, signal, subprocess
 loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
 d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
 loader.exec_module(d)
@@ -10331,6 +10453,16 @@ stays.sample("at the end", None, staying, None, None, 1, 1)
 staying.kill()
 staying.wait()
 assert stays.blank == "at the end" and stays.sampled == [("at the end", None)], stays.blank
+# An app that forked is closed once its window has gone, not once its first
+# process has. A named window means it is there.
+windows = [("0x1", "app")]
+d.named_windows = lambda env: windows
+forked = subprocess.Popen(["sh", "-c", "sleep 30 & exit 0"], start_new_session=True)
+forked.wait()
+assert not d.app_has_closed(forked, None, "0x1") and not d.app_has_closed(forked, None, None)
+windows = []
+assert d.app_has_closed(forked, None, "0x1") and not d.app_has_closed(forked, None, None)
+os.killpg(forked.pid, signal.SIGKILL)
 print("the closing app passed, and the one still running on a blank display failed")
 CLOSINGPY
 
@@ -12834,6 +12966,12 @@ for step in ("key Return", "key ctrl+a", "key ctrl+shift+Tab", "key F5 KP_1 XF86
         raise SystemExit(f"{step!r} was refused: {exc}") from None
 print(f"xdotool's {len(commands)} commands are refused as keys; key names are not")
 CHAINPY
+# A quoted `type` step is refused before the run, and what it was to type may be
+# a password, so the refusal shows none of it.
+said=$(./demoreel record -a '"type hunter2"' -- true 2>&1) && {
+    echo "a type step in quotes was accepted" >&2; exit 1; }
+[[ $said == *"cannot read the step"* && $said != *hunter2* ]] || {
+    echo "a type step in quotes was not refused quietly: $said" >&2; exit 1; }
 
 step "a stop is noticed at once"
 # DEMO-0075. The recording loop slept between checks, and a sleep resumes after

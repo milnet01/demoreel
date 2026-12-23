@@ -23,6 +23,12 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
 cd "$(git rev-parse --show-toplevel)"
 
+# What this remote lacks: a commit another remote has is still new to this one,
+# and may hold what must never reach it. git names the remote first, or gives its
+# URL, which matches no branch here, so everything is then new.
+lacks="--not --remotes=${1:-}"
+[ -n "${1:-}" ] || lacks=""
+
 # git feeds one line per ref: <local ref> <local sha> <remote ref> <remote sha>.
 # The commits are tested from that range, never from the working tree: the two
 # are the same only when the tree is clean, and an uncommitted fix turns the run
@@ -45,16 +51,17 @@ while read -r _lref lsha rref rsha; do
     bases+=("$rsha")
     if [ "$rsha" = "$ZERO" ]; then
         # A branch the remote has never seen has no "since" to diff against.
-        ranges+=("$lsha --not --remotes")
+        ranges+=("$lsha${lacks:+ $lacks}")
+        # shellcheck disable=SC2086  # two words, or none
         files=$(git log --name-only --no-renames --diff-merges=first-parent --pretty=format: \
-            "$lsha" --not --remotes 2>/dev/null) || { unresolved=true; continue; }
+            "$lsha" $lacks 2>/dev/null) || { unresolved=true; continue; }
     elif files=$(git diff --name-only --no-renames "$rsha" "$lsha" 2>/dev/null); then
         ranges+=("$rsha..$lsha")
     else
         # The remote's commit is not here (a forced push with no fetch), so
         # neither the scan nor the diff can start from it: scan what the
-        # remotes lack instead, and run the full gate.
-        ranges+=("$lsha --not --remotes")
+        # remote lacks instead, and run the full gate.
+        ranges+=("$lsha${lacks:+ $lacks}")
         unresolved=true
         continue
     fi
@@ -68,6 +75,11 @@ scan=true
 command -v gitleaks >/dev/null || {
     scan=false
     say 'gitleaks is not installed, so the pushed commits were not scanned for secrets'; }
+
+# git log shows nothing of a merge, so a secret typed while resolving one was not
+# scanned. remerge lists what the merge itself changed, and git before 2.35 lacks it.
+merges="--diff-merges=remerge "
+git log -1 --diff-merges=remerge >/dev/null 2>&1 || merges=""
 
 # A detached worktree, not a stash: `git stash` exits 0 having stashed nothing
 # when there was nothing to stash, so a hook cannot tell a clean tree from a
@@ -88,7 +100,7 @@ cleanup() {
 trap cleanup EXIT
 
 for i in "${!tips[@]}"; do
-    tip=${tips[$i]} range=${ranges[$i]}
+    tip=${tips[$i]} range=$merges${ranges[$i]}
     worktree=$(mktemp -d "$cache/gate.XXXXXX")
     git worktree add --detach --quiet "$worktree" "$tip"
     # A secret must never reach a remote, whatever the gate would have said.
@@ -116,7 +128,9 @@ for i in "${!tips[@]}"; do
     # no paths, a ref unresolved, a --docs-mode that failed and any other answer
     # all run the full gate. A wrong guess here must cost time, never coverage.
     mode=""
-    if ! $unresolved && [ -n "${changed//[$'\n' ]/}" ]; then
+    # A tag names a release, whose code was never gated if only its last commit's
+    # documentation was looked at.
+    if ! $unresolved && [ -n "${changed//[$'\n' ]/}" ] && [[ ${refs[$i]} != refs/tags/* ]]; then
         mode=$(cd "$worktree" && printf '%s' "$changed" | ./ci.sh --docs-mode) || mode=""
     fi
     gate=(./ci.sh)
