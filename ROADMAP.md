@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=495 -->
+<!-- ants-roadmap-id-high-water: DEMO=496 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -8663,7 +8663,7 @@ is a front-end to the same recording engine, not a second one.
   Kind: ux.
   Source: user-request-2026-10-16.
 
-- 📋 [DEMO-0276] **Send a suggestion or report a problem in one click, by email or as a GitHub issue.**
+- ✅ [DEMO-0276] **Send a suggestion or report a problem in one click, by email or as a GitHub issue.**
   Two choices, as for the usage log (DEMO-0274), and no Google Analytics
   route: a suggestion or a problem needs words from the user, and a way
   to answer them. Email opens a new message in the user's own mail
@@ -8677,6 +8677,9 @@ is a front-end to the same recording engine, not a second one.
   two buttons.
   2026-12-23: the GitHub half is built: a button in the window, and one
   beside a failed run's error. The email half waits for the address.
+  2026-12-23: the email half is built (0f46477): "Continue by email" beside
+  "Continue on GitHub", and the dialog says who sees what by each. The
+  link was handed to a stand-in mail program, not to a real one.
   **Layman:** A button lets the user send us an idea or a problem, through their own email or GitHub, with the details already filled in.
   Kind: feature.
   Source: user-request-2026-10-16.
@@ -8879,6 +8882,19 @@ is a front-end to the same recording engine, not a second one.
   **Layman:** A still taken from a moment where the recording had paused now shows what was on screen then.
   Kind: fix.
   Source: found-2026-12-23 DEMO-0492.
+
+- 📋 [DEMO-0496] **The gate's --gpu steps fail when another project keeps the graphics card busy.**
+  2026-12-23: with the card 99% busy elsewhere, the step "a run finishes
+  only what it recorded" failed: the private display did not answer
+  `xdotool search` within 10 s. The same run took 10 to 25 s with the card
+  busy and 4 s once it was less so, on old and new code alike, and gave the
+  right answer in all 16 repeats. DEMO-0494 fixed the same cause in one
+  other step. A fix should cover every --gpu step: run one again where the
+  display stopped answering and the card is busy, and still fail where it
+  is not.
+  **Layman:** demoreel's own checks can fail just because another program is using the graphics card. They should notice that and try again.
+  Kind: test.
+  Source: found-2026-12-23.
 
 ## 1.2.0 — Point at it, or hide it
 
