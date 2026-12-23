@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=496 -->
+<!-- ants-roadmap-id-high-water: DEMO=497 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -3152,6 +3152,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   checks each copy against the English.
   Decided by the user 2026-11-09: after 1.0.0. The page still changes,
   and each change would need edits in every language.
+  Decided by the user 2026-12-23: after 2.0.0, since 1.2.0 to 2.0.0 each change
+  the page.
   **Layman:** `man demoreel` will be translated too, but only near 1.0, so each change to the manual doesn't need ten more edits.
   Kind: doc.
   Source: user-decision-2026-10-02.
@@ -8470,7 +8472,7 @@ is a front-end to the same recording engine, not a second one.
   Kind: test.
   Source: user-request-2026-09-25.
 
-- 📋 [DEMO-0172] **Check every draft translation with Gemini in Chrome and fix what it finds.**
+- 🚫 [DEMO-0172] **Check every draft translation with Gemini in Chrome and fix what it finds.**
   User 2026-10-08: use Gemini in Chrome through the Claude extension,
   as the Groundwork project did; its method was asked for the same day.
   Decided by the user the same day: corrections go into po/*.po and
@@ -8535,6 +8537,8 @@ is a front-end to the same recording engine, not a second one.
   the user ruled on 2026-10-10 that the remaining languages wait until
   after 1.0.0. User, 2026-10-11: moved to the 1.1.0 section.
   The user's call; not yet answered.
+  Dropped by the user 2026-12-23: DEMO-0096's review did this check another
+  way. All 16 languages are marked reviewed.
   **Layman:** A second AI reads each language's messages and points out mistakes, so the drafts are better while they wait for native speakers.
   Kind: ux.
   Source: user-request-2026-10-08.
@@ -8616,19 +8620,6 @@ is a front-end to the same recording engine, not a second one.
   Dependencies: ONEUP-0274.
   **Layman:** On openSUSE, demoreel's install notes will name the user's own update tools for getting video codecs.
   Kind: doc.
-  Source: user-request-2026-10-13.
-
-- 📋 [DEMO-0197] **Publish demoreel to COPR for Fedora and to the AUR for Arch.**
-  Moved out of DEMO-0070 at the user's decision (2026-10-13), so that
-  DEMO-0068, 0069 and 0070 ship with 0.9.0. 0.9.0 attaches the .rpm and
-  the Arch package to the GitHub release, both tested by ./ci.sh
-  --packages. Publishing them waits on a COPR account and an AUR
-  account. packaging/demoreel.spec and packaging/PKGBUILD are the
-  starting point; obs-submit.sh is the model for a script run on this
-  machine after each release.
-  Dependencies: DEMO-0070.
-  **Layman:** Install demoreel on Fedora with dnf and on Arch from the AUR, without downloading a file by hand.
-  Kind: package.
   Source: user-request-2026-10-13.
 
 - ✅ [DEMO-0253] **The recording window opens fast, never freezes while ffmpeg works, and uses almost no CPU when idle.**
@@ -8801,6 +8792,8 @@ is a front-end to the same recording engine, not a second one.
   README § In plain words ends with a paragraph naming what 1.0.0 lacks,
   added 2026-12-22 because main's README describes 1.1.0. It is false from the
   moment 1.1.0 is out: remove it in the release commit.
+  Waiting-on: user (May 1.1.0 be released, with DEMO-0195 and DEMO-0201 moved to
+  1.2.0? Recommendation: yes. Both wait on another project's release., 2026-12-23)
   **Layman:** The page tells readers which features are not out yet; that note must go when they are.
   Kind: doc.
   Source: in-session-2026-12-22.
@@ -8883,7 +8876,7 @@ is a front-end to the same recording engine, not a second one.
   Kind: fix.
   Source: found-2026-12-23 DEMO-0492.
 
-- 📋 [DEMO-0496] **The gate's --gpu steps fail when another project keeps the graphics card busy.**
+- ✅ [DEMO-0496] **The gate's --gpu steps fail when another project keeps the graphics card busy.**
   2026-12-23: with the card 99% busy elsewhere, the step "a run finishes
   only what it recorded" failed: the private display did not answer
   `xdotool search` within 10 s. The same run took 10 to 25 s with the card
@@ -8892,9 +8885,26 @@ is a front-end to the same recording engine, not a second one.
   other step. A fix should cover every --gpu step: run one again where the
   display stopped answering and the card is busy, and still fail where it
   is not.
+  2026-12-23: shipped in 8021e8b. gpu_run in ci.sh makes a stalled --gpu
+  run again, up to three tries, only while the card is 90% busy or more. It
+  covers the vkcube, XDG_RUNTIME_DIR, blank-run, first-error and cookie steps.
+  On a free card the run still fails at once. A slow vkcube run on a busy card
+  counts as skipped.
   **Layman:** demoreel's own checks can fail just because another program is using the graphics card. They should notice that and try again.
   Kind: test.
   Source: found-2026-12-23.
+
+- 📋 [DEMO-0497] **After 1.1.0 is published, record clips for the website's "What's new" video.**
+  Three to six clips of 4 to 10 seconds from the published 1.1.0: the window,
+  and edit's zoom, placed text, click rings, drawn backgrounds and split. They
+  go in /mnt/Games/Trailers/incoming/demoreel-whats-new/ with a notes.md. The
+  brief is ~/.local/share/claude-handoff/whats-new-videos-brief-2026-12-23.md.
+  Check the site's demoreel pictures at the same time, then message
+  ants-projects-hub-website.
+  **Layman:** The website gets a short video of what is new in demoreel, so it needs clips of the new features.
+  Kind: marketing.
+  Source: peer-request-2026-12-23 ants-projects-hub-website.
+  Priority: 3 — Asked for by the website; it waits for the release.
 
 ## 1.2.0 — Point at it, or hide it
 
@@ -9088,6 +9098,21 @@ Claude Code can use them before the editor's window exists.
   **Layman:** If the user agrees, the usage notes are sent automatically and without a name, so they do not have to press send.
   Kind: feature.
   Source: user-request-2026-10-16.
+
+- 📋 [DEMO-0197] **Publish demoreel to COPR for Fedora and to the AUR for Arch.**
+  Moved out of DEMO-0070 at the user's decision (2026-10-13), so that
+  DEMO-0068, 0069 and 0070 ship with 0.9.0. 0.9.0 attaches the .rpm and
+  the Arch package to the GitHub release, both tested by ./ci.sh
+  --packages. Publishing them waits on a COPR account and an AUR
+  account. packaging/demoreel.spec and packaging/PKGBUILD are the
+  starting point; obs-submit.sh is the model for a script run on this
+  machine after each release.
+  Dependencies: DEMO-0070.
+  Decided by the user 2026-12-23: moved to 1.2.0, so 1.1.0 does not wait for the
+  two accounts.
+  **Layman:** Install demoreel on Fedora with dnf and on Arch from the AUR, without downloading a file by hand.
+  Kind: package.
+  Source: user-request-2026-10-13.
 
 ## 1.3.0 — Sound that sits right
 
