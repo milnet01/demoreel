@@ -8929,6 +8929,10 @@ is a front-end to the same recording engine, not a second one.
   path. A run begun while logged out is not found after login.
   Waiting-on: user (Should -o refuse an ending ffmpeg cannot write, and keep
   .mkv? Recommendation: yes, before the app starts, 2026-12-24).
+  Fixed so far, in the commit naming this item: the --app-log clash, the
+  pipe, a point outside the frame, leftover steps, pactl and Ctrl+C, the
+  order of the sink and the strays, and nohup. DEMO-0501's English names
+  went with it.
   **Layman:** Recording copes with odd cases, such as a step that clicks outside the picture, instead of failing or hanging.
   Kind: fix.
   Source: review-code-2026-12-23.
