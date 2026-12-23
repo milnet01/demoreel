@@ -34,6 +34,17 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 # environment so a ci.sh this one starts writes nothing to it.
 gate_steps_file=${ANTS_GATE_STEPS:-}
 unset ANTS_GATE_STEPS
+# Under this machine's job queue, `quiet-machine queue` shows how many of a
+# run's tasks are done. A ci.sh this one starts, or the program missing: nothing.
+gate_counts=false gate_total=0 gate_done=0 count_waves=false
+if [ -z "${DEMOREEL_GATE_COUNTED:-}" ] && command -v quiet-machine >/dev/null; then gate_counts=true; fi
+export DEMOREEL_GATE_COUNTED=1
+tasks() { ! $gate_counts || quiet-machine tasks "$1" >/dev/null 2>&1 || true; }
+# The total is read from the script, so a new step needs no number changed.
+tasks_in() {  # the script's text on stdin -> its steps and finishing checks
+    # Printed only where git or ssh-keygen is missing, in place of other steps.
+    grep -E '^ *(if sound_|fin_)?step "[^$]' | grep -vc "the release chain's scratch repositories"
+}
 
 # Several steps stand a root-owned file or link in for another user's. Run as
 # root those are the caller's own, so the guards let them through and a step
@@ -1324,6 +1335,7 @@ DEPSPY
             fi
         done
         echo "wave took $((SECONDS - wave_t0))s: $wave"
+        ! $count_waves || tasks +1
     }
     # One gate's containers at a time use the cache: a second gate run, from
     # another session, waits here rather than share the folders (DEMO-0356).
@@ -1374,6 +1386,7 @@ if [ "${1:-}" = "--packages" ]; then
         out=${3:?--out needs a folder}
         mkdir -p "$out" && out=$(cd "$out" && pwd)
     fi
+    count_waves=true; tasks 3
     packages_check "$out"
     echo "every package installed and ran on every distro it targets"
     exit 0
@@ -1750,8 +1763,16 @@ def first_line(*argv):
 
 model = next((line.split(":", 1)[1].strip() for line in open("/proc/cpuinfo")
               if line.startswith("model name")), platform.machine())
+# The queue's count (see tasks in ci.sh). A case counts as it ends, a skip too.
+def tasks(count):
+    if shutil.which("quiet-machine"):
+        subprocess.run(["quiet-machine", "tasks", count], capture_output=True)
+
 rows = []
-for name, args in CASES:
+tasks(str(len(CASES)))
+for done, (name, args) in enumerate(CASES):
+    if done:
+        tasks("+1")
     missing = [t for t in GPU_TOOLS if name == "record-gpu" and not shutil.which(t)]
     if name == "window" and subprocess.run(["python3", "-c", "import PySide6"],
                                            capture_output=True).returncode:
@@ -1762,6 +1783,7 @@ for name, args in CASES:
     print(f"measuring {name}, {RUNS} runs", flush=True)
     runs = [window_once() if name == "window" else once(name, args) for _ in range(RUNS)]
     rows.append((name, *(statistics.median(column) for column in zip(*runs))))
+tasks("+1")
 
 with open(results, "w", encoding="utf-8") as f:
     f.write("# demoreel's figures for ./ci.sh --perf, the median of "
@@ -1882,6 +1904,7 @@ step_end() {
     printf 'took %ss: %s\n' "$took" "$step_name"
     [ -z "$gate_steps_file" ] || printf '%s\t%s\n' "$took" "$step_name" >>"$gate_steps_file"
     step_t0=
+    gate_done=$((gate_done + 1)); tasks +1
 }
 step() {
     step_end
@@ -1903,6 +1926,9 @@ skipped_line() {  # how many parts skipped [, what passed]
 # The last line of the gate or one of its modes: what passed, and how many
 # parts did not run (DEMO-0095: two modes and two early exits left them out).
 gate_finish() {  # what passed
+    step_end
+    [ "$gate_total" = 0 ] || [ "$gate_total" = "$gate_done" ] \
+        || echo "note: tasks_in counted $gate_total tasks and $gate_done ran, so the queue's percentage was off"
     if [ -s "$tmp/skipped" ]; then
         gate_end "$(skipped_line "$(wc -l <"$tmp/skipped")" "$1")"
     else
@@ -2236,6 +2262,7 @@ finishing_checks() {
         # is RAM here. A failed one's stay, to look at.
         [ "$(cat "$w.rc")" != 0 ] || rm -rf "$w"
         since "$t0" > "$w.time"
+        tasks +1
     }
     # A check that hangs fails, group and all, rather than hanging the gate. The
     # slowest takes under a minute here, beside the others.
@@ -2281,6 +2308,7 @@ finishing_checks() {
         done
         wait || true
         step_end
+        gate_done=$((gate_done + ${#fin_funcs[@]}))
         for i in "${!fin_funcs[@]}"; do
             printf '\n=== %s ===\n' "${fin_names[$i]}"
             cat "$tmp/fin-steps/$i.log"
@@ -8229,12 +8257,18 @@ if $FINISHING_ONLY; then
     done
     tmp=$(mktemp -d)
     trap 'stop_children; rm -rf "$tmp"' EXIT
+    gate_total=$(sed -n '/^finishing_checks()/,/^}/p' "$gate_self" | tasks_in)
+    tasks "$gate_total"
     finishing_checks
     gate_finish 'finishing checks passed'
     exit 0
 fi
 
 tmp=$(mktemp -d)
+if ! $DOCS_ONLY; then
+    gate_total=$(tasks_in < "$gate_self")
+    tasks "$gate_total"
+fi
 
 # This gate's runs, and no one else's: the pid keeps a second gate, or another
 # session's -n gateway, out of the names, the locks and the sweep below.
