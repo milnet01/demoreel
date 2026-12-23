@@ -10761,7 +10761,11 @@ def check_plain(window):
 def check_pseudo(window):
     window.report("")  # its texts are the window's children too
     texts = [w.text() for w in window.findChildren(QtWidgets.QLabel)]
-    texts += [w.text() for w in window.findChildren(QtWidgets.QAbstractButton)]
+    # Qt's own buttons, such as Close, come from Qt's translations (§ 4.7).
+    standard = {b for box in window.findChildren(QtWidgets.QDialogButtonBox) for b in box.buttons()
+                if box.standardButton(b) != QtWidgets.QDialogButtonBox.StandardButton.NoButton}
+    texts += [w.text() for w in window.findChildren(QtWidgets.QAbstractButton)
+              if w not in standard]
     texts += [window.apps.item(i).text() for i in range(window.apps.count())
               if window.apps.item(i).data(QtCore.Qt.ItemDataRole.UserRole) is None]
     texts += [window.error.accessibleName(), *window.said.values()]
