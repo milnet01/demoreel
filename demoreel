@@ -5340,6 +5340,7 @@ class Scene:
         self.seek = 0.0         # a clip, split or slice: its input's -ss
         self.read = None        # the same: its input's -t, or None to its end
         self.read_sound = None  # a clip: `read` where the film keeps its sound
+        self.held_seek = None   # a clip cut in a pause: `seek` for its picture
         # Set by check_label.
         self.fontsize = 0       # a slice: its label's height in pixels
         self.textfile = None    # a slice: the file holding its label
@@ -5703,6 +5704,8 @@ def probe(path, where):
         return {"width": int(stream["width"]), "height": int(stream["height"]),
                 "rate": rate,
                 "steady": rate > 0 and is_steady(stream, starts, info["format"]),
+                # When the file starts, and how far into it its picture does.
+                "begins": starts[1], "picture_at": starts[0] - starts[1],
                 # None when the file's index does not say, as a .mkv's does not.
                 "frames": int(frames) if str(frames := stream.get("nb_frames")).isdecimal()
                 else None,
@@ -5713,6 +5716,44 @@ def probe(path, where):
         die(tr("{where}: {path} is not a video or picture ffmpeg can read.",
                where=where, path=path) + (f"\n  {said}" if said else ""))
     return None  # unreachable; die() exits
+
+
+def pause_seek(scene, step):
+    """Where to start reading a clip whose start falls in a pause between its
+    file's frames, so that the frame on screen then is read; None where a frame
+    begins at the start, or the file does not say. A recording made on a busy
+    machine, and one of an app that only draws on a change, has such pauses."""
+    info, near = scene.info, scene.start + step / 2
+    begins = info["begins"]
+    if info["steady"] or not (math.isfinite(begins) and math.isfinite(info["picture_at"])):
+        return None
+    if info["picture_at"] > near:  # its first frame is still to come, and stands in
+        return scene.seek
+    shown, back = None, 0.0
+    while shown is None:
+        # It seeks by the time a frame is decoded, so inside a pause it may land on
+        # the keyframe that ends it. Then ask again from further back.
+        since = max(0.0, scene.start - back)
+        try:
+            out = read_file_capped(
+                ["ffprobe", "-v", "error", "-select_streams", "v:0",
+                 # Some frames past it: a file may store a frame after a later one.
+                 "-read_intervals", f"{begins + since:.6f}%{begins + near + 10 * step:.6f}",
+                 "-show_entries", "packet=pts_time", "-of", "csv=p=0",
+                 *probe_input(scene.path)], 6 * CALL_TIMEOUT, scene.path)
+        except subprocess.TimeoutExpired:
+            return None
+        times = []
+        for line in out.stdout.split():
+            with contextlib.suppress(ValueError):
+                times.append(float(line.strip(",")) - begins)
+        shown = max((time for time in times if time <= near), default=None)
+        if shown is None and not since:
+            return None
+        back = 4 * back or 1.0
+    if shown >= scene.start - step / 2:
+        return None
+    return max(0.0, shown - step / 2)
 
 
 # A card's picture is held in memory to be shown again and again, so an
@@ -6587,11 +6628,16 @@ def check_scene(scene, width, height, rate, workdir):
         # Seek half a frame early, and read half a frame past the last one
         # kept, so neither edge turns on how a float rounds.
         scene.seek = max(0.0, scene.start - step / 2)
-        scene.read = None if last is None else (last + 0.5) * step - scene.seek
+        # A clip with pauses is read to its last frame's end: its own frames come
+        # closer together than `step`, and half of it left the film a frame short.
+        past = 1 if scene.kind == "clip" and not info["steady"] else 0.5
+        scene.read = None if last is None else (last + past) * step - scene.seek
         # The sound is read to the last kept frame's end, or the film is
         # silent for the half frame before each cut (DEMO-0177 § 4.3); trim
         # still bounds the picture.
         scene.read_sound = None if last is None else (last + 1) * step - scene.seek
+        if scene.kind == "clip":
+            scene.held_seek = pause_seek(scene, step)
         # The first slice's frame numbers, over each slice's own rate: rates may
         # differ a little, and one seek time would land them frames apart.
         for part in scene.slices:
@@ -7059,12 +7105,13 @@ def plan_music(music):
                 end=f"{entry['end']:.3f}"))
 
 
-def clip_input(scene, late=0.0):
+def clip_input(scene, late=0.0, held=False):
     """The ffmpeg input that reads a clip scene's part of its file, from the
-    frame `late` seconds into it. The picture and the sound read it alike, so
-    they start together."""
+    frame `late` seconds into it, or `held`, from the one a pause holds there.
+    The sound reads it with neither, and the graph lines the picture up with it."""
     # Half a frame early, as check_scene's seek is, so rounding loses no frame.
     seek = scene.start + late - 0.5 / scene.info["rate"] if late else scene.seek
+    seek = scene.held_seek if held else seek
     inputs = ["-ss", f"{seek:.6f}"]
     read = scene.read_sound if keeps_sound(scene) else scene.read
     if read is not None:
@@ -7112,12 +7159,19 @@ def scene_graph(scene, length, number, first_input, width, height, rate, skip=0)
                            f"{shape}{tail}{out}")
     if scene.kind == "clip":
         late = late_start(scene, skip, rate) if skip else 0.0
-        inputs = clip_input(scene, late)
+        held = scene.held_seek is not None
+        inputs = clip_input(scene, late, held)
         # Whole ticks, as the scene drawn whole has: one tick out, and fps takes
         # the frame beside where two of the clip's fall on one of the film's.
         since = "PTS-STARTPTS" + (f"+round({late:.9f}/TB)" if skip else "")
+        # Cut in a pause, a clip keeps its file's times: the frame shown began
+        # before the scene, and fps holds it from the scene's start on. Counted
+        # from its first frame, the film came out short, its picture early.
+        if held:
+            since = f"PTS-{scene.start - scene.held_seek:.6f}/TB"
         pts = since if scene.speed == 1 else f"({since})/{scene.speed:.9g}"
-        rings, head = ring_graph(scene, number, f"[{first_input}:v]setpts={pts}", rate)
+        begin = f",fps={fps}:start_time=0" if held else ""
+        rings, head = ring_graph(scene, number, f"[{first_input}:v]setpts={pts}{begin}", rate)
         if skip:
             head += f",fps={fps},trim=start={(skip - 0.25) / rate:.6f}"
         if scene.window is None:

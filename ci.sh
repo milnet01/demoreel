@@ -7161,6 +7161,42 @@ LIMPY
     grep -q ENCODED "$fo" || { show_err; fail "control: music longer than the film is not repeated"; }
     echo "too many sounds and too long a repeat were refused before the picture, and the controls reached it"
     }
+    fin_s113() {
+    # A recording made on a busy machine has pauses between its frames, and one
+    # of an app that draws only on a change has long ones. Each clip is red until
+    # its pause and blue after it: cut in the pause, the film is red until then.
+    # key.mp4's pause ends on a keyframe, where a seek into the pause lands.
+    local file pause from to blue
+    for file in pause.mp4:20,30 pause.mkv:20,30 key.mp4:50,179; do
+        pause=${file#*:}
+        ff -f lavfi -i color=red:s=160x120:r=30:d=8 -f lavfi -i color=blue:s=160x120:r=30:d=8 \
+            -filter_complex "[0][1]overlay=enable='gt(n,${pause#*,})',select='not(between(n,$pause))'" \
+            -fps_mode passthrough -pix_fmt yuv420p "$ft/${file%:*}"
+    done
+    while read -r file from to blue; do
+        printf 'clip %s from %s to %s\n' "$file" "$from" "$to" > "$ft/pause.txt"
+        run edit "$ft/pause.txt" -r 30 -o "$ft/out/pause.mp4"
+        expect_ok "$file cut from $from to $to, in its pause"
+        ff -i "$ft/out/pause.mp4" -vf scale=1:1,format=rgb24 -f rawvideo "$ft/pause.rgb"
+        python3 - "$ft/pause.rgb" "$blue" <<'PAUSEPY' || fail "$file cut from $from to $to"
+import sys
+raw = open(sys.argv[1], "rb").read()
+blue = [raw[i + 2] > raw[i] for i in range(0, len(raw), 3)]
+first = blue.index(True) if True in blue else -1
+want = int(sys.argv[2])
+# Two frames either way: the cut is snapped to the file's average rate.
+if abs(first - want) > 2 or (want < 0 and first != want) or not blue:
+    sys.exit(f"of {len(blue)} frames the first blue one is {first}, not {want}")
+PAUSEPY
+    done <<'PAUSES'
+pause.mp4 0.72 2.5 10
+pause.mp4 0.9 2.5 5
+pause.mp4 0.72 0.95 -1
+pause.mkv 0.72 2.5 10
+key.mp4 5.5 7 15
+PAUSES
+    echo "the picture on screen at the cut is held until the clip's next one"
+    }
     fin_s112() {
     # DEMO-0408. sheet says why it failed: no text drawing, or a slow last step.
     SHIM_MODE=nodraw FIN_PATH="$ft/shim:$PATH" run sheet A.mp4 --every 2 -o "$ft/out/nd.png"
@@ -7312,6 +7348,7 @@ SLOWPY
     fin_step "an empty font name and a missing font file are refused for what they are" fin_s110
     fin_step "too many sounds and too long a repeat are refused before the picture" fin_s111
     fin_step "sheet names a missing drawtext and a slow last step" fin_s112
+    fin_step "a clip cut in a pause holds the picture shown then" fin_s113
     fin_run
     [ "$fin_failed" -eq 0 ] || { echo "$fin_failed finishing check(s) failed" >&2; exit 1; }
 }

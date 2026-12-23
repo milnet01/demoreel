@@ -43,6 +43,10 @@ The `[Unreleased]` block stays at the top, always, even when empty.
 
 ### Fixed
 
+- **`trim` and `edit` no longer fail when a cut lands in a pause between a clip's frames** (DEMO-0491)
+  A recording made on a busy machine has such pauses. The picture on screen at the cut is now held
+  until the next one. A pause that did not fail the film made its picture run ahead of its sound.
+
 - **A failed take no longer replaces a good one when two runs save to the same file** (DEMO-0381)
   The failed one is kept beside it, and demoreel says where.
 
