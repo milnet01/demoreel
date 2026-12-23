@@ -833,24 +833,37 @@ fi
 
 # DEMO-0368: openSUSE's mirror, part-way through an update, answered "not found
 # on medium" for a repodata file, and the container stopped. Read the
-# repositories again after a wait, up to three times, and then use what was
-# read, so no later install fetches from a mirror mid-update.
+# repositories again after a wait, and the third time from openSUSE's newest
+# dated snapshot, whose files never change and which another server delivers.
+# Then use what was read, so no later install fetches from a mirror mid-update.
 zypper_refresh() {
     local try
     for try in 1 2 3; do
         zypper -q -n --gpg-auto-import-keys refresh >/dev/null && return 0
         echo "note: zypper could not read the repositories (try $try of 3)" >&2
-        [ "$try" = 3 ] || sleep "${ZYPPER_RETRY_WAIT:-120}"
+        case $try in
+        1) sleep "${ZYPPER_RETRY_WAIT:-120}" ;;
+        2) zypper_snapshot || sleep "${ZYPPER_RETRY_WAIT:-120}" ;;
+        esac
     done
     echo "zypper could not read the repositories three times" >&2
     return 1
+}
+zypper_snapshot() {
+    local base=http://download.opensuse.org snap
+    snap=$(curl -fsSL -m 60 "$base/history/list") || return 1
+    snap=${snap%%$'\n'*}    # newest first
+    [[ $snap =~ ^[0-9]{8}$ ]] || return 1
+    sed -i "s,^baseurl=$base/tumbleweed/,baseurl=$base/history/$snap/tumbleweed/," \
+        "${ZYPPER_REPOS:-/etc/zypp/repos.d}"/*.repo
+    echo "note: reading openSUSE's $snap snapshot instead" >&2
 }
 
 # Run inside each container, as root, with the work folder at /w. Its first
 # argument says which distro this is; the second, what to do before testing:
 # build the package here, or only install the one built elsewhere.
 pkg_container_script() {
-    declare -f zypper_refresh
+    declare -f zypper_refresh zypper_snapshot
     cat <<'EOF'
 set -euo pipefail
 distro=$1 build=$2 v=$3
@@ -8018,16 +8031,31 @@ n=$(( $(cat "$ZR/count" 2>/dev/null || echo 0) + 1 ))
 echo "$n" > "$ZR/count"
 [ "$n" -gt "$ZR_FAILS" ]
 ZYPPERSTUB
-    chmod +x "$zr/zypper"
-    eval "$(pkg_container_script | sed -n '/^zypper_refresh ()/,/^}/p')"
-    rc=0; (PATH="$zr:$PATH" ZR=$zr ZR_FAILS=2 ZYPPER_RETRY_WAIT=0 zypper_refresh) 2>/dev/null || rc=$?
-    [ "$rc" = 0 ] && [ "$(cat "$zr/count")" = 3 ] || {
-        echo "FAIL: two failed refreshes then a good one: exit $rc after $(cat "$zr/count") tries" >&2; exit 1; }
-    rm "$zr/count"
-    rc=0; (PATH="$zr:$PATH" ZR=$zr ZR_FAILS=9 ZYPPER_RETRY_WAIT=0 zypper_refresh) 2>/dev/null || rc=$?
-    [ "$rc" != 0 ] && [ "$(cat "$zr/count")" = 3 ] || {
-        echo "FAIL: refreshes that always fail: exit $rc after $(cat "$zr/count") tries" >&2; exit 1; }
-    echo "a refresh is asked three times, and three failures stop the container"
+    # A stand-in curl answers with the list of snapshots, or as ZR_LIST says.
+    cat > "$zr/curl" <<'CURLSTUB'
+#!/usr/bin/env bash
+printf '%b' "$ZR_LIST"
+CURLSTUB
+    chmod +x "$zr/zypper" "$zr/curl"
+    eval "$(pkg_container_script | sed -n '/^zypper_[a-z]* ()/,/^}/p')"
+    local case fails list want_rc want_url base=http://download.opensuse.org
+    for case in "1|20261221\n20261220\n|0|$base/tumbleweed/repo/oss/" \
+                "2|20261221\n20261220\n|0|$base/history/20261221/tumbleweed/repo/oss/" \
+                "2|<html>\n|0|$base/tumbleweed/repo/oss/" \
+                "9|20261221\n|1|$base/history/20261221/tumbleweed/repo/oss/"; do
+        IFS='|' read -r fails list want_rc want_url <<<"$case"
+        rm -f "$zr/count"
+        printf '[repo-oss]\nbaseurl=%s\n' "$base/tumbleweed/repo/oss/" > "$zr/oss.repo"
+        printf '[repo-update]\nbaseurl=%s\n' "$base/update/tumbleweed/" > "$zr/update.repo"
+        rc=0; (PATH="$zr:$PATH" ZR=$zr ZR_FAILS=$fails ZR_LIST=$list ZYPPER_REPOS=$zr \
+               ZYPPER_RETRY_WAIT=0 zypper_refresh) 2>/dev/null || rc=$?
+        [ "$rc" = "$want_rc" ] && [ "$(cat "$zr/count")" = $((fails < 3 ? fails + 1 : 3)) ] \
+            && grep -qxF "baseurl=$want_url" "$zr/oss.repo" \
+            && grep -qxF "baseurl=$base/update/tumbleweed/" "$zr/update.repo" || {
+            echo "FAIL: $fails failed refreshes, list '$list': exit $rc after" \
+                 "$(cat "$zr/count") tries, reading $(tail -n1 "$zr/oss.repo")" >&2; exit 1; }
+    done
+    echo "a refresh is asked three times, the third from a dated snapshot, and three failures stop the container"
 
     step "the release workflow holds its shape"
     # A workflow runs only on GitHub, so this reads it. It proves the lines are
