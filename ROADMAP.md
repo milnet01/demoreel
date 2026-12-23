@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=490 -->
+<!-- ants-roadmap-id-high-water: DEMO=495 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -3257,6 +3257,16 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   all passed, and none met a half-updated mirror: their logs hold no "could
   not read the repositories" line. So the retry is still unproven there and
   this stays open. Nothing to build until a run meets one.
+  2026-12-23: a fourth failure, run 51270037463 (502656b): cdn.opensuse.org
+  timed out on appdata.xml.gz in all three tries, so the retry alone is not
+  enough. A re-run three minutes later passed. Commit 8624232: the third try
+  now reads openSUSE's newest dated snapshot
+  (download.opensuse.org/history/<date>), whose files never change and which
+  another server delivers. In the real container, after two forced failures,
+  it refreshed and installed a package. Stays open until a GitHub run meets a
+  bad mirror and passes by it, or none has failed this way by 1.1.0.
+  2026-12-23: 8624232 is on main; GitHub run 51297848848 passed, with no bad
+  mirror met.
   **Layman:** When openSUSE's download server is half-updated, the openSUSE package test cannot install anything, and the run shows as failed though nothing is wrong.
   Kind: fix.
   Source: found-2026-11-18 DEMO-0092.
@@ -8867,6 +8877,72 @@ is a front-end to the same recording engine, not a second one.
   **Layman:** Someone using a screen reader now hears which application the search picked and what is wrong with a step, instead of silence.
   Kind: accessibility.
   Source: in-session-2026-12-23 Orca trial.
+
+- ✅ [DEMO-0491] **trim and edit fail when a cut lands in a pause between a clip's frames.**
+  Album_Builder: trim --from 0.72 on a demoreel recording with a gap from
+  0.700 to 0.833 s: "frames made: 296; frames planned: 299". Rebuilt from
+  its timings with the same figures. -ss drops the frame on screen at the
+  cut, and PTS-STARTPTS then moves all after it forward. A short cut did not
+  fail and showed the wrong picture. Fix: a clip that is not steady is asked
+  when the frame shown at its start began, is read from there, and keeps its
+  file's times. Every frame compared with the source over 20 cuts, .mp4 and
+  .mkv, with speed; gate check fin_s113, red on the old code.
+  2026-12-23: review found the lookup missed a pause that ends on a keyframe
+  (ffprobe seeks by decode time); it now asks again from further back. The end
+  of a cut could also come out a frame short; fixed. 60 random cuts: 26 wrong
+  before, 4 after, each a one-frame rounding tie in an .mkv cut outside a pause.
+  Shipped in cde7fa2, pushed at 880ceaa; full gate and GitHub run 51331351555
+  passed.
+  **Layman:** Trimming a recording made on a busy computer could fail, or leave the picture running ahead of the sound.
+  Kind: fix.
+  Source: album-builder-2026-12-23.
+
+- ✅ [DEMO-0492] **A clip whose sound outlasts its picture cannot be cut.**
+  A 10.93 s picture with 12 s of sound: trim --from 1 says "frames made:
+  298; frames planned: 330". The length comes from the container, not the
+  picture. No demoreel recording is known to have this shape; other
+  programs' files can. Decide: hold the last frame, or end with the picture.
+  Decided 2026-12-23: hold the last picture, as a player does. Built on branch
+  split (11ac21d, d7790b8); its gate is queued. 0.02 s more sound than picture
+  was enough to fail a cut.
+  Shipped in 11ac21d and d7790b8; full gate and GitHub run 51338667815
+  passed.
+  **Layman:** Trimming a video whose sound runs longer than its picture fails instead of holding the last picture.
+  Kind: fix.
+  Source: found-2026-12-23 DEMO-0491.
+
+- 🚫 [DEMO-0493] **A split scene plays a clip with pauses by frame count, so its timing drifts.**
+  split_graph times each slice's frames by their number (settb, setpts=N),
+  which pairs steady clips exactly. A clip with pauses loses them, evened
+  out over the clip. The film's length is right. Fix idea: give a slice that
+  is not steady an fps filter on its file's times first, as DEMO-0491 does.
+  Not a defect: frame N beside frame N is the split scene's contract
+  (DEMO-0285 INV-1, README, ci.sh "a split scene is frame for frame"), so a
+  difference seen is one the videos hold. Filed 2026-12-23 without reading it.
+  **Layman:** In a side-by-side scene, a recording made on a busy computer plays its pauses too fast.
+  Kind: fix.
+  Source: found-2026-12-23 DEMO-0491.
+
+- ✅ [DEMO-0494] **The gate fails when another program's burst of work makes vkcube stutter.**
+  Gate 4 of 2026-12-23 stopped at the --gpu step: 39% new frames, on a machine
+  at load 64 on 12 cores. Ten repeats on the old and new code were all smooth.
+  The card's load is read once, before the recording, so a burst after it is
+  missed. The step now records again on a note, up to 3 times.
+  Shipped in 880ceaa, with DEMO-0491. The gate that passed met a card at 99%
+  and skipped this half, as DEMO-0366 allows; the retry was proved by hand.
+  **Layman:** The project's own checks no longer fail because another program was briefly busy.
+  Kind: test.
+  Source: found-2026-12-23 gate 4.
+
+- ✅ [DEMO-0495] **poster, thumbnail and sheet show the picture after a pause, not the one on screen.**
+  A clip red to 0.67 s, paused, then blue from 1.67 s: poster -t 0.7 gives
+  blue. grab_frame seeks to the time asked, and a seek lands on the next frame.
+  DEMO-0491 fixed the same in a cut. Fix: seek from pause_seek's frame.
+  Built on branch split (d7790b8); its gate is queued.
+  Shipped in d7790b8; full gate and GitHub run 51338667815 passed.
+  **Layman:** A still taken from a moment where the recording had paused now shows what was on screen then.
+  Kind: fix.
+  Source: found-2026-12-23 DEMO-0492.
 
 ## 1.2.0 — Point at it, or hide it
 
