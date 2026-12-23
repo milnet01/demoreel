@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=497 -->
+<!-- ants-roadmap-id-high-water: DEMO=504 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -8906,6 +8906,63 @@ is a front-end to the same recording engine, not a second one.
   Source: peer-request-2026-12-23 ants-projects-hub-website.
   Priority: 3 — Asked for by the website; it waits for the release.
 
+- 🚧 [DEMO-0498] **The worst findings of the whole-code review are fixed.**
+  Forked apps, big takes, a second Ctrl+C, a full disk, a hung stop, stills
+  from uneven frames, turned clips, the 22.04 package, Python 3.14's colours,
+  quoted type steps, short fades, slowed clips, names starting with ~, the
+  pre-push hook, tag and sums checks.
+  Built in a375d7a. It ships once the full gate passes.
+  **Layman:** Recordings are no longer cut short or lost at the end, and stills and phone videos come out right.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 1 — It loses recordings and shows wrong pictures, so 1.1.0 should not ship without it.
+
+- 📋 [DEMO-0499] **Record and shot survive the unusual cases the review found.**
+  An --app-log that names the -o file empties the last good take (the fix is
+  written and waits for its message's translations). A named pipe with no
+  reader hangs the run. A point outside the frame reads as a dead display. A
+  -d 0 run goes on with its steps after the app closed. A recorder that fails
+  at the end passes with a cut .mkv. --gpu -r 1 fails its end check. The raw
+  frame queue can take 6-8 GB. pactl shares the terminal's Ctrl+C. Strays
+  that start again, or whose environment cannot be read, are left. The sink is
+  unloaded before strays end. nohup is undone, and stdout may not write every
+  path. A run begun while logged out is not found after login.
+  Waiting-on: user (Should -o refuse an ending ffmpeg cannot write, and keep
+  .mkv? Recommendation: yes, before the app starts, 2026-12-24).
+  **Layman:** Recording copes with odd cases, such as a step that clicks outside the picture, instead of failing or hanging.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 2 — Each spoils or loses a recording, but only in an unusual case.
+
+- 📋 [DEMO-0500] **Films and stills handle the edge cases the review found.**
+  A clip from a file of uneven frames starts on the average rate's frame, and
+  a long pause before stored-ahead frames is misread. Non-square pixels are
+  stretched. A held clip can plan a frame too many at another rate. Slices are
+  compared by a length that includes sound. "from" at the file's end fails in
+  ffmpeg. A slow GIF pops in on reveal. Music in .mkv may not repeat, and loud
+  float music can play above -1 dB. About 95 rings, 450 captions or a long
+  sound graph pass the kernel's argument limit. A piece's time limit ignores
+  frames drawn for a crossfade. Silence before a sound is held in memory. A
+  font collection or variable font is drawn in its first face. A placed text's
+  outline can be cut off. motion loses thousandths past 1000 s.
+  **Layman:** Some unusual films no longer fail or come out slightly wrong.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 2 — Each fails or spoils a film someone could reasonably ask for.
+
+- 📋 [DEMO-0501] **The window tells the user why it cannot record, and keeps the keyboard focus.**
+  A folder check stuck on a hung mount leaves Record off with no reason, and a
+  "not a folder" answer outlives its cause. The default folder is checked
+  before the window shows. Move buttons send the focus away. A report that is
+  too long is only said in a label. English locales miss Name[en_GB].
+  Waiting-on: user (Should the list of apps leave out terminal programs and
+  start an app in the folder its menu entry names? Recommendation: yes to both,
+  2026-12-24).
+  **Layman:** The window explains itself when it is stuck, and does not jump the keyboard elsewhere.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 2 — The window is what 1.1.0 is for, and these leave someone stuck in it.
+
 ## 1.2.0 — Point at it, or hide it
 
 The road from 1.2.0 to 2.0.0 builds the full video editor (DEMO-0140),
@@ -9113,6 +9170,33 @@ Claude Code can use them before the editor's window exists.
   **Layman:** Install demoreel on Fedora with dnf and on Arch from the AUR, without downloading a file by hand.
   Kind: package.
   Source: user-request-2026-10-13.
+
+- 📋 [DEMO-0502] **The gate and the installer cannot pass by accident in the ways the review found.**
+  --parity-build reuses old layers. --github-mode misses code in a cancelled
+  run. --summary can report a pass after the Ubuntu leg failed. An interrupted
+  packages step leaves containers. The cache's lock is pruned with it. A failed
+  manifest write in install.sh empties the list --uninstall reads.
+  **Layman:** Our own checks and the installer are harder to fool.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 3 — They can hide a failure of the gate, and none has yet.
+
+- 📋 [DEMO-0503] **The review's low findings are each fixed or refused with a reason.**
+  Eighty-three small findings, each to be checked against the code first. The
+  list is in the maintainer's records of the review of 2026-12-23.
+  **Layman:** A list of small rough edges gets worked through.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 3 — Nothing is lost by them today; each is small.
+
+- 📋 [DEMO-0504] **The checks are reviewed, then the code's readability.**
+  Not covered by the code review: ci.sh's checks, the translations' text, the
+  documents and .github/dependabot.yml. review-tests goes first, then
+  review-readability.
+  **Layman:** Two more reviews: are our tests honest, and can a stranger follow the code?
+  Kind: test.
+  Source: review-code-2026-12-23.
+  Priority: 2 — The checks themselves have never been reviewed as a whole.
 
 ## 1.3.0 — Sound that sits right
 
