@@ -423,7 +423,7 @@ fi
 # The one definition of what counts as documentation here. The machine-wide
 # pre-push hook reads it with `./ci.sh --docs-glob` and does its own matching.
 # The GitHub workflow does not: it names its range to
-# `./ci.sh --docs-mode-between` below, so the decision has one home as well as
+# `./ci.sh --github-mode` below, so the decision has one home as well as
 # its value.
 DOCS_GLOB='docs/*|*.md|LICENSE|.github/FUNDING.yml'
 
@@ -1821,13 +1821,33 @@ if [ "${1:-}" = "--docs-mode" ]; then
     exit 0
 fi
 
-# The same decision over a range, for the GitHub workflow. --no-renames lists a
+# The same decision over a range. --no-renames lists a
 # rename's old name as well as its new one: `git mv packaging/install.sh
 # packaging/install.md` otherwise reads as a change to documentation alone.
-if [ "${1:-}" = "--docs-mode-between" ]; then
-    changed_paths=$(git diff --name-only --no-renames "${2:?needs two commits}" "${3:?needs two commits}" \
-        2>/dev/null) || changed_paths=''
+docs_mode_between() {
+    local changed_paths
+    changed_paths=$(git diff --name-only --no-renames "$1" "$2" 2>/dev/null) || changed_paths=''
     docs_mode <<<"$changed_paths"
+}
+if [ "${1:-}" = "--docs-mode-between" ]; then
+    docs_mode_between "${2:?needs two commits}" "${3:?needs two commits}"
+    exit 0
+fi
+
+# The decision for a GitHub run, whose event says what range it covers. Both
+# jobs of ci.yml ask this, side by side. A run with no range, such as one
+# started by hand or a branch's first push, gets the full gate.
+if [ "${1:-}" = "--github-mode" ]; then
+    case "${EVENT_NAME:-}" in
+        pull_request) base=${PR_BASE_SHA:-} ;;
+        push) base=${PUSH_BEFORE_SHA:-} ;;
+        *) base='' ;;
+    esac
+    if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+        docs_mode_between "$base" "${HEAD_SHA:?needs HEAD_SHA}"
+    else
+        echo "no resolvable range, so the full gate runs" >&2
+    fi
     exit 0
 fi
 
@@ -7588,6 +7608,24 @@ chain_hook_checks() {
     git init -q "$at/elsewhere"
     out=$(cd "$repo" && GIT_DIR=$at/elsewhere/.git ./ci.sh --docs-mode-between HEAD~1 HEAD)
     [ "$out" = --docs ] || { echo "FAIL: GIT_DIR sent ci.sh to another repository: \"$out\"" >&2; exit 1; }
+    # What ci.yml's two jobs ask, from the event GitHub describes. HEAD~1 to HEAD
+    # is documentation alone, so any other answer comes from the event.
+    chain_github_mode() {  # event, base, head
+        (cd "$repo" && EVENT_NAME=$1 PR_BASE_SHA=$2 PUSH_BEFORE_SHA=$2 HEAD_SHA=$3 \
+            ./ci.sh --github-mode 2>/dev/null)
+    }
+    local event notes start
+    notes=$(git -C "$repo" rev-parse HEAD) start=$(git -C "$repo" rev-parse HEAD~2)
+    for event in push pull_request; do
+        out=$(chain_github_mode "$event" "$notes~1" "$notes")
+        [ "$out" = --docs ] || { echo "FAIL: a $event of documentation chose \"$out\"" >&2; exit 1; }
+        out=$(chain_github_mode "$event" "$start" "$notes")
+        [ -z "$out" ] || { echo "FAIL: a $event with code in it chose \"$out\"" >&2; exit 1; }
+        out=$(chain_github_mode "$event" 0000000000000000000000000000000000000000 "$notes")
+        [ -z "$out" ] || { echo "FAIL: a $event with no commit before it chose \"$out\"" >&2; exit 1; }
+    done
+    out=$(chain_github_mode workflow_dispatch "$notes~1" "$notes")
+    [ -z "$out" ] || { echo "FAIL: a run started by hand chose \"$out\"" >&2; exit 1; }
     echo "the full gate for a rename, and --docs for documentation"
 
     step "the pre-push hook answers for the pushed commits, not the working tree"
@@ -7933,8 +7971,12 @@ for line in re.findall(r"^ *(?:- )?run: *(.*)", release, flags=re.M):
          f"a step holding the release job's grants runs something else: {line}")
 need("continue-on-error" not in text, "no step here may continue on error")
 ci = pathlib.Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
-need("./ci.sh --docs-mode-between" in ci and "git diff" not in ci,
-     "ci.yml should leave the mode decision to ./ci.sh --docs-mode-between")
+need(ci.count("$(./ci.sh --github-mode)") == 2 and "git diff" not in ci,
+     "both jobs of ci.yml should leave the mode decision to ./ci.sh --github-mode")
+need(not re.search(r"^    needs:", ci, flags=re.M),
+     "ci.yml's jobs should run beside each other (DEMO-0485)")
+need(ci.count("if: steps.mode.outputs.mode != '--docs'") == 2,
+     "the packages job should build nothing on a documentation-only change")
 for path in pathlib.Path(".github/workflows").glob("*.yml"):
     for line in path.read_text(encoding="utf-8").splitlines():
         m = re.match(r"\s*(?:- )?uses: (\S+)", line)
