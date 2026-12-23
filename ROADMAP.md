@@ -8663,68 +8663,6 @@ is a front-end to the same recording engine, not a second one.
   Kind: ux.
   Source: user-request-2026-10-16.
 
-- 📋 [DEMO-0274] **An opt-in usage log, with three ways to send it: email, a GitHub issue, or anonymous Google Analytics reports.**
-  Off until the user turns it on; never asked by a prompt on the
-  command line. It records which feature was used, steps per task, long
-  pauses and errors; never file names, paths or anything in a video. A
-  plain-text file the user can read before sending. One button opens a
-  new email in their own mail program with the log filled in, ready to
-  send; another opens a pre-filled GitHub issue, for a user who would
-  rather not share an email address (a GitHub username is still seen).
-  The log goes in the message text: not every mail program accepts an
-  attachment this way. A long log must be cut to fit a link's length.
-  Feeds DEMO-0162 and the ease-of-use items.
-  User, 2026-10-16: all three routes are offered side by side, and the
-  user picks one. Email and GitHub show who sent it; the Google
-  Analytics route (DEMO-0275) is labelled anonymous, and is the only one
-  that sends without a click each time.
-  Waiting-on: user (may demoreel keep a small file that remembers you said
-  yes, and should this hold up 1.1.0, 2026-12-23). Recommended: yes to the
-  file, kept with the run files and deleted when you say no, because today
-  the window remembers nothing (DEMO-0086 INV-9) and would have to ask at
-  every start; and no to holding up 1.1.0: ship the window first and move
-  this to 1.2.0.
-  **Layman:** If the user agrees, demoreel notes which features they use and where they got stuck. They choose how it reaches us: one-click email, a GitHub issue, or anonymous automatic reports.
-  Kind: feature.
-  Source: user-request-2026-10-16.
-
-- 📋 [DEMO-0275] **Opt-in automatic usage reports to Google Analytics, as Pressless sends them.**
-  The only fully anonymous route: email and GitHub both show who sent
-  it. demoreel has never used the network, so README and CLAUDE.md go
-  through the review gate first.
-  Model (user, 2026-10-16): Pressless's usage reports, PRESS-0262, sent
-  with Google Analytics' Measurement Protocol
-  (Pressless docs/specs/PRESS-0262-usage-reports.md, src/pressless/usage.py).
-  What to copy: off by default; asked once in the window, never on the
-  command line; unanswered counts as no; saying no forgets the random id.
-  Only names demoreel chose are sent (feature, step, error type), never
-  a path, a file name or an error's text. A copy of each report sent is
-  kept for the user to read. Each send runs on its own thread with a
-  five-second limit, to Google's European endpoint; a failure logs one
-  line without the URL, which holds the key.
-  The key is written into release builds from GitHub secrets and never
-  committed; a build without it never asks. It ships in the program, so
-  anyone can send fake reports: the figures are a guide.
-  Google side (the user's to do): a new Analytics property with a
-  stream, a Measurement Protocol secret, and custom dimensions.
-  Pressless's lessons: error is a reserved event name; session_id cannot
-  be a custom dimension; send numbers as numbers. The privacy policy on
-  antsprojectshub.co.za must match the property's settings (2-month
-  retention, no signals, no ads personalisation), so the website session
-  writes it. Pressless's Google approval was for its sign-in feature, not
-  for these reports; reports needed none.
-  User, 2026-10-16: planned for 1.1.0, beside the one-click log
-  (DEMO-0274).
-  Waiting-on: user (do you still want demoreel to send reports over the
-  network by itself, 2026-12-23; planned on 2026-10-16). Recommended: not
-  in 1.1.0. It would be the first time demoreel uses the network, it needs a
-  Google Analytics property, a secret and a privacy page only you can set
-  up, and DEMO-0276 lets people report problems without any of that. Decide
-  once DEMO-0274 has shown the log is useful.
-  **Layman:** If the user agrees, the usage notes are sent automatically and without a name, so they do not have to press send.
-  Kind: feature.
-  Source: user-request-2026-10-16.
-
 - 📋 [DEMO-0276] **Send a suggestion or report a problem in one click, by email or as a GitHub issue.**
   Two choices, as for the usage log (DEMO-0274), and no Google Analytics
   route: a suggestion or a problem needs words from the user, and a way
@@ -8734,11 +8672,9 @@ is a front-end to the same recording engine, not a second one.
   the last error, which the user can read and delete before sending.
   Nothing is sent until the user presses send. Email shows their address
   and GitHub their username: say so beside each button.
-  Waiting-on: user (which address should "send by email" write to, 2026-12-23).
-  Recommended: an address made for the project, not your own, because it
-  would be readable in demoreel's public source; and build this item before
-  DEMO-0274, which can reuse its two buttons. The GitHub route needs no
-  answer.
+  User, 2026-12-23: email goes to ant.schemel@gmail.com, an address they
+  chose for this and are content to have public. DEMO-0274 can reuse the
+  two buttons.
   2026-12-23: the GitHub half is built: a button in the window, and one
   beside a failed run's error. The email half waits for the address.
   **Layman:** A button lets the user send us an idea or a problem, through their own email or GitHub, with the details already filled in.
@@ -9082,6 +9018,60 @@ Claude Code can use them before the editor's window exists.
   **Layman:** Long typing plays fast while the rest stays at normal speed.
   Kind: feature.
   Source: research-2026-11-03.
+
+- 📋 [DEMO-0274] **An opt-in usage log, with three ways to send it: email, a GitHub issue, or anonymous Google Analytics reports.**
+  Off until the user turns it on; never asked by a prompt on the
+  command line. It records which feature was used, steps per task, long
+  pauses and errors; never file names, paths or anything in a video. A
+  plain-text file the user can read before sending. One button opens a
+  new email in their own mail program with the log filled in, ready to
+  send; another opens a pre-filled GitHub issue, for a user who would
+  rather not share an email address (a GitHub username is still seen).
+  The log goes in the message text: not every mail program accepts an
+  attachment this way. A long log must be cut to fit a link's length.
+  Feeds DEMO-0162 and the ease-of-use items.
+  User, 2026-10-16: all three routes are offered side by side, and the
+  user picks one. Email and GitHub show who sent it; the Google
+  Analytics route (DEMO-0275) is labelled anonymous, and is the only one
+  that sends without a click each time.
+  User, 2026-12-23: a small file may remember the yes. It is kept with the
+  run files and deleted when the user says no (the window remembers nothing
+  else, DEMO-0086 INV-9). In 1.2.0, not 1.1.0.
+  **Layman:** If the user agrees, demoreel notes which features they use and where they got stuck. They choose how it reaches us: one-click email, a GitHub issue, or anonymous automatic reports.
+  Kind: feature.
+  Source: user-request-2026-10-16.
+
+- 📋 [DEMO-0275] **Opt-in automatic usage reports to Google Analytics, as Pressless sends them.**
+  The only fully anonymous route: email and GitHub both show who sent
+  it. demoreel has never used the network, so README and CLAUDE.md go
+  through the review gate first.
+  Model (user, 2026-10-16): Pressless's usage reports, PRESS-0262, sent
+  with Google Analytics' Measurement Protocol
+  (Pressless docs/specs/PRESS-0262-usage-reports.md, src/pressless/usage.py).
+  What to copy: off by default; asked once in the window, never on the
+  command line; unanswered counts as no; saying no forgets the random id.
+  Only names demoreel chose are sent (feature, step, error type), never
+  a path, a file name or an error's text. A copy of each report sent is
+  kept for the user to read. Each send runs on its own thread with a
+  five-second limit, to Google's European endpoint; a failure logs one
+  line without the URL, which holds the key.
+  The key is written into release builds from GitHub secrets and never
+  committed; a build without it never asks. It ships in the program, so
+  anyone can send fake reports: the figures are a guide.
+  Google side (the user's to do): a new Analytics property with a
+  stream, a Measurement Protocol secret, and custom dimensions.
+  Pressless's lessons: error is a reserved event name; session_id cannot
+  be a custom dimension; send numbers as numbers. The privacy policy on
+  antsprojectshub.co.za must match the property's settings (2-month
+  retention, no signals, no ads personalisation), so the website session
+  writes it. Pressless's Google approval was for its sign-in feature, not
+  for these reports; reports needed none.
+  User, 2026-12-23: still wanted, but not in 1.1.0. In 1.2.0, after
+  DEMO-0274, whose log and yes-file it uses. It will be the first time
+  demoreel uses the network.
+  **Layman:** If the user agrees, the usage notes are sent automatically and without a name, so they do not have to press send.
+  Kind: feature.
+  Source: user-request-2026-10-16.
 
 ## 1.3.0 — Sound that sits right
 
