@@ -10069,26 +10069,31 @@ elif ./demoreel check >/dev/null 2>"$tmp/gpu-check.err"
     cat "$tmp/gpu-check.err"
 else
     gpu_ready=1
-    # The busiest card's load just before the run, where the driver reports
-    # one (amdgpu does). Unknown reads as 0.
-    gpu_busy=$(cat /sys/class/drm/card*/device/gpu_busy_percent 2>/dev/null \
-        | sort -n | tail -n 1)
-    gpu_started=$SECONDS
-    ./demoreel record --gpu -n "${GATE_RUN}gpu" -o "$tmp/gpu.mp4" -d 3 -s 640x480 \
-        -- vkcube >/dev/null 2>"$tmp/gpu.err" || { cat "$tmp/gpu.err" >&2; exit 1; }
-    gpu_elapsed=$((SECONDS - gpu_started))
     # vkcube moves every frame and is light, so its video must not draw the
     # stutter note (DEMO-0109). A note here means the measure calls a smooth
-    # video stuttering, and would cry wolf on every --gpu run. A card another
-    # program keeps near full load stutters vkcube for real, and the note is
-    # then right, so that half cannot be judged (DEMO-0366).
-    if [ "${gpu_busy:-0}" -ge 90 ]; then
-        skipped "the card was ${gpu_busy}% busy, so a stutter note on vkcube proves nothing"
-    else
-        ! grep -q "frames in the middle" "$tmp/gpu.err" || {
+    # video stuttering, and would cry wolf on every --gpu run. Another program's
+    # burst of work can stutter vkcube for real, and the note is then right, so a
+    # note is recorded again: a wrong measure draws it every time (DEMO-0494).
+    for gpu_try in 1 2 3; do
+        # The busiest card's load just before the run, where the driver reports
+        # one (amdgpu does). Unknown reads as 0.
+        gpu_busy=$(cat /sys/class/drm/card*/device/gpu_busy_percent 2>/dev/null \
+            | sort -n | tail -n 1)
+        gpu_started=$SECONDS
+        ./demoreel record --gpu -n "${GATE_RUN}gpu" -o "$tmp/gpu.mp4" -d 3 -s 640x480 \
+            -- vkcube >/dev/null 2>"$tmp/gpu.err" || { cat "$tmp/gpu.err" >&2; exit 1; }
+        gpu_elapsed=$((SECONDS - gpu_started))
+        grep -q "frames in the middle" "$tmp/gpu.err" || break
+        # A card kept near full load stutters vkcube each time (DEMO-0366).
+        if [ "${gpu_busy:-0}" -ge 90 ]; then
+            skipped "the card was ${gpu_busy}% busy, so a stutter note on vkcube proves nothing"
+            break
+        fi
+        echo "try $gpu_try of 3: a smooth vkcube recording drew the stutter note"
+        [ "$gpu_try" -lt 3 ] || {
             cat "$tmp/gpu.err" >&2
-            echo "a smooth vkcube recording drew the stutter note" >&2; exit 1; }
-    fi
+            echo "a smooth vkcube recording drew the stutter note 3 times" >&2; exit 1; }
+    done
     [ -s "$tmp/gpu.mp4" ] || {
         echo "no video written on the --gpu backend" >&2; exit 1; }
     # A shaded cube is not one colour; a display with nothing on it is. This is
