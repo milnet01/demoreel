@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=489 -->
+<!-- ants-roadmap-id-high-water: DEMO=490 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -3253,6 +3253,10 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   a real half-updated mirror, so this stays open until a GitHub packages
   run either passes one or fails again; if it fails again, try the
   snapshot repository next.
+  2026-12-23: the four GitHub packages runs since the retry was added (B10)
+  all passed, and none met a half-updated mirror: their logs hold no "could
+  not read the repositories" line. So the retry is still unproven there and
+  this stays open. Nothing to build until a run meets one.
   **Layman:** When openSUSE's download server is half-updated, the openSUSE package test cannot install anything, and the run shows as failed though nothing is wrong.
   Kind: fix.
   Source: found-2026-11-18 DEMO-0092.
@@ -3280,10 +3284,11 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Kind: security.
   Source: peer-request-2026-12-06 (Vestige via claude-config, CFG-0947).
 
-- 📋 [DEMO-0372] **record --events reports when each -a/--steps step ran, as its offset from the first frame.**
+- ✅ [DEMO-0372] **record --events reports when each -a/--steps step ran, as its offset from the first frame.**
   Shape asked: a `step` event carrying the step text and its offset in
   seconds from the first frame, so cut points can be found without
   `motion`. Tell claude-config when it ships.
+  Shipped in 412246f; claude-config told.
   **Layman:** The event log will say at what second of the video each scripted step happened, so cut points are easy to find.
   Kind: feature.
   Source: peer-request-2026-12-06 (Vestige via claude-config, CFG-0947).
@@ -3326,7 +3331,7 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   Kind: fix.
   Source: gate-failure-2026-12-10.
 
-- 📋 [DEMO-0482] **Speed: sheet takes each frame with its own ffmpeg; one pass is about three times cheaper on a dense sheet.**
+- ✅ [DEMO-0482] **Speed: sheet takes each frame with its own ffmpeg; one pass is about three times cheaper on a dense sheet.**
   Measured 2026-12-12 on a 20 s 1600x1000 testsrc2 file, sheet --every 2
   (10 frames): demoreel sheet 8.9 CPU s, 4.5 s wall; one ffmpeg reading
   the file once (select, scale, tile) 2.7 CPU s, 0.5 s wall.
@@ -3335,12 +3340,14 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   - It must pick the same frame frame_at picks, and stay small in memory
   (DEMO-0408, the 6 GB cap note in cmd_sheet).
   From DEMO-0448.
+  Shipped in f754819 and b2f64b9. A 20 s 1600x1000 file: --every 0.5 fell from
+  31.6 to 4.0 CPU s, --every 2 from 9.2 to 3.4, with the same bytes.
   **Layman:** Making a contact sheet opens the video once per frame; reading it once would be several times quicker for closely spaced frames.
   Kind: perf.
   Source: full-review-2026-12-06 (O2 measurement, 2026-12-12).
   Lanes: finishing/film.
 
-- 📋 [DEMO-0483] **Speed: a piece that starts with a crossfade redraws the whole earlier scene to keep its tail.**
+- ✅ [DEMO-0483] **Speed: a piece that starts with a crossfade redraws the whole earlier scene to keep its tail.**
   Measured 2026-12-12: 12 windowed 4 s clips joined by 0.5 s crossfades,
   pieces of PIECE_SCENES against one ffmpeg (PIECE_SCENES 100 in a
   scratch copy): 109 against 94 CPU s, 16% more. The same film with cuts:
@@ -3349,12 +3356,16 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   that scene timed from its start (text, zoom, push, rings) must keep its
   moment. ci.sh's pieces-against-one comparison holds the frames.
   From DEMO-0448.
+  Shipped in f754819, corrected in b2f64b9: a tail was timed up to a tick
+  early and could show the frame beside (60 fps in a 30 fps film, speed 2).
+  12 crossfaded windowed clips: 148 to 132 CPU s. 150 cases of file, rate and
+  scene then compared frame for frame, all the same.
   **Layman:** A film with crossfades is drawn about a sixth slower than it needs to be, because some scenes are drawn twice.
   Kind: perf.
   Source: full-review-2026-12-06 (O2 measurement, 2026-12-12).
   Lanes: finishing/film.
 
-- 📋 [DEMO-0484] **Speed: a zoom upscales its whole scene, not only the moments it zooms.**
+- 🚫 [DEMO-0484] **Speed: a zoom upscales its whole scene, not only the moments it zooms.**
   Measured 2026-12-12, an 8 s clip of a 1600x1000 file: no zoom 7.2 CPU
   s; a 1 s zoom 9.3; a zoom over all 8 s 12.2. Scaled by its share, the
   1 s zoom needs about 0.6 of its 2.1, so about 1.5 CPU s, 16% of that
@@ -3362,12 +3373,17 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   zoom_filters scales every frame to 2x before zoompan. A fix confines the
   2x scale to the zoom's frames, with no visible step where it starts.
   From DEMO-0448.
+  Tried 2026-12-23 and left out. The frames before the zoom were scaled once
+  on a branch of their own: 10.7 CPU s fell to 8.5 on an 8 s clip whose zoom
+  starts at 6 s, about 20%. But drawn at its own size, small text is sharp until the
+  zoom starts and softens on that frame, by up to 64 levels of 255: the
+  visible step this item rules out.
   **Layman:** A short zoom makes its whole scene slower to draw; only the zoomed part needs the extra work.
   Kind: perf.
   Source: full-review-2026-12-06 (O2 measurement, 2026-12-12).
   Lanes: finishing/film.
 
-- 📋 [DEMO-0485] **Speed: on GitHub the packages job waits for the whole gate instead of running beside it.**
+- ✅ [DEMO-0485] **Speed: on GitHub the packages job waits for the whole gate instead of running beside it.**
   Measured 2026-12-12 from run 46950371301 (2026-12-02): ci 8 min 51 s,
   then packages 2 min 12 s, 11 min 6 s in all. needs: ci in
   .github/workflows/ci.yml serialises them; DEMO-0068 § 4.4 says beside.
@@ -3376,6 +3392,8 @@ batches are in docs/reviews/local/2026-12-06-full/fix-plan.md (local only).
   The repository is public, so the extra job on a failed gate costs no
   paid minutes.
   From DEMO-0449.
+  Shipped in d596495. GitHub run 51249110521: the packages job ran beside
+  the gate, and the whole run took 8 min 13 s.
   **Layman:** Each GitHub check of a change takes about two minutes longer than it needs to, because two jobs run one after the other.
   Kind: perf.
   Source: full-review-2026-12-06 (O2 measurement, 2026-12-12).
@@ -3466,6 +3484,8 @@ closes, so it sits outside every version heading.
   upload-artifact v7.0.2, download-artifact v8.0.2, attest v4.2.2) are
   each still their latest release. The item stays open as the standing
   chore.
+  Checked 2026-12-23: ruff 0.17.7 -> 0.17.8 (f44ce02). The five GitHub actions
+  are still at their latest releases.
   **Layman:** Two version numbers are written down in CI and will go stale unless someone bumps them.
   Kind: chore.
   Source: user-request-2026-09-07.
@@ -8648,6 +8668,12 @@ is a front-end to the same recording engine, not a second one.
   user picks one. Email and GitHub show who sent it; the Google
   Analytics route (DEMO-0275) is labelled anonymous, and is the only one
   that sends without a click each time.
+  Waiting-on: user (may demoreel keep a small file that remembers you said
+  yes, and should this hold up 1.1.0, 2026-12-23). Recommended: yes to the
+  file, kept with the run files and deleted when you say no, because today
+  the window remembers nothing (DEMO-0086 INV-9) and would have to ask at
+  every start; and no to holding up 1.1.0: ship the window first and move
+  this to 1.2.0.
   **Layman:** If the user agrees, demoreel notes which features they use and where they got stuck. They choose how it reaches us: one-click email, a GitHub issue, or anonymous automatic reports.
   Kind: feature.
   Source: user-request-2026-10-16.
@@ -8679,6 +8705,12 @@ is a front-end to the same recording engine, not a second one.
   for these reports; reports needed none.
   User, 2026-10-16: planned for 1.1.0, beside the one-click log
   (DEMO-0274).
+  Waiting-on: user (do you still want demoreel to send reports over the
+  network by itself, 2026-12-23; planned on 2026-10-16). Recommended: not
+  in 1.1.0. It would be the first time demoreel uses the network, it needs a
+  Google Analytics property, a secret and a privacy page only you can set
+  up, and DEMO-0276 lets people report problems without any of that. Decide
+  once DEMO-0274 has shown the log is useful.
   **Layman:** If the user agrees, the usage notes are sent automatically and without a name, so they do not have to press send.
   Kind: feature.
   Source: user-request-2026-10-16.
@@ -8692,6 +8724,13 @@ is a front-end to the same recording engine, not a second one.
   the last error, which the user can read and delete before sending.
   Nothing is sent until the user presses send. Email shows their address
   and GitHub their username: say so beside each button.
+  Waiting-on: user (which address should "send by email" write to, 2026-12-23).
+  Recommended: an address made for the project, not your own, because it
+  would be readable in demoreel's public source; and build this item before
+  DEMO-0274, which can reuse its two buttons. The GitHub route needs no
+  answer.
+  2026-12-23: the GitHub half is built: a button in the window, and one
+  beside a failed run's error. The email half waits for the address.
   **Layman:** A button lets the user send us an idea or a problem, through their own email or GitHub, with the details already filled in.
   Kind: feature.
   Source: user-request-2026-10-16.
@@ -8817,6 +8856,18 @@ is a front-end to the same recording engine, not a second one.
   Kind: doc.
   Source: in-session-2026-12-22.
 
+- ✅ [DEMO-0490] **A screen reader says what the recording window found and why it cannot record.**
+  Orca 48 run in a container over a whole recording: every control was
+  named, but the search never said which application it had found, nor that
+  none matched, and a refused step gave no reason. Each is now its field's
+  accessible description, said once typing pauses, and the two lists are
+  named.
+  Shipped in 77e6a6c and b2f64b9. Heard with Orca 48: the application found, no
+  match, and a refused step once typing pauses.
+  **Layman:** Someone using a screen reader now hears which application the search picked and what is wrong with a step, instead of silence.
+  Kind: accessibility.
+  Source: in-session-2026-12-23 Orca trial.
+
 ## 1.2.0 — Point at it, or hide it
 
 The road from 1.2.0 to 2.0.0 builds the full video editor (DEMO-0140),
@@ -8920,9 +8971,10 @@ Claude Code can use them before the editor's window exists.
   Kind: ux.
   Source: user-request-2026-10-16.
 
-- 📋 [DEMO-0301] **A `move` step glides the pointer along an eased path over a set time.**
+- ✅ [DEMO-0301] **A `move` step glides the pointer along an eased path over a set time.**
   Offered by Screen Studio (smooth cursor) and Camtasia (cursor
   smoothing). Today only `drag` slides, over half a second.
+  Shipped in 42b0287: `move X Y SECONDS`.
   **Layman:** The pointer slides smoothly to its target instead of jumping.
   Kind: feature.
   Source: research-2026-11-03.
@@ -8930,6 +8982,13 @@ Claude Code can use them before the editor's window exists.
 - 📋 [DEMO-0302] **Hide the pointer while it stands still, and show it again when it moves.**
   Offered by Screen Studio. It hides the pointer and highlights
   nothing, so the cursor-highlight ban does not reach it.
+  Tried 2026-12-23: hiding the pointer on the private display
+  (XFixesHideCursor on its root window) does not hide it from the recording.
+  ffmpeg's x11grab asks for the pointer's picture and draws it itself, so the
+  frames came out the same as with it shown. What is left is ffmpeg's own
+  -draw_mouse, fixed for a whole recording, so this needs the pointer drawn
+  afterwards from a log of where it was: more than a small item, and best
+  built with DEMO-0303, which needs the same drawing.
   **Layman:** The pointer disappears when nobody is using it.
   Kind: feature.
   Source: research-2026-11-03.
