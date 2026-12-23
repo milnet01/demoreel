@@ -8949,6 +8949,8 @@ is a front-end to the same recording engine, not a second one.
   frames drawn for a crossfade. Silence before a sound is held in memory. A
   font collection or variable font is drawn in its first face. A placed text's
   outline can be cut off. motion loses thousandths past 1000 s.
+  Fixed so far: music and slices in a .mkv, and a clip from its file's
+  end.
   **Layman:** Some unusual films no longer fail or come out slightly wrong.
   Kind: fix.
   Source: review-code-2026-12-23.
