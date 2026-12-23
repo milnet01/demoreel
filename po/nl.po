@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: nl\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 27e355d826a1d78a\n"
+"X-Demoreel-Review: reviewed a6e3af7bfb63f42c\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: de tekst {words} staat tegelijk met {first} op dezelfde plek, en de ene heeft een band en de andere niet. Gestapelde teksten hebben allemaal een band of geen van alle."
@@ -1774,3 +1774,6 @@ msgstr "Een stap toevoegen"
 
 msgid "To record, pick an application or type its command."
 msgstr "Kies een toepassing of typ de opdracht ervan om op te nemen."
+
+msgid "No application matches."
+msgstr "Geen toepassing komt overeen."

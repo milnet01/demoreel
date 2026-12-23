@@ -20,6 +20,8 @@ The `[Unreleased]` block stays at the top, always, even when empty.
   Add steps from a menu of examples, then edit, remove and reorder them. Each is checked as `record` reads it, and Record waits until every step would run. The command to copy shows each step as `-a`; the recording gets them on standard input, so typed text stays out of the list of running programs.
 - **demoreel is in the applications menu, with its own icon** (DEMO-0091)
   The packages and an install from source add a menu entry that opens the window. The Debian, Ubuntu, Fedora and openSUSE packages bring PySide6 as a recommended package. Without it, `demoreel window` names the package that installs it on your distro.
+- **The window tells a screen reader what the search found, and why it cannot record** (DEMO-0490)
+  It names the application Enter would use, or says that none matches, and reads out why a command, a folder or a step is refused. A whole recording was made by ear with Orca.
 - **`record --events` writes a run's progress as JSON lines** (DEMO-0087)
   For a program driving the run: stdout carries one event per line, the last holding the video's path or the error, in place of the bare path. If that program dies, the run finishes its video. Stderr is unchanged. A `step` event says how many seconds into the video each scripted step started (DEMO-0372).
 - **A translation can be marked reviewed, between draft and confirmed** (DEMO-0362)

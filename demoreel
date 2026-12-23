@@ -4139,6 +4139,8 @@ WINDOW_STDERR_KEPT = 1024 * 1024
 WINDOW_SIZES = ("1280x720", "1280x800", "1920x1080")
 # How long the window waits before running a Stop again that came too early.
 WINDOW_STOP_RETRY_MS = 200
+# How long typing pauses before a screen reader is told what it came to.
+WINDOW_DESCRIBE_MS = 700
 
 
 def desktop_string(value):
@@ -4320,6 +4322,9 @@ def window_class(QtCore, QtGui, QtWidgets):
             self.said = {"started": tr("Recording started."),
                          "done": tr("The video is ready."),
                          "failed": tr("The recording failed.")}
+            self.descriptions = {}  # each field's, by describe
+            self.describing = QtCore.QTimer(self, singleShot=True)
+            self.describing.timeout.connect(self.show_descriptions)
             self.setWindowTitle("demoreel")
             self.build_form(parser)
             self.apps_read.connect(self.show_apps)
@@ -4343,6 +4348,9 @@ def window_class(QtCore, QtGui, QtWidgets):
             self.apps = QtWidgets.QListWidget()
             self.apps.addItem(tr("Reading the installed applications…"))
             self.apps.setEnabled(False)
+            # Named as well as labelled: Orca reads a list's items with the list's
+            # name, and never its label (heard, Orca 48 with PySide6 6.8).
+            self.apps.setAccessibleName(tr("Installed applications:"))
             form.addRow(tr("Installed applications:"), self.apps)
             self.command = QtWidgets.QLineEdit()
             self.choose_program = QtWidgets.QPushButton(tr("Choose a program file…"))
@@ -4497,6 +4505,7 @@ def window_class(QtCore, QtGui, QtWidgets):
             self.add_step.setMenu(menu)
             form.addRow(label, self.add_step)
             self.steps = QtWidgets.QListWidget()
+            self.steps.setAccessibleName(tr("Scripted steps:"))
             label.setBuddy(self.steps)
             form.addRow(self.steps)
             self.step = QtWidgets.QLineEdit()
@@ -4599,6 +4608,8 @@ def window_class(QtCore, QtGui, QtWidgets):
             argv, problem = self.app_argv()
             self.command_problem.setText(problem or "")
             self.command_problem.setVisible(bool(problem))
+            self.describe(
+                self.command, problem or ("" if argv else self.needs_app.text()))
             folder = self.folder.text()
             folder_problem = window_text_problem(folder)
             if folder_problem is None and self.folder_seen != (folder, True):
@@ -4609,10 +4620,12 @@ def window_class(QtCore, QtGui, QtWidgets):
                     self.look_at_folder()
             self.folder_problem.setText(folder_problem or "")
             self.folder_problem.setVisible(bool(folder_problem))
+            self.describe(self.folder, folder_problem or "")
             steps = self.step_list()
             step_problem = next(filter(None, map(window_step_problem, steps)), None)
             self.step_problem.setText(step_problem or "")
             self.step_problem.setVisible(bool(step_problem))
+            self.describe(self.step, step_problem or "")
             self.equivalent.setText(shlex.join(
                 ["demoreel", "record", *self.options(),
                  *(word for step in steps for word in ("-a", step)), "--", *argv])
@@ -4665,6 +4678,10 @@ def window_class(QtCore, QtGui, QtWidgets):
                 if wanted and first is None and not item.isHidden():
                     first = item
             self.apps.setCurrentItem(first)
+            # The application Enter would use, which nothing else says aloud.
+            self.describe(
+                self.search, first.text() if first is not None else
+                tr("No application matches.") if wanted and self.apps.isEnabled() else "")
 
         def use_app(self, item):
             argv = item.data(QtCore.Qt.ItemDataRole.UserRole)
@@ -4853,6 +4870,17 @@ def window_class(QtCore, QtGui, QtWidgets):
             self.form_changed()
             if self.closing:
                 self.close()  # once the stop child has gone too
+
+        def describe(self, field, text):
+            """What a screen reader says of a field beside its name: as it
+            changes, and again when the field is visited. Changed once typing
+            pauses, or a step half typed is called wrong at every letter."""
+            self.descriptions[field] = text
+            self.describing.start(WINDOW_DESCRIBE_MS)
+
+        def show_descriptions(self):
+            for field, text in self.descriptions.items():
+                field.setAccessibleDescription(text)
 
         def announce(self, text):
             QtGui.QAccessible.updateAccessibility(

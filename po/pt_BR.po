@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: pt_BR\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
-"X-Demoreel-Review: reviewed 4360ab111ddb8280\n"
+"X-Demoreel-Review: reviewed 65c458924028954e\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: o texto {words} está na tela com {first} no mesmo lugar, e um tem faixa e o outro não. Textos empilhados juntos têm todos faixa ou nenhum tem."
@@ -1774,3 +1774,6 @@ msgstr "Adicionar um passo"
 
 msgid "To record, pick an application or type its command."
 msgstr "Para gravar, escolha um aplicativo ou digite o comando dele."
+
+msgid "No application matches."
+msgstr "Nenhum aplicativo corresponde."

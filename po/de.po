@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: de\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 653b7efa48b35963\n"
+"X-Demoreel-Review: reviewed de42ba8cdfadeaa6\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: der Text {words} steht zur selben Zeit an derselben Stelle wie {first}, und einer hat ein Band, der andere nicht. Gestapelte Texte haben alle ein Band oder keiner."
@@ -1774,3 +1774,6 @@ msgstr "Schritt hinzufügen"
 
 msgid "To record, pick an application or type its command."
 msgstr "Zum Aufnehmen eine Anwendung auswählen oder ihren Befehl eingeben."
+
+msgid "No application matches."
+msgstr "Keine Anwendung passt dazu."

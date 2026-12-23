@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: af\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed ede3b5e183debd7e\n"
+"X-Demoreel-Review: reviewed b1513eaa8060b776\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: die teks {words} is saam met {first} op dieselfde plek op die skerm, en een het 'n band en die ander nie. Tekste wat saam gestapel is, het almal 'n band of geeneen nie."
@@ -1774,3 +1774,6 @@ msgstr "Voeg 'n stap by"
 
 msgid "To record, pick an application or type its command."
 msgstr "Om op te neem, kies 'n toep of tik die toep se opdrag."
+
+msgid "No application matches."
+msgstr "Geen toep pas nie."

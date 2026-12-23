@@ -265,6 +265,11 @@ fallback, which the person can type into the field.
 - Starting, finishing and failing are announced to screen readers with
   `QAccessibleAnnouncementEvent`. The countdown is not: once a second is
   noise. It stays readable as a label.
+- What a screen reader cannot hear from the form is its field's accessible
+  description: the search's is the application Enter would use, or that none
+  matches, and the command's, the folder's and the step's is why Record cannot
+  use it. It is set once typing has paused, or a step half typed is called wrong
+  at every letter (INV-17).
 - Nothing is said by colour alone.
 
 ### 4.7 Translation and portability
@@ -453,6 +458,18 @@ fallback, which the person can type into the field.
   *Breaks when:* a click selects an application without using it, Record moves
   into the form, or a task gains a dialog or a second press.
 
+- **INV-17** — The search, the command, the folder and the step each carry, as
+  their accessible description, what § 4.6 says, changed only once typing
+  pauses, and the two lists have an accessible name of their own.
+  *Test:* `ci.sh` step `the window: a screen reader is told what the form came
+  to` — the fields filled in offscreen and their descriptions read. Orca 48
+  itself was run once in a container on 2026-12-23: it named every control
+  in Tab order, the application the search found, a refused step's reason, and
+  the start and end of a recording, from the first key to the finished video
+  (DEMO-0490).
+  *Breaks when:* a problem is shown in a label alone, or described on every
+  letter.
+
 ## 6. Failure modes
 
 - **PySide6 missing:** INV-1's message; the command line is untouched.
@@ -485,7 +502,7 @@ fallback, which the person can type into the field.
 
 The steps INV-1 to INV-14 name are new `ci.sh` steps. INV-15's focus half is a
 `ci.sh` step DEMO-0090 added; its announcements were checked once, by hand.
-The steps of INV-9, INV-11, INV-12, and INV-14 to INV-16 build the window
+The steps of INV-9, INV-11, INV-12, and INV-14 to INV-17 build the window
 and need PySide6. Where it is missing, they skip and are counted on the gate's
 last line, as a step that could not run is now. A skip is not a pass. The
 other steps need no PySide6 and always run.
@@ -561,6 +578,7 @@ window whose Stop was not connected.
 | INV-14 | `ci.sh` step `the window: every control is named and reachable` |
 | INV-15 | Partial: `ci.sh` step `the window: focus follows the run` checks where focus goes; the announcements, an AT-SPI listener run once by DEMO-0090 |
 | INV-16 | `ci.sh` step `the window: clicks for each common task` |
+| INV-17 | `ci.sh` step `the window: a screen reader is told what the form came to` |
 | § 4.6, no fixed sizes | **nothing** automatic — DEMO-0090's check by hand under the magnifier, 2026-11-18 |
 | § 4.5, no per-app knowledge | **nothing** — review; the window holds no app names to grep for |
 

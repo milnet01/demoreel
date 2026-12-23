@@ -10977,6 +10977,38 @@ def check_focus(window):
                        f"not to Stop and then {name_of(last)!r}")
 
 
+def check_described(window):
+    """What a screen reader is told beside each field's name: which application
+    the search found, and why the form cannot record. Said once typing pauses."""
+    def told(field, want, after):
+        settle(lambda: field.accessibleDescription() == want, 5)
+        if field.accessibleDescription() != want:
+            bad.append(f"{after}, {name_of(field)!r} is described as "
+                       f"{field.accessibleDescription()!r}, not {want!r}")
+
+    told(window.command, window.needs_app.text(), "with no application chosen")
+    for text, want in (("zeb", "Zebra"), ("zebx", "No application matches."), ("", "")):
+        window.search.setText(text)
+        told(window.search, want, f"with {text!r} searched")
+    window.command.setText('xclock "')
+    told(window.command, window.command_problem.text(), "with an open quote")
+    window.command.setText("xclock")
+    told(window.command, "", "with the command mended")
+    window.folder.setText("/no/such/folder")
+    told(window.folder, "This is not a folder.", "with a folder that is not there")
+    add_step(window, "wait 2")
+    told(window.step, "", "with a step just added")
+    window.step.setText("wait x")
+    if window.step.accessibleDescription():
+        bad.append("a step half typed is called wrong before typing pauses")
+    told(window.step, window.step_problem.text(), "with a step record refuses")
+    if not window.step.accessibleDescription():
+        bad.append("a step record refuses has nothing said of it")
+    for shown, name in ((window.apps, "Installed applications:"), (window.steps, "Scripted steps:")):
+        if shown.accessibleName() != name:
+            bad.append(f"the list {name!r} has only a label, which Orca does not read")
+
+
 def check_stop_fails(window):
     """DEMO-0384: a stop child that cannot start leaves Stop, and closing the
     window, working."""
@@ -11126,6 +11158,8 @@ def check(*_):
         check_focus(window)
     elif mode == "clicks":
         check_clicks(window)
+    elif mode == "described":
+        check_described(window)
     elif mode == "stopfails":
         check_stop_fails(window)
     elif mode == "crash":
@@ -11319,6 +11353,18 @@ EOF
     echo "step, the keyboard needs no Tab, and Record stays in view in a short window"
 else
     skipped "PySide6 cannot be imported, so no click was counted"
+fi
+
+step "the window: a screen reader is told what the form came to"
+# DEMO-0490, DEMO-0086 INV-17. Heard with Orca: without these a search said
+# nothing of what it found, and a refused step nothing of why. The step above
+# made the applications.
+if [ -n "$have_pyside" ]; then
+    window_check described ./demoreel LC_ALL=C.UTF-8 \
+        XDG_DATA_HOME="$tmp/apps-clicks" XDG_DATA_DIRS="$tmp/apps-clicks/none"
+    echo "the search tells what it found, and each field why it cannot be used"
+else
+    skipped "PySide6 cannot be imported, so nothing was told to a screen reader"
 fi
 
 step "the window: a run or a stop that goes wrong"

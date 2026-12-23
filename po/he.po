@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: he\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 9da61332c4c90aed\n"
+"X-Demoreel-Review: reviewed 65fde532cc5913b9\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: הטקסט {words} מוצג יחד עם {first} באותו מקום, ולאחד יש פס ולשני אין. לטקסטים שנערמים יחד יש פס לכולם או לאף אחד."
@@ -1774,3 +1774,6 @@ msgstr "הוספת צעד"
 
 msgid "To record, pick an application or type its command."
 msgstr "כדי להקליט, יש לבחור יישום או להקליד את הפקודה שלו."
+
+msgid "No application matches."
+msgstr "אין יישום תואם."

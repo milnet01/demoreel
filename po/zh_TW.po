@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: zh_TW\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed b9cb7bb3f900c138\n"
+"X-Demoreel-Review: reviewed 3c7be39e986878f9\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}：文字 {words} 與 {first} 同時顯示在同一位置，但一個有底色帶，另一個沒有。疊在一起的文字要嘛都有底色帶，要嘛都沒有。"
@@ -1768,3 +1768,6 @@ msgstr "新增步驟"
 
 msgid "To record, pick an application or type its command."
 msgstr "要錄影，請選擇一個應用程式或輸入它的指令。"
+
+msgid "No application matches."
+msgstr "沒有符合的應用程式。"
