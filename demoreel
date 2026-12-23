@@ -5341,7 +5341,7 @@ class Scene:
         self.read = None        # the same: its input's -t, or None to its end
         self.read_sound = None  # a clip: `read` where the film keeps its sound
         self.held_seek = None   # a clip cut in a pause: `seek` for its picture
-        self.outlasted = 0.0    # a clip or slice: seconds it runs past its picture's end
+        self.held = 0           # a slice: frames it runs on after its picture's last
         # Set by check_label.
         self.fontsize = 0       # a slice: its label's height in pixels
         self.textfile = None    # a slice: the file holding its label
@@ -5678,15 +5678,17 @@ def is_steady(stream, starts, container):
 
 
 def picture_end(stream, picture_at, whole):
-    """How many seconds into a file its picture ends, where the file says: its
-    sound may run on after it. A .mkv says so in a tag, as a time of day."""
+    """How many seconds into a file its picture ends, as far as the file says:
+    its sound may run on after it. A .mkv may say so in a tag, as a time of day,
+    which some programs count from the picture's start."""
     ends = whole
     with contextlib.suppress(KeyError, ValueError):
         if "duration" in stream:
-            ends = picture_at + float(stream["duration"])
+            lasts = float(stream["duration"])
         else:
-            hours, minutes, seconds = stream["tags"]["DURATION"].split(":")
-            ends = 3600 * int(hours) + 60 * int(minutes) + float(seconds)
+            hours, minutes, seconds = map(float, stream["tags"]["DURATION"].split(":"))
+            lasts = 3600 * hours + 60 * minutes + seconds
+        ends = picture_at + lasts
     return ends if 0 < ends < whole else whole
 
 
@@ -5734,44 +5736,52 @@ def probe(path, where):
     return None  # unreachable; die() exits
 
 
-def pause_seek(scene, step):
-    """Where to start reading a clip whose start falls in a pause between its
-    file's frames, so that the frame on screen then is read; None where a frame
-    begins at the start, or the file does not say. A recording made on a busy
-    machine, and one of an app that only draws on a change, has such pauses."""
-    info, near = scene.info, scene.start + step / 2
-    begins = info["begins"]
-    if info["steady"] and scene.start > info["picture_end"] - step / 2:
-        return max(0.0, info["picture_end"] - 1.5 * step)  # its last frame
-    if info["steady"] or not (math.isfinite(begins) and math.isfinite(info["picture_at"])):
+def pause_seek(path, info, start, step):
+    """Where to start reading a video to be given the frame on screen at `start`,
+    where that began before it: in a pause between the file's frames, or past its
+    picture's end. None where a frame begins at `start`, or the file does not say.
+    A recording made on a busy machine, and one of an app that only draws on a
+    change, has such pauses."""
+    near, begins, ends = start + step / 2, info["begins"], info["picture_end"]
+    past = start > ends - step / 2 and info["duration"] - ends > TIME_SLACK
+    if info["steady"]:
+        return max(0.0, ends - 1.5 * step) if past else None  # its last frame
+    if not (math.isfinite(begins) and math.isfinite(info["picture_at"])):
         return None
     if info["picture_at"] > near:  # its first frame is still to come, and stands in
-        return scene.seek
+        return max(0.0, start - step / 2)
     shown, back = None, 0.0
     while shown is None:
         # It seeks by the time a frame is decoded, so inside a pause it may land on
         # the keyframe that ends it. Then ask again from further back.
-        since = max(0.0, scene.start - back)
+        since = max(0.0, start - back)
         try:
             out = read_file_capped(
                 ["ffprobe", "-v", "error", "-select_streams", "v:0",
                  # Some frames past it: a file may store a frame after a later one.
                  "-read_intervals", f"{begins + since:.6f}%{begins + near + 10 * step:.6f}",
-                 "-show_entries", "packet=pts_time", "-of", "csv=p=0",
-                 *probe_input(scene.path)], 6 * CALL_TIMEOUT, scene.path)
+                 "-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0",
+                 *probe_input(path)], 6 * CALL_TIMEOUT, path)
         except subprocess.TimeoutExpired:
             return None
-        times = []
+        frames = []
         for line in out.stdout.split():
+            at, _, lasts = line.partition(",")
             with contextlib.suppress(ValueError):
-                times.append(float(line.strip(",")) - begins)
-        shown = max((time for time in times if time <= near), default=None)
+                frames.append((float(at) - begins, lasts.strip(",")))
+        shown = max((frame for frame in frames if frame[0] <= near), default=None)
         if shown is None and not since:
             return None
         back = 4 * back or 1.0
-    if shown >= scene.start - step / 2:
+    at, lasts = shown
+    if past:
+        # A file cut off early ends before it says: its last frame is not the one.
+        with contextlib.suppress(ValueError):
+            if at + float(lasts) < ends - step:
+                return None
+    if at >= start - step / 2:
         return None
-    return max(0.0, shown - step / 2)
+    return max(0.0, at - step / 2)
 
 
 # A card's picture is held in memory to be shown again and again, so an
@@ -6654,17 +6664,18 @@ def check_scene(scene, width, height, rate, workdir):
         # silent for the half frame before each cut (DEMO-0177 § 4.3); trim
         # still bounds the picture.
         scene.read_sound = None if last is None else (last + 1) * step - scene.seek
-        for part in scene.slices or [scene]:
-            over = scene.start + length - part.info["picture_end"]
-            part.outlasted = over if over > TIME_SLACK else 0.0
         if scene.kind == "clip":
-            scene.held_seek = pause_seek(scene, step)
+            scene.held_seek = pause_seek(scene.path, info, scene.start, step)
         # The first slice's frame numbers, over each slice's own rate: rates may
         # differ a little, and one seek time would land them frames apart.
         for part in scene.slices:
             own = 1 / (part.info["rate"] or rate)
             part.seek = max(0.0, first * own - own / 2)
+            if first * own > part.info["picture_end"] - own / 2:
+                part.seek = pause_seek(part.path, part.info, first * own, own) or part.seek
             part.read = None if last is None else (last + 0.5) * own - part.seek
+            part.held = max(0, round((scene.start + length) / own)
+                            - max(first, round(part.info["picture_end"] / own)))
         if not SPEED_LOW <= scene.speed <= SPEED_HIGH:
             # translators: speed is an edit-script word and stays in English.
             die(tr("{where}: speed is between {low} and {high}, not {value}: 2 plays "
@@ -7195,9 +7206,12 @@ def scene_graph(scene, length, number, first_input, width, height, rate, skip=0)
             since = f"PTS-{scene.start - scene.held_seek:.6f}/TB"
         pts = since if scene.speed == 1 else f"({since})/{scene.speed:.9g}"
         begin = f",fps={fps}:start_time=0" if held else ""
-        if scene.outlasted:  # its sound runs on, and a player shows the last frame then
-            begin = (f"{begin or f',fps={fps}'},tpad=stop_mode=clone:"
-                     f"stop={math.ceil(scene.outlasted / scene.speed * rate)}")
+        # Where its sound runs on, a player shows the last frame. Only then, so a
+        # file short of the frames it states still leaves the film short.
+        own = round((scene.info["picture_end"] - scene.start) / scene.speed * rate)
+        extra = round((length - scene.hold) * rate) - max(0, own)
+        if extra > 0:
+            begin = f"{begin or f',fps={fps}'},tpad=stop_mode=clone:stop={extra + 1}"
         rings, head = ring_graph(scene, number, f"[{first_input}:v]setpts={pts}{begin}", rate)
         if skip:
             head += f",fps={fps},trim=start={(skip - 0.25) / rate:.6f}"
@@ -7302,8 +7316,7 @@ def split_graph(scene, number, first_input, width, height, rate, ending):
                      f"y={round(SPLIT_LABEL_TOP * height)}")
         # The last frame, held while the file's sound runs on. Numbered again: tpad
         # spaces its frames by the file's own rate, not by `tb`.
-        extra = math.ceil(part.outlasted * (part.info["rate"] or rate))
-        held = f",tpad=stop_mode=clone:stop={extra},setpts=N" if extra else ""
+        held = f",tpad=stop_mode=clone:stop={part.held},setpts=N" if part.held else ""
         chains.append(f"[{first_input + i}:v]settb={tb},setpts=N,"
                       f"crop={crop_w}:{part.info['height']}:{crop_x}:0,"
                       f"scale={scene.slice_w}:{height},setsar=1,format=yuv420p{label},"
@@ -8276,10 +8289,12 @@ def grab_frame(path, moment, info, picture, look=None):
     # The frame on screen at a time is the last one that started at or before
     # it; seeking lands on the first frame at or after the point given, so
     # aim half a frame before that frame's own start.
+    seek = pause_seek(path, info, frame * step, step)
+    seek = max(0.0, (frame - 0.5) * step) if seek is None else seek
     try:
         grab = read_file_capped(
             ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
-             "-ss", f"{max(0.0, (frame - 0.5) * step):.6f}",
+             "-ss", f"{seek:.6f}",
              *media_input(path), "-frames:v", "1",
              *(["-vf", look] if look else []),
              *(["-q:v", "3"] if picture.suffix.lower() == ".jpg" else []),
@@ -8529,7 +8544,8 @@ def cmd_sheet(a):
                          f"fontsize={size}:fontcolor=white:x=(w-text_w)/2:"
                          f"y={tall}+({band}-text_h)/2" for frame in sorted(set(frames))}
         wanted = list(labels)
-        in_one = (wanted[-1] < SHEET_READ_MOST * len(wanted)
+        # One read picks each by its time, which only a steady file's number gives.
+        in_one = (info["steady"] and wanted[-1] < SHEET_READ_MOST * len(wanted)
                   and grab_frames(a.input, wanted, step, look, labels.values(), workdir))
         for i, (moment, frame) in enumerate(zip(times, frames, strict=True)):
             picture = workdir / f"{i:03d}.png"

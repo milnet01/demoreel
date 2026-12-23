@@ -7195,6 +7195,17 @@ pause.mp4 0.72 0.95 -1
 pause.mkv 0.72 2.5 10
 key.mp4 5.5 7 15
 PAUSES
+    # DEMO-0495. A still taken in the pause is the picture shown then too.
+    for file in pause.mp4 pause.mkv; do
+        run poster "$file" -t 0.9 -o "$ft/out/pause.png"; expect_ok "a poster in $file's pause"
+        assert_eq "a poster in $file's pause is the picture shown then" 1 \
+            "$(px px "$ft/out/pause.png" 0 .5 .5 | awk '{ print ($1 > $3) }')"
+        run sheet "$file" --at 0.9,2 --columns 2 -o "$ft/out/pause.png"
+        expect_ok "a sheet with a time in $file's pause"
+        assert_eq "a sheet's frame in $file's pause is the picture shown then" "1 0" \
+            "$(for x in .25 .75; do px px "$ft/out/pause.png" 0 "$x" .4; done \
+                | awk '{ printf "%s%d", sep, ($1 > $3); sep = " " }')"
+    done
     echo "the picture on screen at the cut is held until the clip's next one"
     }
     fin_s114() {
@@ -7236,11 +7247,23 @@ SHORTPY
 68 48|clip short.mp4 from 0.5 speed 2 hold 1
 90 35|split\n slice short.mp4\n slice short.mp4
 90 45|split\n slice gap.mp4\n slice gap.mp4
+15 15|split from 2.5\n slice short.mp4\n slice short.mp4
+15 15|split from 2.5\n slice gap.mp4\n slice gap.mp4
 SCRIPTS
     for file in short.mp4 short.mkv; do
         run poster "$file" -t 2.8 -o "$ft/out/short.png"; expect_ok "the picture $file shows at 2.8"
         assert_eq "the picture $file shows at 2.8 is its last" 1 "$(px px "$ft/out/short.png" 0 .5 .5 \
             | awk '{ print ($3 > $1) }')"
+    done
+    # A file cut off early holds less than it states, and is still said to fail.
+    ff -f lavfi -i testsrc2=s=320x240:r=30:d=2 -f lavfi -i sine=duration=3 \
+        -vf "select='not(between(n,10,20))'" -fps_mode passthrough -pix_fmt yuv420p \
+        -movflags +faststart "$ft/whole.mp4"
+    head -c "$(($(stat -c %s "$ft/whole.mp4") / 2))" "$ft/whole.mp4" > "$ft/cutoff.mp4"
+    for script in 'clip cutoff.mp4 from 0.5' 'clip cutoff.mp4 from 2.5'; do
+        echo "$script" > "$ft/short.txt"
+        run edit "$ft/short.txt" -r 30 -o "$ft/out/cutoff.mp4"
+        expect_refused "a file cut off early: $script" "could not make the film"
     done
     echo "the last picture is held while the file's sound runs on"
     }
