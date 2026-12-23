@@ -208,8 +208,9 @@ it from the folder the form names.
 **Send an idea or a problem** (DEMO-0276), last in the form, and **Report this
 problem**, shown with a run's error, open a dialog: what the person writes, and
 the version, the system and the error that would go with it, both to edit. Its
-button opens a new GitHub issue holding the two in the web browser. demoreel
-sends nothing itself (INV-18).
+button opens a new GitHub issue holding the two in the web browser. A long
+error is cut to its end. The dialog stays open, since Qt cannot tell whether a
+browser came. demoreel sends nothing itself (INV-18).
 
 **Stays on the command line:** `-o` as a file name, `-r`, `-n`, `--app-log`,
 `--settle`, `--startup-timeout`, `shot`, `check`, `stop` of another run, and

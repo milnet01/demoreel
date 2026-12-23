@@ -690,7 +690,7 @@ msgstr ""
 msgid "This is too long to hand to GitHub. Shorten it to continue."
 msgstr ""
 
-msgid "No web browser opened. Copy your words, and open {address} yourself."
+msgid "If no web browser opened, copy your words and open {address} yourself."
 msgstr ""
 
 msgid "Starting…"

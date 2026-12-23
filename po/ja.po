@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ja\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 9ca3537741521403\n"
+"X-Demoreel-Review: reviewed 4910033a4fbf4900\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: テキスト {words} は {first} と同時に同じ位置に表示されますが、一方には帯があり、もう一方にはありません。重ねて並べるテキストは、すべて帯ありか、すべて帯なしのどちらかでなければなりません。"
@@ -1796,5 +1796,5 @@ msgstr "ウェブブラウザーで GitHub が開き、もう一度読んでか�
 msgid "This is too long to hand to GitHub. Shorten it to continue."
 msgstr "長すぎて GitHub に渡せません。続けるには短くしてください。"
 
-msgid "No web browser opened. Copy your words, and open {address} yourself."
-msgstr "ウェブブラウザーが開きませんでした。文章をコピーして、{address} をご自分で開いてください。"
+msgid "If no web browser opened, copy your words and open {address} yourself."
+msgstr "ウェブブラウザーが開かなかった場合は、文章をコピーして、{address} をご自分で開いてください。"

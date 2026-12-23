@@ -1552,6 +1552,7 @@ def run_action(spec, env):
             # translators: {verb} is the step's first word, such as click or key.
             die(tr("a {verb} step failed.\n  xdotool said: {text}", verb=verb,
                    text=last_said(done.stderr) or f"exit {done.returncode}"))
+        return done
 
     def release(*args):
         # A key or button comes up however a step ends, but not on a display
@@ -1561,10 +1562,10 @@ def run_action(spec, env):
             xdotool(env, *args)
 
     def pointer():
-        """Where the pointer is, as (x, y), or None if xdotool did not say."""
-        said = xdotool(env, "getmouselocation", "--shell").stdout
-        at = dict(line.split("=", 1) for line in said.split() if "=" in line)
-        return (int(at["X"]), int(at["Y"])) if "X" in at and "Y" in at else None
+        """Where the pointer is, as (x, y)."""
+        done = act("getmouselocation", "--shell")
+        at = dict(line.split("=", 1) for line in done.stdout.split() if "=" in line)
+        return int(at["X"]), int(at["Y"])
 
     def move_to(x, y):
         # --sync waits for the pointer to move. On Ubuntu 24.04's xdotool
@@ -1593,11 +1594,10 @@ def run_action(spec, env):
     if verb == "wait":
         _stop.wait(v["seconds"])  # a stop ends the wait, as it ends the run
     elif verb == "move":
-        start = pointer() if v["seconds"] else None
-        if start is None:
+        if v["seconds"]:  # a glide gathers speed and slows into its end, as a hand does
+            slide(pointer(), v["at"], v["seconds"], lambda part: part * part * (3 - 2 * part))
+        else:
             move_to(*v["at"])
-        else:  # a glide gathers speed and slows into its end, as a hand does
-            slide(start, v["at"], v["seconds"], lambda part: part * part * (3 - 2 * part))
     elif verb == "click":
         if v["at"]:
             move_to(*v["at"])
@@ -4319,6 +4319,20 @@ def window_step_problem(step):
     return None
 
 
+def window_reported(error):
+    """An error as a report shows it: its last part where it is long, so that it
+    leaves room in the link; each line harmless and visible, as a terminal's is;
+    and the home folder, often a person's name, as ~."""
+    home = os.path.expanduser("~").rstrip("/")
+    if home:
+        error = re.sub(re.escape(home) + r"""(?=[/\s"',:;)\]]|\.?(?:\s|$))""", "~", error)
+    cut = len(error) > NEW_ISSUE_MOST
+    kept = "\n".join(map(as_value, error[-NEW_ISSUE_MOST:].splitlines()))
+    while len(urllib.parse.quote(kept, errors="replace")) > NEW_ISSUE_MOST // 2:
+        kept, cut = kept[len(kept) // 10 + 1:], True
+    return "…" + kept if cut else kept
+
+
 def window_issue_link(words, details):
     """The address of a new GitHub issue holding what the person wrote, titled
     by its first line, with the details under it as plain text."""
@@ -4660,13 +4674,11 @@ def window_class(QtCore, QtGui, QtWidgets):
             self.folder_problem.setVisible(bool(folder_problem))
             self.describe(self.folder, folder_problem or "")
             steps = self.step_list()
-            problems = list(map(window_step_problem, steps))
-            step_problem = next(filter(None, problems), None)
+            step_problem = next(filter(None, map(window_step_problem, steps)), None)
             self.step_problem.setText(step_problem or "")
             self.step_problem.setVisible(bool(step_problem))
             # On the field when it holds the step refused, else on the list.
-            shown = self.steps.currentRow()
-            own = problems[shown] if 0 <= shown < len(problems) else None
+            own = window_step_problem(self.step.text()) if self.step.text().strip() else None
             self.describe(self.step, own or "")
             self.describe(self.steps, "" if own else step_problem or "")
             self.equivalent.setText(shlex.join(
@@ -4772,13 +4784,12 @@ def window_class(QtCore, QtGui, QtWidgets):
             dialog.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
             form = QtWidgets.QVBoxLayout(dialog)
             fields = []
-            # The home folder is a person's name as often as not.
-            error = re.sub(re.escape(os.path.expanduser("~")) + r"(?=/|\b)", "~", error)
             for text, holds in (
                     (tr("Your idea, or what went wrong:"), ""),
                     (tr("Sent with it. Delete anything you would rather not share:"),
                      "\n".join(filter(None, [f"demoreel {__version__}",
-                                             QtCore.QSysInfo.prettyProductName(), error])))):
+                                             QtCore.QSysInfo.prettyProductName(),
+                                             window_reported(error)])))):
                 label, field = QtWidgets.QLabel(text), QtWidgets.QPlainTextEdit(holds)
                 label.setWordWrap(True)
                 label.setBuddy(field)
@@ -4788,7 +4799,7 @@ def window_class(QtCore, QtGui, QtWidgets):
                 fields.append(field)
             says = self.run_text_label()
             form.addWidget(says)
-            buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Cancel)
+            buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Close)
             send = buttons.addButton(tr("Continue on GitHub"),
                                      QtWidgets.QDialogButtonBox.ButtonRole.AcceptRole)
             form.addWidget(buttons)
@@ -4807,11 +4818,12 @@ def window_class(QtCore, QtGui, QtWidgets):
                 send.setEnabled(fits and bool(fields[0].toPlainText().strip()))
 
             def go():
-                if self.open_link(link()):
-                    dialog.accept()
-                else:
-                    says.setText(tr("No web browser opened. Copy your words, and open {address} "
-                                    "yourself.", address=NEW_ISSUE))
+                # Qt says a link opened even where no browser did, so the words
+                # stay until the person closes the dialog.
+                self.open_link(link())
+                says.setText(tr("If no web browser opened, copy your words and open {address} "
+                                "yourself.", address=NEW_ISSUE))
+                self.announce(says.text())
 
             for field in fields:
                 field.textChanged.connect(changed)
@@ -4996,7 +5008,7 @@ def window_class(QtCore, QtGui, QtWidgets):
             QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(path))
 
         def open_link(self, link):
-            return QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromEncoded(link.encode()))
+            QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromEncoded(link.encode()))
 
         def closeEvent(self, event):
             """Closing during a run stops it, and the window goes once the
@@ -5650,10 +5662,10 @@ def parse_script(text):
 
 
 def is_steady(stream, starts, container):
-    """Whether a frame's number gives its time exactly: every frame a whole
-    number of the file's ticks after the last, and the first where the file
-    starts. Only an .mp4 or .mov counts its rate from its frames; a .mkv states
-    the same two rates over a gap."""
+    """Whether a frame's number gives its time exactly, as far as the file's
+    header says: one rate, a frame lasting a whole number of the file's ticks,
+    and the first frame where the file starts. Only an .mp4 or .mov counts its
+    rate from its frames; a .mkv states the same two rates over a gap."""
     if ("mp4" not in container.get("format_name", "").split(",")
             or stream.get("r_frame_rate") != stream["avg_frame_rate"]
             or not abs(starts[0] - starts[1]) < 0.001):

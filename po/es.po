@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: es\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed ff07e93390dc8fe1\n"
+"X-Demoreel-Review: reviewed 02d0774036a8000c\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: el texto {words} está en pantalla con {first} en el mismo lugar, y uno tiene banda y el otro no. Los textos apilados juntos tienen todos banda o ninguno."
@@ -1802,5 +1802,5 @@ msgstr "Esto abre GitHub en el navegador web, donde puede volver a leerlo y envi
 msgid "This is too long to hand to GitHub. Shorten it to continue."
 msgstr "Es demasiado largo para pasarlo a GitHub. Acórtelo para continuar."
 
-msgid "No web browser opened. Copy your words, and open {address} yourself."
-msgstr "No se ha abierto ningún navegador web. Copie el texto y abra {address} por su cuenta."
+msgid "If no web browser opened, copy your words and open {address} yourself."
+msgstr "Si no se ha abierto ningún navegador web, copie el texto y abra {address} por su cuenta."

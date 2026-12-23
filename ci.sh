@@ -11036,6 +11036,12 @@ def check_described(window):
     told(window.step, "", "with a good step chosen beside a refused one")
     window.steps.setCurrentRow(0)
     told(window.step, window.step_problem.text(), "back on the refused step")
+    window.steps.setCurrentRow(1)
+    window.step.setText("")  # does nothing, so it is not one of the steps
+    window.step_up.click()
+    told(window.step, "", "with an emptied step before the refused one")
+    window.steps.setCurrentRow(1)
+    told(window.step, window.step_problem.text(), "on the refused step after an emptied one")
     for shown, name in ((window.apps, "Installed applications:"), (window.steps, "Scripted steps:")):
         if shown.accessibleName() != name:
             bad.append(f"the list {name!r} has only a label, which Orca does not read")
@@ -11045,13 +11051,8 @@ def check_report(window):
     """DEMO-0276, INV-18: an idea or a problem opens a GitHub issue holding what
     the dialog shows, only on its button, and the home folder is not named."""
     import urllib.parse
-    opened, works = [], []
-
-    def open_link(link):
-        opened.append(link)
-        return bool(works)
-
-    window.open_link = open_link
+    opened = []
+    window.open_link = opened.append
 
     def dialog():
         settle(lambda: window.findChild(QtWidgets.QDialog) is not None, 5)
@@ -11079,7 +11080,7 @@ def check_report(window):
     words.setPlainText("  A shorter & better idea?\nWith a #second line, é.\n")
     found.reject()
     if opened or not gone():
-        bad.append(f"Cancel sent something, or left the dialog: {opened}")
+        bad.append(f"Close sent something, or left the dialog: {opened}")
     # A failed run offers the report, with its error.
     window.command.setText("xclock")
     if window.report_error.isVisibleTo(window):
@@ -11088,21 +11089,28 @@ def check_report(window):
     if not window.report_error.isVisibleTo(window):
         bad.append("a failed run does not offer to report it")
     home = os.path.expanduser("~")
-    window.error.setPlainText(f"could not write {home}/Videos/a.mp4, nor {home}x/b")
+    # Long, and ending in a colour code and a right-to-left mark no one could see.
+    window.error.setPlainText("映画" * 100000 + f"\ncould not write {home}/Videos/a.mp4, "
+                              f"nor {home}x/b, nor {home}-old\n"
+                              + chr(0x1b) + "[31m" + chr(0x202e) + f"red in {home}")
     window.report_error.click()
     found, words, details, send = dialog()
-    if f"could not write ~/Videos/a.mp4, nor {home}x/b" not in details.toPlainText():
-        bad.append(f"the error came through as {details.toPlainText()!r}")
+    if not details.toPlainText().endswith(
+            f"\ncould not write ~/Videos/a.mp4, nor {home}x/b, nor {home}-old\n"
+            + chr(92) + "x1b[31m" + chr(92) + "u202e" + "red in ~"):
+        bad.append(f"the error came through as {details.toPlainText()[-300:]!r}")
+    words.setPlainText("It failed.")
+    if not send.isEnabled():
+        bad.append("a very long error cannot be sent until it is cut by hand")
     words.setPlainText("  A shorter & better idea?\nWith a #second line, é.\n")
     details.setPlainText("only this")
     send.click()
     if window.findChild(QtWidgets.QDialog) is None or not any(
             d.NEW_ISSUE in w.text() for w in found.findChildren(QtWidgets.QLabel)):
-        bad.append("with no browser, the words were lost or the address not given")
-    works.append(True)
-    send.click()
-    if len(opened) != 2 or not gone():
-        bad.append(f"the button opened {opened}, or left the dialog")
+        bad.append("with no browser, the words are lost or the address not given")
+    found.reject()
+    if len(opened) != 1 or not gone():
+        bad.append(f"the button opened {opened}, or the dialog did not close")
     parts = urllib.parse.urlsplit(opened[-1])
     asked = dict(urllib.parse.parse_qsl(parts.query, strict_parsing=True))
     if (parts._replace(query="").geturl(), asked) != (d.NEW_ISSUE, {
@@ -11478,7 +11486,7 @@ step "the window: an idea or a problem goes to GitHub as shown"
 # link holds, and nothing opens but on its button. No browser is started here.
 if [ -n "$have_pyside" ]; then
     window_check report ./demoreel LC_ALL=C.UTF-8 STANDIN_FAILS="$tmp/standin-fails.py"
-    echo "the link holds the two fields and no more, and Cancel opens nothing"
+    echo "the link holds the two fields and no more, and Close opens nothing"
 else
     skipped "PySide6 cannot be imported, so no report was written"
 fi

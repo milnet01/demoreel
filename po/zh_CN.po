@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: zh_CN\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed cf9019b620017bf2\n"
+"X-Demoreel-Review: reviewed 055b5b6a4cf30e61\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}：文字 {words} 与 {first} 同时显示在同一位置，但一个有底条，另一个没有。叠在一起的文字要么都有底条，要么都没有。"
@@ -1796,5 +1796,5 @@ msgstr "这会在网页浏览器中打开 GitHub，您可以在那里再读一�
 msgid "This is too long to hand to GitHub. Shorten it to continue."
 msgstr "内容太长，无法传给 GitHub。请缩短后继续。"
 
-msgid "No web browser opened. Copy your words, and open {address} yourself."
-msgstr "没有打开网页浏览器。请复制您的文字，并自行打开 {address}。"
+msgid "If no web browser opened, copy your words and open {address} yourself."
+msgstr "如果没有打开网页浏览器，请复制您的文字，并自行打开 {address}。"
