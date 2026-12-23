@@ -7235,6 +7235,24 @@ PAUSES
         printf "$script\n" > "$ft/edge.txt"
         run edit "$ft/edge.txt" -r 30 -o "$ft/out/edge.mp4"; expect_ok "a scene used to its edge: $script"
     done
+    # A .mkv gives a stream's own length only in a tag: music shorter than the
+    # file's picture is repeated, and slices are compared by their pictures.
+    ff -f lavfi -i testsrc2=s=160x120:r=30:d=3 -f lavfi -i sine=d=1 "$ft/tune.mkv"
+    ff -f lavfi -i testsrc2=s=160x120:r=30:d=1 -f lavfi -i sine=d=2 "$ft/loud.mkv"
+    ff -f lavfi -i testsrc2=s=160x120:r=30:d=1 "$ft/still.mkv"
+    printf 'music tune.mkv\ncard 3\n' > "$ft/edge.txt"
+    run edit "$ft/edge.txt" -r 30 -o "$ft/out/tune.mp4"; expect_ok "music in a .mkv"
+    ff -ss 1.5 -t 0.5 -i "$ft/out/tune.mp4" -map 0:a -ac 1 -f s16le "$ft/tune.raw"
+    python3 -c 'import array, sys
+heard = array.array("h", open(sys.argv[1], "rb").read())
+sys.exit(not heard or max(heard) < 100)' "$ft/tune.raw" || fail "a .mkv's music did not repeat to fill the film"
+    printf 'split\n slice loud.mkv\n slice still.mkv\n' > "$ft/edge.txt"
+    run edit "$ft/edge.txt" -r 30 -o "$ft/out/loud.mp4"; expect_ok "slices whose sound differs in length"
+    # The file says 0.766667 s, a hair past where its 23rd frame ends.
+    ff -f lavfi -i testsrc2=s=160x120:r=30:d=1 -frames:v 23 "$ft/hair23.mp4"
+    printf 'clip hair23.mp4 from 0.766667\n' > "$ft/edge.txt"
+    run edit "$ft/edge.txt" -r 30 -o "$ft/out/end.mp4"
+    expect_refused "a clip from its file's very end" "must come before"
     run poster '~no-such-user/x.mp4' -t 0 -o "$ft/out/x.png"
     expect_refused "a name starting with a ~ that is nobody's" "there is no file"
     echo "the picture on screen at the cut is held until the clip's next one"

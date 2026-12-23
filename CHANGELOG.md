@@ -69,6 +69,8 @@ The `[Unreleased]` block stays at the top, always, even when empty.
 
 - **The window lists applications by their British, Canadian or other English names** (DEMO-0499)
 
+- **Music from a `.mkv` repeats to fill the film, and slices are matched by their pictures, whatever their sound** (DEMO-0500)
+
 - **Smaller fixes to films** (DEMO-0498)
   A fade-out as long as its scene, a text or a sound at the very start of a slowed clip, and a file name starting with `~` no longer fail.
 

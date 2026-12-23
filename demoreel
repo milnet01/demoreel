@@ -5810,18 +5810,23 @@ def is_steady(stream, starts, container):
     return step.denominator == 1
 
 
-def picture_end(stream, picture_at, whole):
-    """How many seconds into a file its picture ends, as far as the file says:
-    its sound may run on after it. A .mkv may say so in a tag, as a time of day,
-    which some programs count from the picture's start."""
-    ends = whole
+def stream_lasts(stream):
+    """How many seconds a stream runs for, or None where the file does not say.
+    A .mkv may say so only in a tag, as a time of day."""
     with contextlib.suppress(KeyError, ValueError):
         if "duration" in stream:
-            lasts = float(stream["duration"])
-        else:
-            hours, minutes, seconds = map(float, stream["tags"]["DURATION"].split(":"))
-            lasts = 3600 * hours + 60 * minutes + seconds
-        ends = picture_at + lasts
+            return float(stream["duration"])
+        hours, minutes, seconds = map(float, stream["tags"]["DURATION"].split(":"))
+        return 3600 * hours + 60 * minutes + seconds
+    return None
+
+
+def picture_end(stream, picture_at, whole):
+    """How many seconds into a file its picture ends, as far as the file says:
+    its sound may run on after it. Some programs count a .mkv's tag from the
+    picture's start."""
+    lasts = stream_lasts(stream)
+    ends = whole if lasts is None else picture_at + lasts
     return ends if 0 < ends < whole else whole
 
 
@@ -6599,11 +6604,11 @@ def check_slices_agree(scene, rate):
                        "({count} and {other}). The slices of a split all hold the same.",
                        where=part.where, path=part.path, first=first.path,
                        count=info["frames"], other=want["frames"]))
-        elif abs(info["duration"] - want["duration"]) > 0.5 / (want["rate"] or rate):
+        elif abs(info["picture_end"] - want["picture_end"]) > 0.5 / (want["rate"] or rate):
             die(tr("{where}: {path} and {first} last different times ({seconds} and "
                    "{other} seconds). The slices of a split all last the same.",
                    where=part.where, path=part.path, first=first.path,
-                   seconds=f"{info['duration']:.3f}", other=f"{want['duration']:.3f}"))
+                   seconds=f"{info['picture_end']:.3f}", other=f"{want['picture_end']:.3f}"))
 
 
 def split_border(width):
@@ -6794,7 +6799,7 @@ def check_scene(scene, width, height, rate, workdir):
         else:
             last = frame_at(scene.end, step)
             length = (last + 1) * step - scene.start
-        if length <= 0:
+        if length <= TIME_SLACK:  # `from` at the end leaves what rounding does
             die(tr("{where}: `from` must come before `to`, and both inside "
                    "{path} ({seconds} seconds long).", where=where, path=scene.path,
                    seconds=f"{whole:.3f}"))
@@ -7038,16 +7043,16 @@ def scene_sound(scene, length, number, first_input):
 def sound_info(path, where):
     """(whether a file has a sound stream, its length in seconds or 0). The
     length is the sound's own, not the file's, which a longer picture sets
-    (DEMO-0191); the file's stands in where the stream gives none, as in a
-    .mkv. Dies if ffprobe cannot read it, naming the line or option that
+    (DEMO-0191); the file's stands in where the stream gives none, in its
+    own tag either. Dies if ffprobe cannot read it, naming the line or option that
     asked."""
     if not expanded(path).is_file():
         die(tr("{where}: there is no file {path}", where=where, path=path))
     try:
         out = read_file_capped(
             ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
-             "stream=index,duration:format=duration", "-of", "json", *probe_input(path)],
-            CALL_TIMEOUT, path)
+             "stream=index,duration:stream_tags=DURATION:format=duration", "-of", "json",
+             *probe_input(path)], CALL_TIMEOUT, path)
     except subprocess.TimeoutExpired:
         die(tr("{where}: reading {path} took over {seconds}s.", where=where,
                path=path, seconds=CALL_TIMEOUT))
@@ -7055,7 +7060,7 @@ def sound_info(path, where):
     try:
         info = json.loads(out.stdout) if out.returncode == 0 else None
         streams = info.get("streams") or []
-        own = streams[0].get("duration") if streams else None
+        own = stream_lasts(streams[0]) if streams else None
         return bool(streams), float(
             own or info.get("format", {}).get("duration") or 0)
     except (AttributeError, TypeError, ValueError):
