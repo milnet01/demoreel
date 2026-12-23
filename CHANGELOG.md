@@ -24,8 +24,8 @@ The `[Unreleased]` block stays at the top, always, even when empty.
   It names the application Enter would use, or says that none matches, and reads out why a command, a folder or a step is refused. A whole recording was made by ear with Orca.
 - **`record --events` writes a run's progress as JSON lines** (DEMO-0087)
   For a program driving the run: stdout carries one event per line, the last holding the video's path or the error, in place of the bare path. If that program dies, the run finishes its video. Stderr is unchanged. A `step` event says how many seconds into the video each scripted step started (DEMO-0372).
-- **The window can send an idea or a problem to GitHub** (DEMO-0276)
-  A button opens a new issue in your web browser with your words, the version and your system filled in, and, after a failed recording, the error. You see and can change all of it before anything leaves the window.
+- **The window can send an idea or a problem, by email or to GitHub** (DEMO-0276)
+  Two buttons open a new email in your mail program, or a new issue in your web browser, with your words, the version and your system filled in, and, after a failed recording, the error. You see and can change all of it before anything leaves the window.
 - **A `move` step can glide** (DEMO-0301)
   `move 400 300 1` slides the pointer there over one second, starting and ending gently. Without a time it still jumps.
 - **A translation can be marked reviewed, between draft and confirmed** (DEMO-0362)

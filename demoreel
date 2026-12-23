@@ -4156,9 +4156,11 @@ WINDOW_STOP_RETRY_MS = 200
 # How long typing pauses before a screen reader is told what it came to.
 WINDOW_DESCRIBE_MS = 700
 # Where an idea or a problem goes, and the longest link that takes one there:
-# GitHub refuses one somewhat past 8000 characters.
+# GitHub refuses one somewhat past 8000 characters, and an email keeps to the same.
 NEW_ISSUE = "https://github.com/milnet01/demoreel/issues/new"
 NEW_ISSUE_MOST = 7500
+# The author chose this address to be public.
+REPORT_EMAIL = "ant.schemel@gmail.com"
 
 
 def desktop_string(value):
@@ -4328,19 +4330,36 @@ def window_reported(error):
         error = re.sub(re.escape(home) + r"""(?=[/\s"',:;)\]]|\.?(?:\s|$))""", "~", error)
     cut = len(error) > NEW_ISSUE_MOST
     kept = "\n".join(map(as_value, error[-NEW_ISSUE_MOST:].splitlines()))
-    while len(urllib.parse.quote(kept, errors="replace")) > NEW_ISSUE_MOST // 2:
+    # Measured as an email holds it, whose line breaks are the longer.
+    while len(urllib.parse.quote(kept.replace("\n", "\r\n"),
+                                 errors="replace")) > NEW_ISSUE_MOST // 2:
         kept, cut = kept[len(kept) // 10 + 1:], True
     return "…" + kept if cut else kept
+
+
+def window_report_title(words):
+    """The first line of what the person wrote, cut where it is long."""
+    title = words.strip().split("\n", 1)[0]
+    return title if len(title) <= 80 else title[:79] + "…"
 
 
 def window_issue_link(words, details):
     """The address of a new GitHub issue holding what the person wrote, titled
     by its first line, with the details under it as plain text."""
-    words = words.strip()
-    title = words.split("\n", 1)[0]
-    body = f"{words}\n\n~~~~\n{details.strip()}\n~~~~\n" if details.strip() else words
+    body = words.strip()
+    if details.strip():
+        body += f"\n\n~~~~\n{details.strip()}\n~~~~\n"
     return NEW_ISSUE + "?" + urllib.parse.urlencode(
-        {"title": title if len(title) <= 80 else title[:79] + "…", "body": body},
+        {"title": window_report_title(words), "body": body},
+        quote_via=urllib.parse.quote, errors="replace")
+
+
+def window_email_link(words, details):
+    """The mailto: address of a new email holding the same. Its line breaks are
+    \\r\\n and its spaces %20, as RFC 6068 has them."""
+    body = "\n\n".join(filter(None, [words.strip(), details.strip()]))
+    return f"mailto:{REPORT_EMAIL}?" + urllib.parse.urlencode(
+        {"subject": f"demoreel: {window_report_title(words)}", "body": body.replace("\n", "\r\n")},
         quote_via=urllib.parse.quote, errors="replace")
 
 
@@ -4776,9 +4795,9 @@ def window_class(QtCore, QtGui, QtWidgets):
 
         def report(self, error):
             """Ask for an idea or a problem in words, show the details that would
-            go with it, and open both as a new GitHub issue in the browser. The
-            link carries what the two fields hold, no more, and the issue is the
-            person's to send there (INV-18)."""
+            go with it, and open both as a new email or a new GitHub issue. The
+            link carries what the two fields hold, no more, and the person sends
+            it from there (INV-18)."""
             dialog = QtWidgets.QDialog(self)
             dialog.setWindowTitle(tr("Send an idea or a problem"))
             dialog.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
@@ -4800,38 +4819,53 @@ def window_class(QtCore, QtGui, QtWidgets):
             says = self.run_text_label()
             form.addWidget(says)
             buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Close)
-            send = buttons.addButton(tr("Continue on GitHub"),
-                                     QtWidgets.QDialogButtonBox.ButtonRole.AcceptRole)
             form.addWidget(buttons)
-            explained = tr("This opens GitHub in your web browser, where you can read it again "
-                           "and send it. It needs a GitHub account, and everyone can see the "
-                           "issue and your username.")
-            too_long = tr("This is too long to hand to GitHub. Shorten it to continue.")
+            too_long = tr("This is too long to hand over. Shorten it to continue.")
+            # Each way to send it: its button, its link, who sees what, and what
+            # to do where nothing opened.
+            ways = [(buttons.addButton(text, QtWidgets.QDialogButtonBox.ButtonRole.ActionRole),
+                     link, explained, otherwise)
+                    for text, link, explained, otherwise in (
+                        (tr("Continue by email"), window_email_link,
+                         tr("By email: a new message opens in your mail program, where you can "
+                            "read it again and send it. demoreel's author sees your email "
+                            "address."),
+                         tr("If no mail program opened, copy your words and send them to {email} "
+                            "yourself.", email=REPORT_EMAIL)),
+                        (tr("Continue on GitHub"), window_issue_link,
+                         tr("On GitHub: a new issue opens in your web browser, where you can read "
+                            "it again and send it. It needs a GitHub account, and everyone can see "
+                            "the issue and your username."),
+                         tr("If no web browser opened, copy your words and open {address} "
+                            "yourself.", address=NEW_ISSUE)))]
 
-            def link():
-                return window_issue_link(*(field.toPlainText() for field in fields))
+            def written():
+                return [field.toPlainText() for field in fields]
 
             def changed():
-                fits = len(link()) <= NEW_ISSUE_MOST
-                says.setText(explained if fits else too_long)
-                send.setAccessibleDescription(says.text())
-                send.setEnabled(fits and bool(fields[0].toPlainText().strip()))
+                fits = all(len(link(*written())) <= NEW_ISSUE_MOST for _, link, _, _ in ways)
+                says.setText("\n".join(way[2] for way in ways) if fits else too_long)
+                for send, _, explained, _ in ways:
+                    send.setAccessibleDescription(explained if fits else too_long)
+                    send.setEnabled(fits and bool(fields[0].toPlainText().strip()))
 
-            def go():
-                # Qt says a link opened even where no browser did, so the words
+            def go(link, otherwise, _checked=False):
+                # Qt says a link opened even where nothing did, so the words
                 # stay until the person closes the dialog.
-                self.open_link(link())
-                says.setText(tr("If no web browser opened, copy your words and open {address} "
-                                "yourself.", address=NEW_ISSUE))
-                self.announce(says.text())
+                self.open_link(link(*written()))
+                says.setText(otherwise)
+                self.announce(otherwise)
 
             for field in fields:
                 field.textChanged.connect(changed)
-            buttons.accepted.connect(go)
+            for send, link, _, otherwise in ways:
+                send.clicked.connect(functools.partial(go, link, otherwise))
             buttons.rejected.connect(dialog.reject)
             changed()
             # As wide as the window: Qt's own guess is narrow, and too tall for some screens.
-            dialog.resize(self.width(), dialog.sizeHint().height() // 2)
+            # Never less than the texts need at that width, or they are cut off.
+            dialog.resize(self.width(), max(dialog.sizeHint().height() // 2,
+                                            form.minimumHeightForWidth(self.width())))
             dialog.open()
             fields[0].setFocus()
 

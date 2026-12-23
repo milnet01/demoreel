@@ -315,11 +315,13 @@ running programs. The window remembers nothing between launches, so keep that
 command to record the same way again. Errors read as the command line prints
 them.
 
-**Send an idea or a problem** opens a new issue on GitHub in your web browser,
-with your words, demoreel's version and your system filled in. After a recording
-that failed, **Report this problem** adds the error. You see all of it first and
-can delete any of it, and it is posted only when you send it on GitHub. You need
-a GitHub account, and the issue and your username are public.
+**Send an idea or a problem** opens a new email in your mail program, or a new
+issue on GitHub in your web browser, with your words, demoreel's version and your
+system filled in. After a recording that failed, **Report this problem** adds the
+error. You see all of it first and can delete any of it, and nothing is posted or
+mailed until you send it there. By email, demoreel's author sees your address. On
+GitHub you need an account, and the issue and your username are public; opening
+the page already hands GitHub the text.
 
 It needs PySide6 6.8 or later, the Qt toolkit for Python. Every other command
 runs without it. The Debian, Ubuntu, Fedora and openSUSE packages bring it,

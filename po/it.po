@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: it\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed cd4184f03f871ab2\n"
+"X-Demoreel-Review: reviewed 009c7aa1df0b682c\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: il testo {words} è sullo schermo con {first} nello stesso punto, e uno ha la fascia e l'altro no. I testi impilati insieme hanno tutti la fascia o nessuno."
@@ -1796,11 +1796,20 @@ msgstr "Inviato insieme. Cancellare ciò che si preferisce non condividere:"
 msgid "Continue on GitHub"
 msgstr "Continua su GitHub"
 
-msgid "This opens GitHub in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
-msgstr "Si apre GitHub nel browser web, dove si può rileggere e inviare. Serve un account GitHub, e tutti possono vedere la segnalazione e il nome utente."
-
-msgid "This is too long to hand to GitHub. Shorten it to continue."
-msgstr "È troppo lungo per passarlo a GitHub. Accorciarlo per continuare."
-
 msgid "If no web browser opened, copy your words and open {address} yourself."
 msgstr "Se non si è aperto nessun browser web, copiare il testo e aprire {address} da sé."
+
+msgid "Continue by email"
+msgstr "Continua via email"
+
+msgid "By email: a new message opens in your mail program, where you can read it again and send it. demoreel's author sees your email address."
+msgstr "Via email: si apre un nuovo messaggio nel programma di posta, dove si può rileggere e inviare. L'autore di demoreel vede l'indirizzo email."
+
+msgid "On GitHub: a new issue opens in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "Su GitHub: si apre una nuova segnalazione nel browser web, dove si può rileggere e inviare. Serve un account GitHub, e tutti possono vedere la segnalazione e il nome utente."
+
+msgid "This is too long to hand over. Shorten it to continue."
+msgstr "È troppo lungo per passarlo. Accorciarlo per continuare."
+
+msgid "If no mail program opened, copy your words and send them to {email} yourself."
+msgstr "Se non si è aperto nessun programma di posta, copiare il testo e inviarlo da sé a {email}."

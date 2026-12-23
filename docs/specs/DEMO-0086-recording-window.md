@@ -207,10 +207,11 @@ it from the folder the form names.
 
 **Send an idea or a problem** (DEMO-0276), last in the form, and **Report this
 problem**, shown with a run's error, open a dialog: what the person writes, and
-the version, the system and the error that would go with it, both to edit. Its
-button opens a new GitHub issue holding the two in the web browser. A long
-error is cut to its end. The dialog stays open, since Qt cannot tell whether a
-browser came. demoreel sends nothing itself (INV-18).
+the version, the system and the error that would go with it, both to edit. One
+button opens a new email holding the two in the mail program, the other a new
+GitHub issue in the web browser, and the dialog says who sees what by each. A
+long error is cut to its end. The dialog stays open, since Qt cannot tell whether
+a program came. demoreel sends nothing itself (INV-18).
 
 **Stays on the command line:** `-o` as a file name, `-r`, `-n`, `--app-log`,
 `--settle`, `--startup-timeout`, `shot`, `check`, `stop` of another run, and
@@ -476,13 +477,14 @@ fallback, which the person can type into the field.
   (DEMO-0490).
   *Breaks when:* a problem is shown in a label alone, or described on every
   letter.
-- **INV-18** — The link the report dialog opens holds what its two fields show
-  and nothing else, and opens only on its button. The home folder is shown as
-  `~`. Opening the link hands its text to GitHub, before the person sends the
-  issue there: so it is all shown first.
-  *Test:* `ci.sh` step `the window: an idea or a problem goes to GitHub as
-  shown` — the link is caught, not opened, and read back.
-  *Breaks when:* a detail is added to the link and not to the dialog.
+- **INV-18** — Each link the report dialog opens holds what its two fields show
+  and nothing else but `demoreel:` before an email's subject and a fence around an
+  issue's details, and opens only on its button. The home folder is shown as `~`. Opening the GitHub link hands its
+  text to GitHub, before the person sends the issue there: so it is all shown
+  first.
+  *Test:* `ci.sh` step `the window: an idea or a problem goes out as shown` —
+  each link is caught, not opened, and read back.
+  *Breaks when:* a detail is added to a link and not to the dialog.
 
 ## 6. Failure modes
 
@@ -593,7 +595,7 @@ window whose Stop was not connected.
 | INV-15 | Partial: `ci.sh` step `the window: focus follows the run` checks where focus goes; the announcements, an AT-SPI listener run once by DEMO-0090 |
 | INV-16 | `ci.sh` step `the window: clicks for each common task` |
 | INV-17 | `ci.sh` step `the window: a screen reader is told what the form came to` |
-| INV-18 | `ci.sh` step `the window: an idea or a problem goes to GitHub as shown` |
+| INV-18 | `ci.sh` step `the window: an idea or a problem goes out as shown` |
 | § 4.6, no fixed sizes | **nothing** automatic — DEMO-0090's check by hand under the magnifier, 2026-11-18 |
 | § 4.5, no per-app knowledge | **nothing** — review; the window holds no app names to grep for |
 

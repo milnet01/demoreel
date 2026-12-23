@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ja\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 4910033a4fbf4900\n"
+"X-Demoreel-Review: reviewed 6d61b197730f6e5c\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: テキスト {words} は {first} と同時に同じ位置に表示されますが、一方には帯があり、もう一方にはありません。重ねて並べるテキストは、すべて帯ありか、すべて帯なしのどちらかでなければなりません。"
@@ -1790,11 +1790,20 @@ msgstr "一緒に送られる内容です。共有したくないものは削除
 msgid "Continue on GitHub"
 msgstr "GitHub で続ける"
 
-msgid "This opens GitHub in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
-msgstr "ウェブブラウザーで GitHub が開き、もう一度読んでから送信できます。GitHub のアカウントが必要で、報告とユーザー名は誰でも見られます。"
-
-msgid "This is too long to hand to GitHub. Shorten it to continue."
-msgstr "長すぎて GitHub に渡せません。続けるには短くしてください。"
-
 msgid "If no web browser opened, copy your words and open {address} yourself."
 msgstr "ウェブブラウザーが開かなかった場合は、文章をコピーして、{address} をご自分で開いてください。"
+
+msgid "Continue by email"
+msgstr "メールで続ける"
+
+msgid "By email: a new message opens in your mail program, where you can read it again and send it. demoreel's author sees your email address."
+msgstr "メール: メールソフトで新しいメッセージが開き、もう一度読んでから送信できます。demoreel の作者にはメールアドレスが見えます。"
+
+msgid "On GitHub: a new issue opens in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "GitHub: ウェブブラウザーで新しい報告が開き、もう一度読んでから送信できます。GitHub のアカウントが必要で、報告とユーザー名は誰でも見られます。"
+
+msgid "This is too long to hand over. Shorten it to continue."
+msgstr "長すぎて渡せません。続けるには短くしてください。"
+
+msgid "If no mail program opened, copy your words and send them to {email} yourself."
+msgstr "メールソフトが開かなかった場合は、文章をコピーして、{email} にご自分で送ってください。"

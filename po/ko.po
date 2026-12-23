@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ko\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 42e598df7920062b\n"
+"X-Demoreel-Review: reviewed 034aa6563b134bc0\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: 텍스트 {words}이(가) {first}와(과) 같은 자리에 함께 표시되는데, 하나는 띠가 있고 다른 하나는 없습니다. 함께 쌓이는 텍스트는 모두 띠가 있거나 모두 없어야 합니다."
@@ -1790,11 +1790,20 @@ msgstr "함께 보내는 내용입니다. 공유하고 싶지 않은 것은 지�
 msgid "Continue on GitHub"
 msgstr "GitHub에서 계속"
 
-msgid "This opens GitHub in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
-msgstr "웹 브라우저에서 GitHub가 열리며, 그곳에서 다시 읽고 보낼 수 있습니다. GitHub 계정이 필요하고, 누구나 이슈와 사용자 이름을 볼 수 있습니다."
-
-msgid "This is too long to hand to GitHub. Shorten it to continue."
-msgstr "너무 길어서 GitHub에 넘길 수 없습니다. 계속하려면 줄이십시오."
-
 msgid "If no web browser opened, copy your words and open {address} yourself."
 msgstr "웹 브라우저가 열리지 않았으면 글을 복사하고 {address} 주소를 직접 여십시오."
+
+msgid "Continue by email"
+msgstr "이메일로 계속"
+
+msgid "By email: a new message opens in your mail program, where you can read it again and send it. demoreel's author sees your email address."
+msgstr "이메일: 메일 프로그램에서 새 메시지가 열리며, 그곳에서 다시 읽고 보낼 수 있습니다. demoreel 제작자가 이메일 주소를 볼 수 있습니다."
+
+msgid "On GitHub: a new issue opens in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "GitHub: 웹 브라우저에서 새 이슈가 열리며, 그곳에서 다시 읽고 보낼 수 있습니다. GitHub 계정이 필요하고, 누구나 이슈와 사용자 이름을 볼 수 있습니다."
+
+msgid "This is too long to hand over. Shorten it to continue."
+msgstr "너무 길어서 넘길 수 없습니다. 계속하려면 줄이십시오."
+
+msgid "If no mail program opened, copy your words and send them to {email} yourself."
+msgstr "메일 프로그램이 열리지 않았으면 글을 복사하여 {email} 주소로 직접 보내십시오."

@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: fr\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
-"X-Demoreel-Review: reviewed 47e8c7b3b0527edb\n"
+"X-Demoreel-Review: reviewed 80d7e837ff160d93\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where} : le texte {words} est à l'écran avec {first} au même endroit, et l'un a un bandeau et l'autre non. Des textes empilés ont tous un bandeau, ou aucun."
@@ -1796,11 +1796,20 @@ msgstr "Envoyé avec. Supprimez ce que vous préférez ne pas partager :"
 msgid "Continue on GitHub"
 msgstr "Continuer sur GitHub"
 
-msgid "This opens GitHub in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
-msgstr "Ceci ouvre GitHub dans le navigateur web, où vous pouvez le relire et l'envoyer. Il faut un compte GitHub, et tout le monde peut voir le signalement et votre nom d'utilisateur."
-
-msgid "This is too long to hand to GitHub. Shorten it to continue."
-msgstr "C'est trop long pour être transmis à GitHub. Raccourcissez-le pour continuer."
-
 msgid "If no web browser opened, copy your words and open {address} yourself."
 msgstr "Si aucun navigateur web ne s'est ouvert, copiez le texte et ouvrez {address} vous-même."
+
+msgid "Continue by email"
+msgstr "Continuer par e-mail"
+
+msgid "By email: a new message opens in your mail program, where you can read it again and send it. demoreel's author sees your email address."
+msgstr "Par e-mail : un nouveau message s'ouvre dans le logiciel de messagerie, où vous pouvez le relire et l'envoyer. L'auteur de demoreel voit votre adresse e-mail."
+
+msgid "On GitHub: a new issue opens in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "Sur GitHub : un nouveau signalement s'ouvre dans le navigateur web, où vous pouvez le relire et l'envoyer. Il faut un compte GitHub, et tout le monde peut voir le signalement et votre nom d'utilisateur."
+
+msgid "This is too long to hand over. Shorten it to continue."
+msgstr "C'est trop long pour être transmis. Raccourcissez-le pour continuer."
+
+msgid "If no mail program opened, copy your words and send them to {email} yourself."
+msgstr "Si aucun logiciel de messagerie ne s'est ouvert, copiez le texte et envoyez-le vous-même à {email}."

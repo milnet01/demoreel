@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: zh_CN\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 055b5b6a4cf30e61\n"
+"X-Demoreel-Review: reviewed d06d5d76c4844acb\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}：文字 {words} 与 {first} 同时显示在同一位置，但一个有底条，另一个没有。叠在一起的文字要么都有底条，要么都没有。"
@@ -1790,11 +1790,20 @@ msgstr "将一并发送。请删除不想分享的内容："
 msgid "Continue on GitHub"
 msgstr "在 GitHub 上继续"
 
-msgid "This opens GitHub in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
-msgstr "这会在网页浏览器中打开 GitHub，您可以在那里再读一遍并发送。需要 GitHub 账号，所有人都能看到该议题和您的用户名。"
-
-msgid "This is too long to hand to GitHub. Shorten it to continue."
-msgstr "内容太长，无法传给 GitHub。请缩短后继续。"
-
 msgid "If no web browser opened, copy your words and open {address} yourself."
 msgstr "如果没有打开网页浏览器，请复制您的文字，并自行打开 {address}。"
+
+msgid "Continue by email"
+msgstr "通过电子邮件继续"
+
+msgid "By email: a new message opens in your mail program, where you can read it again and send it. demoreel's author sees your email address."
+msgstr "通过电子邮件：这会在邮件程序中打开一封新邮件，您可以在那里再读一遍并发送。demoreel 的作者会看到您的电子邮件地址。"
+
+msgid "On GitHub: a new issue opens in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "在 GitHub 上：这会在网页浏览器中打开一个新议题，您可以在那里再读一遍并发送。需要 GitHub 账号，所有人都能看到该议题和您的用户名。"
+
+msgid "This is too long to hand over. Shorten it to continue."
+msgstr "内容太长，无法传送。请缩短后继续。"
+
+msgid "If no mail program opened, copy your words and send them to {email} yourself."
+msgstr "如果没有打开邮件程序，请复制您的文字，并自行发送到 {email}。"

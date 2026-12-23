@@ -11227,8 +11227,9 @@ def check_described(window):
 
 
 def check_report(window):
-    """DEMO-0276, INV-18: an idea or a problem opens a GitHub issue holding what
-    the dialog shows, only on its button, and the home folder is not named."""
+    """DEMO-0276, INV-18: an idea or a problem opens an email or a GitHub issue
+    holding what the dialog shows, only on its button, and the home folder is
+    not named."""
     import urllib.parse
     opened = []
     window.open_link = opened.append
@@ -11237,8 +11238,12 @@ def check_report(window):
         settle(lambda: window.findChild(QtWidgets.QDialog) is not None, 5)
         found = window.findChild(QtWidgets.QDialog)
         words, details = found.findChildren(QtWidgets.QPlainTextEdit)
-        send = next(b for b in found.findChildren(QtWidgets.QPushButton) if "GitHub" in b.text())
-        return found, words, details, send
+        email, issue = (next(b for b in found.findChildren(QtWidgets.QPushButton) if to in b.text())
+                        for to in ("email", "GitHub"))
+        return found, words, details, email, issue
+
+    def says(found, text):
+        return any(text in w.text() for w in found.findChildren(QtWidgets.QLabel))
 
     def gone():
         QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
@@ -11246,16 +11251,25 @@ def check_report(window):
         return window.findChild(QtWidgets.QDialog) is None
 
     window.suggest.click()
-    found, words, details, send = dialog()
+    found, words, details, email, issue = dialog()
     bad.extend(f"no accessible name in the report: {type(w).__name__}"
                for w in controls(found, False) if not name_of(w).strip())
     if details.toPlainText().split("\n")[0] != f"demoreel {d.__version__}":
         bad.append(f"the details do not name the version: {details.toPlainText()!r}")
-    if send.isEnabled():
+    bad.extend(f"the report cuts off the text {w.text()!r}"
+               for w in found.findChildren(QtWidgets.QLabel)
+               if w.height() < w.heightForWidth(w.width()))
+    for send, seen in ((email, "sees your email address"), (issue, "your username")):
+        if not says(found, seen) or seen not in send.accessibleDescription():
+            bad.append(f"{send.text()!r} does not say who sees what")
+    if email.isEnabled() or issue.isEnabled():
         bad.append("an empty idea can be sent")
     words.setPlainText("x" * d.NEW_ISSUE_MOST)
-    if send.isEnabled():
+    if email.isEnabled() or issue.isEnabled():
         bad.append("an idea too long for a link can be sent")
+    words.setPlainText("a\n" * (d.NEW_ISSUE_MOST // 5))  # too long as an email alone
+    if email.isEnabled():
+        bad.append("an idea whose line breaks make its email too long can be sent")
     words.setPlainText("  A shorter & better idea?\nWith a #second line, é.\n")
     found.reject()
     if opened or not gone():
@@ -11272,32 +11286,46 @@ def check_report(window):
     window.error.setPlainText("映画" * 100000 + f"\ncould not write {home}/Videos/a.mp4, "
                               f"nor {home}x/b, nor {home}-old\n"
                               + chr(0x1b) + "[31m" + chr(0x202e) + f"red in {home}")
-    window.report_error.click()
-    found, words, details, send = dialog()
+    shown = window.error.toPlainText()
+    for error in ("\n" * 50000 + "the end", shown):
+        window.error.setPlainText(error)
+        window.report_error.click()
+        found, words, details, email, issue = dialog()
+        words.setPlainText("It failed.")
+        if not (email.isEnabled() and issue.isEnabled()):
+            bad.append("a very long error cannot be sent until it is cut by hand")
+        if error != shown:
+            found.reject()
+            gone()
     if not details.toPlainText().endswith(
             f"\ncould not write ~/Videos/a.mp4, nor {home}x/b, nor {home}-old\n"
             + chr(92) + "x1b[31m" + chr(92) + "u202e" + "red in ~"):
         bad.append(f"the error came through as {details.toPlainText()[-300:]!r}")
-    words.setPlainText("It failed.")
-    if not send.isEnabled():
-        bad.append("a very long error cannot be sent until it is cut by hand")
     words.setPlainText("  A shorter & better idea?\nWith a #second line, é.\n")
-    details.setPlainText("only this")
-    send.click()
-    if window.findChild(QtWidgets.QDialog) is None or not any(
-            d.NEW_ISSUE in w.text() for w in found.findChildren(QtWidgets.QLabel)):
-        bad.append("with no browser, the words are lost or the address not given")
+    details.setPlainText("only this\nand this")
+    for send, address in ((email, "ant.schemel@gmail.com"), (issue, d.NEW_ISSUE)):
+        send.click()
+        if window.findChild(QtWidgets.QDialog) is None or not says(found, address):
+            bad.append(f"where {send.text()!r} opened nothing, the words are lost or no address given")
     found.reject()
-    if len(opened) != 1 or not gone():
-        bad.append(f"the button opened {opened}, or the dialog did not close")
-    parts = urllib.parse.urlsplit(opened[-1])
-    asked = dict(urllib.parse.parse_qsl(parts.query, strict_parsing=True))
-    if (parts._replace(query="").geturl(), asked) != (d.NEW_ISSUE, {
-            "title": "A shorter & better idea?",
-            "body": "A shorter & better idea?\nWith a #second line, é.\n\n~~~~\nonly this\n~~~~\n"}):
-        bad.append(f"the issue would hold {asked} at {opened[-1]}")
-    if QtCore.QUrl.fromEncoded(opened[-1].encode()).toEncoded().data().decode() != opened[-1]:
-        bad.append("Qt changes the link on its way to the browser")
+    if len(opened) != 2 or not gone():
+        bad.append(f"the two buttons opened {opened}, or the dialog did not close")
+    first = "A shorter & better idea?"
+    for link, to, holds in (
+            (opened[0], "mailto:ant.schemel@gmail.com", {
+                "subject": f"demoreel: {first}",
+                "body": f"{first}\r\nWith a #second line, é.\r\n\r\nonly this\r\nand this"}),
+            (opened[-1], d.NEW_ISSUE, {
+                "title": first,
+                "body": f"{first}\nWith a #second line, é.\n\n~~~~\nonly this\nand this\n~~~~\n"})):
+        parts = urllib.parse.urlsplit(link)
+        asked = dict(urllib.parse.parse_qsl(parts.query, strict_parsing=True))
+        if (parts._replace(query="").geturl(), asked) != (to, holds):
+            bad.append(f"what is sent would hold {asked} at {link}")
+        if "+" in parts.query:
+            bad.append(f"a mail program shows this link's spaces as +: {link}")
+        if QtCore.QUrl.fromEncoded(link.encode()).toEncoded().data().decode() != link:
+            bad.append(f"Qt changes the link on its way out: {link}")
 
 
 def check_stop_fails(window):
@@ -11660,12 +11688,13 @@ else
     skipped "PySide6 cannot be imported, so nothing was told to a screen reader"
 fi
 
-step "the window: an idea or a problem goes to GitHub as shown"
-# DEMO-0276, DEMO-0086 INV-18. What a person reads in the dialog is all that the
-# link holds, and nothing opens but on its button. No browser is started here.
+step "the window: an idea or a problem goes out as shown"
+# DEMO-0276, DEMO-0086 INV-18. What a person reads in the dialog is all that each
+# link holds, and nothing opens but on its button. No browser or mail program is
+# started here.
 if [ -n "$have_pyside" ]; then
     window_check report ./demoreel LC_ALL=C.UTF-8 STANDIN_FAILS="$tmp/standin-fails.py"
-    echo "the link holds the two fields and no more, and Close opens nothing"
+    echo "each link holds the two fields and no more, and Close opens nothing"
 else
     skipped "PySide6 cannot be imported, so no report was written"
 fi

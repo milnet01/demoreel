@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: uk\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
-"X-Demoreel-Review: reviewed 8202b4e26d241845\n"
+"X-Demoreel-Review: reviewed 902934c305c607bb\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: текст {words} показано разом із {first} в одному місці, і один має смугу, а інший ні. Тексти в одній стопці мають смугу всі або жоден."
@@ -1802,11 +1802,20 @@ msgstr "Надсилається разом із цим. Видаліть усе
 msgid "Continue on GitHub"
 msgstr "Продовжити на GitHub"
 
-msgid "This opens GitHub in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
-msgstr "У браузері відкриється GitHub, де можна все перечитати й надіслати. Потрібен обліковий запис GitHub; повідомлення та ім'я користувача бачать усі."
-
-msgid "This is too long to hand to GitHub. Shorten it to continue."
-msgstr "Текст задовгий, щоб передати його на GitHub. Скоротіть його, щоб продовжити."
-
 msgid "If no web browser opened, copy your words and open {address} yourself."
 msgstr "Якщо браузер не відкрився, скопіюйте текст і відкрийте {address} самостійно."
+
+msgid "Continue by email"
+msgstr "Продовжити поштою"
+
+msgid "By email: a new message opens in your mail program, where you can read it again and send it. demoreel's author sees your email address."
+msgstr "Поштою: у поштовій програмі відкриється новий лист, який можна перечитати й надіслати. Автор demoreel побачить адресу вашої пошти."
+
+msgid "On GitHub: a new issue opens in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "На GitHub: у браузері відкриється нове повідомлення, яке можна перечитати й надіслати. Потрібен обліковий запис GitHub; повідомлення та ім'я користувача бачать усі."
+
+msgid "This is too long to hand over. Shorten it to continue."
+msgstr "Текст задовгий, щоб його передати. Скоротіть його, щоб продовжити."
+
+msgid "If no mail program opened, copy your words and send them to {email} yourself."
+msgstr "Якщо поштова програма не відкрилася, скопіюйте текст і надішліть його самостійно на адресу {email}."

@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ar\n"
 "Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
-"X-Demoreel-Review: reviewed f06060edc922bae5\n"
+"X-Demoreel-Review: reviewed 5bde86dd2d14e038\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: النص {words} يظهر مع {first} في المكان نفسه، وأحدهما له شريط والآخر بلا شريط. النصوص المكدّسة معًا لها كلها شريط أو لا شريط لأيٍّ منها."
@@ -1820,11 +1820,20 @@ msgstr "يُرسَل معها. احذف كل ما لا تريد مشاركته:"
 msgid "Continue on GitHub"
 msgstr "المتابعة على GitHub"
 
-msgid "This opens GitHub in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
-msgstr "يفتح هذا GitHub في متصفح الويب، حيث يمكنك قراءته مرة أخرى وإرساله. يلزم حساب على GitHub، ويمكن للجميع رؤية البلاغ واسم المستخدم الخاص بك."
-
-msgid "This is too long to hand to GitHub. Shorten it to continue."
-msgstr "هذا أطول من أن يُمرَّر إلى GitHub. اختصره للمتابعة."
-
 msgid "If no web browser opened, copy your words and open {address} yourself."
 msgstr "إذا لم يُفتح أي متصفح ويب، فانسخ النص وافتح {address} بنفسك."
+
+msgid "Continue by email"
+msgstr "المتابعة بالبريد الإلكتروني"
+
+msgid "By email: a new message opens in your mail program, where you can read it again and send it. demoreel's author sees your email address."
+msgstr "بالبريد الإلكتروني: تُفتح رسالة جديدة في برنامج البريد، حيث يمكنك قراءتها مرة أخرى وإرسالها. يرى مؤلف demoreel عنوان بريدك الإلكتروني."
+
+msgid "On GitHub: a new issue opens in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "على GitHub: يُفتح بلاغ جديد في متصفح الويب، حيث يمكنك قراءته مرة أخرى وإرساله. يلزم حساب على GitHub، ويمكن للجميع رؤية البلاغ واسم المستخدم الخاص بك."
+
+msgid "This is too long to hand over. Shorten it to continue."
+msgstr "هذا أطول من أن يُمرَّر. اختصره للمتابعة."
+
+msgid "If no mail program opened, copy your words and send them to {email} yourself."
+msgstr "إذا لم يُفتح أي برنامج بريد، فانسخ النص وأرسله بنفسك إلى {email}."

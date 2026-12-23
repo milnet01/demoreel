@@ -681,13 +681,22 @@ msgstr ""
 msgid "Sent with it. Delete anything you would rather not share:"
 msgstr ""
 
+msgid "This is too long to hand over. Shorten it to continue."
+msgstr ""
+
+msgid "Continue by email"
+msgstr ""
+
+msgid "By email: a new message opens in your mail program, where you can read it again and send it. demoreel's author sees your email address."
+msgstr ""
+
+msgid "If no mail program opened, copy your words and send them to {email} yourself."
+msgstr ""
+
 msgid "Continue on GitHub"
 msgstr ""
 
-msgid "This opens GitHub in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
-msgstr ""
-
-msgid "This is too long to hand to GitHub. Shorten it to continue."
+msgid "On GitHub: a new issue opens in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
 msgstr ""
 
 msgid "If no web browser opened, copy your words and open {address} yourself."
