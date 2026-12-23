@@ -12930,8 +12930,8 @@ with open(take, "wb") as file:
 same = os.path.join(sys.argv[1], "same.mp4")
 os.link(take, same)
 for name in (take, same):
-    said = subprocess.run(["./demoreel", "record", "-o", take, "--app-log", name, "--", "true"],
-                          capture_output=True, text=True, timeout=60)
+    said = subprocess.run(["./demoreel", "record", "-n", os.environ["GATE_RUN"] + "main", "-o", take,
+                           "--app-log", name, "--", "true"], capture_output=True, text=True, timeout=60)
     assert said.returncode == 1 and "--app-log and -o both name" in said.stderr, said
     assert open(take, "rb").read() == b"good"
 # nohup asks for a run that outlives its terminal.
@@ -13053,7 +13053,7 @@ print(f"xdotool's {len(commands)} commands are refused as keys; key names are no
 CHAINPY
 # A quoted `type` step is refused before the run, and what it was to type may be
 # a password, so the refusal shows none of it.
-said=$(./demoreel record -a '"type hunter2"' -- true 2>&1) && {
+said=$(./demoreel record -n "${GATE_RUN}main" -a '"type hunter2"' -- true 2>&1) && {
     echo "a type step in quotes was accepted" >&2; exit 1; }
 [[ $said == *"cannot read the step"* && $said != *hunter2* ]] || {
     echo "a type step in quotes was not refused quietly: $said" >&2; exit 1; }
