@@ -24,7 +24,13 @@ stop agreeing.
   the sound. `ci.sh` compares a film in pieces with the same film in one.
 - **A crossfade over a join is drawn in the later piece.** That piece starts
   with the last frames of the scene before, from where the crossfade begins,
-  and the earlier piece stops there.
+  and the earlier piece stops there. A clip is read and drawn only from there
+  (`late_start`), so an effect that counts frames (`n`, `on`) must add `skip`,
+  or it starts over in the crossfade. `ci.sh` compares the two ways of drawing.
+- **A zoom scales its whole clip to twice the size, the still part included.**
+  Scaling the part before the zoom once is about a fifth cheaper, but small text
+  is then sharp until the zoom starts and softens on that frame: up to 64 levels
+  of 255 (measured 2026-12-23, DEMO-0484).
 - **A `split` is frame for frame by number.** Each slice takes
   `settb=1/first_rate,setpts=N`, so `hstack` pairs frame N with frame N whatever
   the files' timestamps say. Do not change it to the `PTS-STARTPTS` a clip uses,

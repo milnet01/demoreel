@@ -3060,6 +3060,29 @@ lines" "A title far too long to fit across a thumbnail at its size"; do
     expect_ok "sheet --region"
     assert_eq "sheet --region 0,0,160,120: the rectangle, not scaled up" "160,141" \
         "$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 "$ft/out/s4.png")"
+    # DEMO-0482. Frames close together come from one read of the video. The
+    # sheet is the one a seek for each makes, a time asked for twice included.
+    # With grab_frame gone, only the one read can have made it.
+    cat > "$ft/sheetways.py" <<'SHEETPY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("demoreel", sys.argv[1])
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+if sys.argv[2] == "seeks":
+    d.SHEET_READ_MOST = 0
+else:
+    d.grab_frame = None
+sys.argv = ["demoreel", *sys.argv[3:]]
+d.main()
+SHEETPY
+    for way in seeks read; do
+        rc=0
+        ( cd "$ft" && python3 sheetways.py "$DR" "$way" sheet A.mp4 --at 5.9,2,0.33,2,0 \
+            -o "$ft/out/way-$way.png" ) >"$fo" 2>"$fe" || rc=$?
+        expect_ok "sheet, its frames by $way"
+    done
+    cmp -s "$ft/out/way-seeks.png" "$ft/out/way-read.png" \
+        || fail "sheet: one read of the video made another sheet than a seek for each frame"
     echo "sheet laid out the frames asked for, in order, each over its own time"
 
     }
@@ -4671,6 +4694,44 @@ ONEPY
     done
     cmp -s "$ft/pc2.pcm" "$ft/pc2-one.pcm" \
         || fail "a mixed film: its sound in pieces is not its sound in one piece"
+    # DEMO-0483. A piece that starts with a crossfade draws the scene before from
+    # there, and the frames are those of the scene drawn whole: a push, a zoom, a
+    # text and a fade, each timed from the scene's start, are all under way then.
+    cat > "$ft/pc4.txt" <<'TAILS'
+clip A.mp4 to 1
+clip A.mp4 to 1
+clip A.mp4 from 1 to 4 window 70 push 10 fade-out 1
+  zoom 2 x 20 y 30 from 2 to 3.9
+  text "late" from 2 to 3.9 fade-in 1.5
+clip A.mp4 to 2 crossfade 0.45
+clip A.mp4 to 1
+clip A.mp4 from 1 to 4 speed 1.5
+  zoom 2 x 80 y 30 from 2 to 3.9
+clip A.mp4 to 2 crossfade 0.5
+TAILS
+    cat > "$ft/tails.py" <<'TAILPY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("demoreel", sys.argv[1])
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+late, given = d.late_start, []
+def kept(*args):
+    given.append(0.0 if whole else late(*args))
+    return given[-1]
+whole, d.late_start = sys.argv[2] == "whole", kept
+sys.argv = ["demoreel", *sys.argv[3:]]
+d.main()
+sys.exit(0 if whole or sum(1 for s in given if s) >= 2 else "no scene was drawn from late on")
+TAILPY
+    for way in whole late; do
+        rc=0
+        ( cd "$ft" && python3 tails.py "$DR" "$way" edit pc4.txt -o "$ft/out/pc4-$way.mp4" ) \
+            >"$fo" 2>"$fe" || rc=$?
+        expect_ok "crossfades over joins, the scene before drawn $way"
+        ff -i "$ft/out/pc4-$way.mp4" -f framemd5 "$ft/pc4-$way.md5"
+    done
+    cmp -s "$ft/pc4-whole.md5" "$ft/pc4-late.md5" \
+        || fail "a scene drawn from its crossfade on has other frames than the scene drawn whole"
     # A piece short of its frames fails the run, whatever ffmpeg's exit status
     # says, and a failed run leaves no piece behind.
     sed 's/^d.PIECE_SCENES = 1000$/d.stored_frames = lambda path: 1/' \

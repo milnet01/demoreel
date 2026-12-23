@@ -29,6 +29,12 @@ The `[Unreleased]` block stays at the top, always, even when empty.
 
 - **Packages are built for Fedora 45, and no longer for Fedora 43, which has reached its end of life** (DEMO-0445)
 
+- **`sheet` reads the video once when its frames are close together** (DEMO-0482)
+  Forty frames of a 20-second recording take about an eighth of the processor time. The picture is the same.
+
+- **A film with crossfades is made a little faster** (DEMO-0483)
+  A clip that fades into the next is no longer drawn twice in full. Every frame is the same.
+
 ### Fixed
 
 - **A failed take no longer replaces a good one when two runs save to the same file** (DEMO-0381)

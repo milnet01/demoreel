@@ -5516,7 +5516,8 @@ def probe(path, where):
         out = read_file_capped(
             ["ffprobe", "-v", "error", "-select_streams", "v:0",
              "-show_entries",
-             "stream=width,height,avg_frame_rate,nb_frames:format=duration,format_name",
+             "stream=width,height,avg_frame_rate,r_frame_rate,start_time,nb_frames:"
+             "format=duration,format_name,start_time",
              "-of", "json", *probe_input(path)], CALL_TIMEOUT, path)
     except subprocess.TimeoutExpired:
         die(tr("{where}: reading {path} took over {seconds}s.", where=where,
@@ -5527,11 +5528,17 @@ def probe(path, where):
         stream = info["streams"][0]
         num, _, den = stream.get("avg_frame_rate", "0/1").partition("/")
         rate = float(num) / float(den) if float(den or 0) else 0.0
+        starts = [float(part.get("start_time", "nan")) for part in (stream, info["format"])]
         # A stream with no size is one a crafted file can claim, and sizes divide.
         if int(stream["width"]) <= 0 or int(stream["height"]) <= 0:
             raise ValueError
         return {"width": int(stream["width"]), "height": int(stream["height"]),
                 "rate": rate,
+                # Every frame is one step after the last, and the first is where
+                # the file starts, so a frame's number gives its time.
+                "steady": rate > 0
+                and stream.get("r_frame_rate") == stream.get("avg_frame_rate")
+                and abs(starts[0] - starts[1]) < 0.001,
                 # None when the file's index does not say, as a .mkv's does not.
                 "frames": int(frames) if str(frames := stream.get("nb_frames")).isdecimal()
                 else None,
@@ -6888,19 +6895,37 @@ def plan_music(music):
                 end=f"{entry['end']:.3f}"))
 
 
-def clip_input(scene):
-    """The ffmpeg input that reads a clip scene's part of its file. The
-    picture and the sound read it alike, so they start together."""
-    inputs = ["-ss", f"{scene.seek:.6f}"]
+def clip_input(scene, late=0.0):
+    """The ffmpeg input that reads a clip scene's part of its file, from `late`
+    seconds into it. The picture and the sound read it alike, so they start
+    together."""
+    inputs = ["-ss", f"{scene.seek + late:.6f}"]
     read = scene.read_sound if keeps_sound(scene) else scene.read
     if read is not None:
-        inputs += ["-t", f"{read:.6f}"]
+        inputs += ["-t", f"{read - late:.6f}"]
     return [*inputs, *media_input(scene.path)]
 
 
-def scene_graph(scene, length, number, first_input, width, height, rate):
+def late_start(scene, skip, rate):
+    """How far into a clip's part of its file, in seconds, to start reading so
+    that the scene can be drawn from its frame `skip` on; 0 if it must be drawn
+    whole. Two of the file's frames are left before the one shown then, since
+    fps shows a frame from half a frame before its time.
+
+    The graph writes each frame's time in the scene from its time in the file,
+    so the file has to be steady (probe). A ring or a hold is placed by counting
+    the clip's frames from its first, and a card or a split costs little more
+    drawn whole, so those are."""
+    if scene.kind != "clip" or scene.rings or scene.hold or not scene.info["steady"]:
+        return 0.0
+    step = 1 / scene.info["rate"]
+    return max(0, math.floor(skip / rate * scene.speed / step) - 2) * step
+
+
+def scene_graph(scene, length, number, first_input, width, height, rate, skip=0):
     """(ffmpeg inputs, filter chains) that turn one scene into `[v<number>]`,
-    a stream of the film's size and rate starting at time zero."""
+    a stream of the film's size and rate starting at time zero, or for a `skip`
+    that late_start allows, its frames from `skip` on, each at its own time."""
     fps = rate_text(rate)
     # trim bounds every scene to its own frames, whatever its input does: a
     # stream that never ends is buffered without limit by whatever waits for
@@ -6911,7 +6936,7 @@ def scene_graph(scene, length, number, first_input, width, height, rate):
             f"tpad=stop_mode=clone:stop_duration={scene.hold:.6f},"
             if scene.hold else "")
     shape = (f"fps={fps},scale={width}:{height},setsar=1,format=yuv420p,{hold}"
-             f"trim=end_frame={max(1, round(length * rate))}")
+             f"trim=end_frame={max(1, round(length * rate)) - skip}")
     tail = ",".join([*text_filters(scene, width, height),
                      *fade_filters(scene, length)])
     tail = f",{tail}" if tail else ""
@@ -6920,11 +6945,18 @@ def scene_graph(scene, length, number, first_input, width, height, rate):
         return split_graph(scene, number, first_input, width, height, rate,
                            f"{shape}{tail}{out}")
     if scene.kind == "clip":
-        inputs = clip_input(scene)
-        pts = "PTS-STARTPTS" if scene.speed == 1 else f"(PTS-STARTPTS)/{scene.speed:.9g}"
+        late = late_start(scene, skip, rate) if skip else 0.0
+        inputs = clip_input(scene, late)
+        # Reading starts half a frame early (check_scene), and that is no part
+        # of a time in the scene.
+        since = f"PTS+{late - (scene.start - scene.seek):.6f}/TB" if skip else "PTS-STARTPTS"
+        pts = since if scene.speed == 1 else f"({since})/{scene.speed:.9g}"
         rings, head = ring_graph(scene, number, f"[{first_input}:v]setpts={pts}", rate)
+        if skip:
+            head += f",fps={fps},trim=start={(skip - 0.25) / rate:.6f}"
         if scene.window is None:
-            zoom = f",fps={fps},{zoom_filters(scene, width, height, rate)}" if scene.zoom else ""
+            zoom = (f",fps={fps},{zoom_filters(scene, width, height, rate, skip)}"
+                    if scene.zoom else "")
             return inputs, [*rings, f"{head}{zoom},{shape}{tail}{out}"]
         # The background runs a frame past the scene, and `shape` trims it
         # back. Ending with the clip, ffmpeg 6.1.1's overlay hands on its end
@@ -6934,7 +6966,7 @@ def scene_graph(scene, length, number, first_input, width, height, rate):
                    background_source(scene, width, height, rate, length + 1 / rate,
                                      number)]
         return inputs, [*rings, *scene_window_graph(scene, length, number, first_input, head,
-                                                    f"{shape}{tail}{out}", rate)]
+                                                    f"{shape}{tail}{out}", rate, skip)]
     inputs = ["-f", "lavfi", "-i",
               background_source(scene, width, height, rate, length, number)]
     if scene.path is None:
@@ -7241,12 +7273,13 @@ def rounded(x0, y0, w, h, r):
             f"*between({x},0,{w - 1})*between({y},0,{h - 1})")
 
 
-def scene_window_graph(scene, length, number, first_input, head, rest, rate):
+def scene_window_graph(scene, length, number, first_input, head, rest, rate, skip=0):
     """Filter chains for a windowed clip, from the back: its background (the
     input after the clip), a blurred shadow dropped below the window, and the
     clip, which `head` starts, with its corners rounded. The mask and the
     shadow are one frame each, repeated by `loop`; every chain is trimmed to
-    the scene's frames, since a loop never ends by itself (DEMO-0183 § 4.4)."""
+    the scene's frames, since a loop never ends by itself (DEMO-0183 § 4.4).
+    `head` starts at the scene's frame `skip`, and so then does every chain."""
     x, y, w, h = scene.box
     fps, frames = rate_text(rate), max(1, round(length * rate))
     clip_frames = max(1, round((length - scene.hold) * rate))
@@ -7261,20 +7294,24 @@ def scene_window_graph(scene, length, number, first_input, head, rest, rate):
     if scene.push:
         k = f"(1+{scene.push / 100:.6g}*min(n,{clip_frames})/{clip_frames})"
         grow = f",scale=w='trunc(iw*{k}/2)*2':h='trunc(ih*{k}/2)*2':eval=frame"
+    # scale's n counts from the first frame it is given.
+    grow = grow.replace("min(n,", f"min(n+{skip},") if skip else grow
+    late = f"trim=start_frame={skip}," if skip else ""
     cx, cy = x + w // 2, y + h // 2
     centre = f"x='{cx}-w/2':y='{cy}-h/2'"
     return [
-        f"{head},fps={fps},{zoom_filters(scene, w, h, rate)},"
-        f"setsar=1,format=rgba,trim=end_frame={clip_frames}[c{n}]",
+        f"{head},fps={fps},{zoom_filters(scene, w, h, rate, skip)},"
+        f"setsar=1,format=rgba,trim=end_frame={clip_frames - skip}[c{n}]",
         f"color=c=white:s={w}x{h}:{one},format=gray,"
         f"geq=lum='255*{rounded(0, 0, w, h, r)}',"
-        f"loop=loop=-1:size=1,trim=end_frame={frames}[m{n}]",
+        f"loop=loop=-1:size=1,trim=start_frame={skip}:end_frame={frames}[m{n}]",
         f"[c{n}][m{n}]alphamerge{grow}[w{n}]",
         f"color=c=black:s={w + 2 * pad}x{h + 2 * pad}:{one},format=rgba,"
         f"geq=r=0:g=0:b=0:a='{round(255 * WINDOW_SHADOW)}*"
         f"{rounded(pad, pad + drop, w, h, r)}',gblur=sigma={sigma:.3f},"
-        f"loop=loop=-1:size=1,trim=end_frame={frames}{grow}[s{n}]",
-        f"[{first_input + 1}:v][s{n}]overlay={centre}[b{n}]",
+        f"loop=loop=-1:size=1,trim=start_frame={skip}:end_frame={frames}{grow}[s{n}]",
+        f"[{first_input + 1}:v]{late}null[r{n}]",
+        f"[r{n}][s{n}]overlay={centre}[b{n}]",
         f"[b{n}][w{n}]overlay={centre}:format=auto,{rest}"]
 
 
@@ -7317,23 +7354,26 @@ def ring_graph(scene, number, head, rate):
     return chains, f"[k{number}_{len(scene.rings)}]tpad=stop_mode=clone:stop=1"
 
 
-def zoom_filters(scene, w, h, rate):
+def zoom_filters(scene, w, h, rate, skip=0):
     """Scale a clip to its window or the frame, zooming as its zoom line says:
     the view closes in on a point of the picture and drifts towards it,
     never past the picture's edge, eased in and out (smoothstep) between two
     times, and stays there. The
     clip is first made twice the window's size, so the view moves by half
-    pixels and does not jitter (DEMO-0184, after the Slipcase trailer)."""
+    pixels and does not jitter (DEMO-0184, after the Slipcase trailer).
+    `skip` is the scene's frame the clip starts on: zoompan counts and times its
+    frames from 0."""
     zoom = scene.zoom
     if zoom is None:
         return f"scale={w}:{h}"
     begin, finish = zoom["begin"], zoom["finish"]
-    p = f"clip((on/{rate:.9g}-{begin:.6f})/{finish - begin:.6f},0,1)"
+    p = f"clip(((on+{skip})/{rate:.9g}-{begin:.6f})/{finish - begin:.6f},0,1)"
     z = f"1+{zoom['factor'] - 1:.6g}*{p}*{p}*(3-2*{p})"
     px, py = 2 * w * zoom.get("x", 50) / 100, 2 * h * zoom.get("y", 50) / 100
     return (f"scale={2 * w}:{2 * h},zoompan=z='{z}':d=1:fps={rate_text(rate)}:"
             f"s={w}x{h}:x='max(0,min(iw-iw/zoom,{px:.3f}-iw/zoom/2))':"
-            f"y='max(0,min(ih-ih/zoom,{py:.3f}-ih/zoom/2))'")
+            f"y='max(0,min(ih-ih/zoom,{py:.3f}-ih/zoom/2))'"
+            + (f",setpts=(N+{skip})/(({rate_text(rate)})*TB)" if skip else ""))
 
 
 # A revealed picture starts at this share of its size (DEMO-0185, after the
@@ -7472,13 +7512,17 @@ def piece_graph(piece, scenes, frames, firsts, width, height, rate):
     inputs, chains, film = [], [], ""
     for position, (number, first, count) in enumerate(piece):
         scene = scenes[number]
+        # A scene drawn only for its end, as a crossfade into the next one
+        # needs, is drawn from there where it can be (DEMO-0483).
+        skip = first if first and late_start(scene, first, rate) else 0
         more, graph = scene_graph(scene, frames[number] / rate, number,
-                                  inputs.count("-i"), width, height, rate)
+                                  inputs.count("-i"), width, height, rate, skip)
         inputs += more
         chains += graph
         label = f"[v{number}]"
         if first or count < frames[number]:
-            chains.append(f"{label}trim=start_frame={first}:end_frame={first + count},"
+            start = first - skip
+            chains.append(f"{label}trim=start_frame={start}:end_frame={start + count},"
                           f"setpts=PTS-STARTPTS[cut{number}]")
             label = f"[cut{number}]"
         # The scene a piece starts with does not fade from anything in it.
@@ -8120,6 +8164,10 @@ SHEET_FRAMES = 100
 # With neither --every nor --at: three rows at the default columns.
 SHEET_SPREAD = 12
 SHEET_LEAST_WIDTH = 80
+# A sheet's frames come from one read of the video where that decodes at most
+# this many frames for each one taken, and from a seek each where it does not:
+# a seek starts an ffmpeg and decodes from the keyframe before (DEMO-0482).
+SHEET_READ_MOST = 60
 
 
 def sheet_times(a, info):
@@ -8154,6 +8202,29 @@ def sheet_times(a, info):
                    seconds=f"{whole:.3f}"))
         times.append(moment)
     return times
+
+
+def grab_frames(path, frames, step, look, labels, workdir):
+    """Write the frames numbered in `frames`, which rises, to workdir as
+    pass000.png and on, from one read of the video. Each goes through the
+    filters `look` and then its own in `labels`. False if the read did not give
+    every one, and then grab_frame, which takes one at a time, says why."""
+    # The frame grab_frame's seek lands on: the first at or after half a frame
+    # before the one asked for.
+    points = [max(0.0, (frame - 0.5) * step) for frame in frames]
+    select = "+".join(f"gte(t,{at:.6f})*(isnan(prev_t)+lt(prev_t,{at:.6f}))" for at in points)
+    own = ",".join(f"{label}:enable='eq(n,{i})'" for i, label in enumerate(labels))
+    try:
+        took = read_file_capped(
+            ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", *media_input(path),
+             "-map", "0:v:0", "-vf", f"select='{select}',{look},{own}", "-fps_mode", "passthrough",
+             "-frames:v", str(len(frames)), "-start_number", "0",
+             "-y", str(workdir / "pass%03d.png")],
+            6 * CALL_TIMEOUT, path)
+    except subprocess.TimeoutExpired:
+        return False
+    return took.returncode == 0 and all(
+        has_data(workdir / f"pass{i:03d}.png") for i in range(len(frames)))
 
 
 def cmd_sheet(a):
@@ -8200,13 +8271,22 @@ def cmd_sheet(a):
         # ffmpeg reads small pictures one at a time: given a hundred full
         # frames as a hundred inputs, it failed under a 6 GB address-space
         # cap (measured 2026-10-16, 1920x1080).
-        for i, moment in enumerate(times):
-            frame, step = frame_on_screen(moment, info)
-            grab_frame(a.input, moment, info, workdir / f"{i:03d}.png",
-                       f"{crop}scale={tile}:{tall},pad={tile}:{tall + band}:0:0:"
-                       f"black,drawtext={font}:text='{frame * step:.3f}':"
-                       f"fontsize={size}:fontcolor=white:x=(w-text_w)/2:"
-                       f"y={tall}+({band}-text_h)/2")
+        look = f"{crop}scale={tile}:{tall},pad={tile}:{tall + band}:0:0:black"
+        frames = [frame_on_screen(moment, info)[0] for moment in times]
+        step = frame_on_screen(0, info)[1]
+        labels = {frame: f"drawtext={font}:text='{frame * step:.3f}':"
+                         f"fontsize={size}:fontcolor=white:x=(w-text_w)/2:"
+                         f"y={tall}+({band}-text_h)/2" for frame in sorted(set(frames))}
+        wanted = list(labels)
+        in_one = (wanted[-1] < SHEET_READ_MOST * len(wanted)
+                  and grab_frames(a.input, wanted, step, look, labels.values(), workdir))
+        for i, (moment, frame) in enumerate(zip(times, frames, strict=True)):
+            picture = workdir / f"{i:03d}.png"
+            if in_one:
+                # A copy: --at may ask for one frame twice.
+                shutil.copyfile(workdir / f"pass{wanted.index(frame):03d}.png", picture)
+            else:
+                grab_frame(a.input, moment, info, picture, f"{look},{labels[frame]}")
         try:
             made = subprocess.run(  # noqa: PLW1510 - a failure is handled below
                 ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
