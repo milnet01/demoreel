@@ -5341,6 +5341,7 @@ class Scene:
         self.read = None        # the same: its input's -t, or None to its end
         self.read_sound = None  # a clip: `read` where the film keeps its sound
         self.held_seek = None   # a clip cut in a pause: `seek` for its picture
+        self.outlasted = 0.0    # a clip or slice: seconds it runs past its picture's end
         # Set by check_label.
         self.fontsize = 0       # a slice: its label's height in pixels
         self.textfile = None    # a slice: the file holding its label
@@ -5676,6 +5677,19 @@ def is_steady(stream, starts, container):
     return step.denominator == 1
 
 
+def picture_end(stream, picture_at, whole):
+    """How many seconds into a file its picture ends, where the file says: its
+    sound may run on after it. A .mkv says so in a tag, as a time of day."""
+    ends = whole
+    with contextlib.suppress(KeyError, ValueError):
+        if "duration" in stream:
+            ends = picture_at + float(stream["duration"])
+        else:
+            hours, minutes, seconds = stream["tags"]["DURATION"].split(":")
+            ends = 3600 * int(hours) + 60 * int(minutes) + float(seconds)
+    return ends if 0 < ends < whole else whole
+
+
 def probe(path, where):
     """What ffprobe says of a video or a picture: its size, frame rate, length
     and format. Dies if it cannot be read, naming the scene that asked."""
@@ -5685,8 +5699,8 @@ def probe(path, where):
         out = read_file_capped(
             ["ffprobe", "-v", "error", "-select_streams", "v:0",
              "-show_entries",
-             "stream=width,height,avg_frame_rate,r_frame_rate,time_base,start_time,nb_frames:"
-             "format=duration,format_name,start_time",
+             "stream=width,height,avg_frame_rate,r_frame_rate,time_base,start_time,nb_frames,"
+             "duration:stream_tags=DURATION:format=duration,format_name,start_time",
              "-of", "json", *probe_input(path)], CALL_TIMEOUT, path)
     except subprocess.TimeoutExpired:
         die(tr("{where}: reading {path} took over {seconds}s.", where=where,
@@ -5701,6 +5715,7 @@ def probe(path, where):
         # A stream with no size is one a crafted file can claim, and sizes divide.
         if int(stream["width"]) <= 0 or int(stream["height"]) <= 0:
             raise ValueError
+        whole = float(info["format"].get("duration") or 0)
         return {"width": int(stream["width"]), "height": int(stream["height"]),
                 "rate": rate,
                 "steady": rate > 0 and is_steady(stream, starts, info["format"]),
@@ -5709,7 +5724,8 @@ def probe(path, where):
                 # None when the file's index does not say, as a .mkv's does not.
                 "frames": int(frames) if str(frames := stream.get("nb_frames")).isdecimal()
                 else None,
-                "duration": float(info["format"].get("duration") or 0),
+                "duration": whole,
+                "picture_end": picture_end(stream, starts[0] - starts[1], whole),
                 "format": info["format"].get("format_name", "")}
     except (KeyError, IndexError, ValueError):
         said = last_said(out.stderr, lines=1)
@@ -5725,6 +5741,8 @@ def pause_seek(scene, step):
     machine, and one of an app that only draws on a change, has such pauses."""
     info, near = scene.info, scene.start + step / 2
     begins = info["begins"]
+    if info["steady"] and scene.start > info["picture_end"] - step / 2:
+        return max(0.0, info["picture_end"] - 1.5 * step)  # its last frame
     if info["steady"] or not (math.isfinite(begins) and math.isfinite(info["picture_at"])):
         return None
     if info["picture_at"] > near:  # its first frame is still to come, and stands in
@@ -6636,6 +6654,9 @@ def check_scene(scene, width, height, rate, workdir):
         # silent for the half frame before each cut (DEMO-0177 § 4.3); trim
         # still bounds the picture.
         scene.read_sound = None if last is None else (last + 1) * step - scene.seek
+        for part in scene.slices or [scene]:
+            over = scene.start + length - part.info["picture_end"]
+            part.outlasted = over if over > TIME_SLACK else 0.0
         if scene.kind == "clip":
             scene.held_seek = pause_seek(scene, step)
         # The first slice's frame numbers, over each slice's own rate: rates may
@@ -7132,7 +7153,9 @@ def late_start(scene, skip, rate):
     if scene.kind != "clip" or scene.rings or scene.hold or not scene.info["steady"]:
         return 0.0
     step = 1 / scene.info["rate"]
-    return max(0, math.floor(skip / rate * scene.speed / step) - 2) * step
+    # Past its picture's end, the last frame is the one shown.
+    into = min(skip / rate * scene.speed, scene.info["picture_end"] - scene.start)
+    return max(0, math.floor(into / step) - 2) * step
 
 
 def scene_graph(scene, length, number, first_input, width, height, rate, skip=0):
@@ -7167,10 +7190,14 @@ def scene_graph(scene, length, number, first_input, width, height, rate, skip=0)
         # Cut in a pause, a clip keeps its file's times: the frame shown began
         # before the scene, and fps holds it from the scene's start on. Counted
         # from its first frame, the film came out short, its picture early.
-        if held:
+        # Past its picture's end there is only the last frame, held from the start.
+        if held and scene.start < scene.info["picture_end"] - 0.5 / (scene.info["rate"] or rate):
             since = f"PTS-{scene.start - scene.held_seek:.6f}/TB"
         pts = since if scene.speed == 1 else f"({since})/{scene.speed:.9g}"
         begin = f",fps={fps}:start_time=0" if held else ""
+        if scene.outlasted:  # its sound runs on, and a player shows the last frame then
+            begin = (f"{begin or f',fps={fps}'},tpad=stop_mode=clone:"
+                     f"stop={math.ceil(scene.outlasted / scene.speed * rate)}")
         rings, head = ring_graph(scene, number, f"[{first_input}:v]setpts={pts}{begin}", rate)
         if skip:
             head += f",fps={fps},trim=start={(skip - 0.25) / rate:.6f}"
@@ -7273,10 +7300,14 @@ def split_graph(scene, number, first_input, width, height, rate, ending):
                      f"fontsize={part.fontsize}:fontcolor=white:box=1:boxcolor=black@0.84:"
                      f"boxborderw={round(part.fontsize * SPLIT_LABEL_PAD)}:x=(w-text_w)/2:"
                      f"y={round(SPLIT_LABEL_TOP * height)}")
+        # The last frame, held while the file's sound runs on. Numbered again: tpad
+        # spaces its frames by the file's own rate, not by `tb`.
+        extra = math.ceil(part.outlasted * (part.info["rate"] or rate))
+        held = f",tpad=stop_mode=clone:stop={extra},setpts=N" if extra else ""
         chains.append(f"[{first_input + i}:v]settb={tb},setpts=N,"
                       f"crop={crop_w}:{part.info['height']}:{crop_x}:0,"
                       f"scale={scene.slice_w}:{height},setsar=1,format=yuv420p{label},"
-                      f"tpad=stop_mode=clone:stop=1[s{number}_{i}]")
+                      f"tpad=stop_mode=clone:stop=1{held}[s{number}_{i}]")
     row = "".join(f"[s{number}_{i}]" for i in range(len(scene.slices)))
     pan = f"trunc({scene.slice_w}*({split_position(scene.slides)})/2)*2"
     steps = [f"hstack=inputs={len(scene.slices)}:shortest=1", "tpad=stop_mode=clone:stop=1",
@@ -8234,7 +8265,7 @@ def frame_on_screen(moment, info):
     last, and the seconds between frames."""
     step = 1 / (info["rate"] or 30)
     return min(frame_at(moment, step),
-               max(0, math.ceil(info["duration"] / step - 1e-6) - 1)), step
+               max(0, math.ceil((info["picture_end"] - TIME_SLACK) / step) - 1)), step
 
 
 def grab_frame(path, moment, info, picture, look=None):

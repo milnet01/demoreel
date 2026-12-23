@@ -7197,6 +7197,53 @@ key.mp4 5.5 7 15
 PAUSES
     echo "the picture on screen at the cut is held until the clip's next one"
     }
+    fin_s114() {
+    # DEMO-0492. A file's sound may run past its picture, by seconds or by 0.02 of
+    # one, and a player shows the last frame then. The picture is red and its last
+    # five frames blue, so a film that holds the last frame ends blue.
+    local file name seconds script planned
+    while read -r name seconds; do
+        ff -f lavfi -i color=red:s=160x120:r=30:d=2 -f lavfi -i color=blue:s=160x120:r=30:d=2 \
+            -f lavfi -i "sine=duration=$seconds" -filter_complex \
+            "[0][1]overlay=enable='gte(n,55)',select='not(between(n,10,${name#*:}))'[v]" \
+            -map '[v]' -map 2:a -fps_mode passthrough -pix_fmt yuv420p "$ft/${name%:*}"
+    done <<'SHORT'
+short.mp4:0 3
+short.mkv:0 3
+hair.mp4:0 2.03
+gap.mp4:49 3
+SHORT
+    while IFS='|' read -r planned script; do
+        # shellcheck disable=SC2059  # the script's own line breaks
+        printf "$script\n" > "$ft/short.txt"
+        run edit "$ft/short.txt" -r 30 -o "$ft/out/short.mp4"; expect_ok "a short picture: $script"
+        ff -i "$ft/out/short.mp4" -vf scale=1:1,format=rgb24 -f rawvideo "$ft/short.rgb"
+        python3 - "$ft/short.rgb" "$planned" <<'SHORTPY' || fail "a short picture: $script"
+import sys
+raw = open(sys.argv[1], "rb").read()
+blue = [raw[i + 2] > raw[i] for i in range(0, len(raw), 3)]
+frames, held = map(int, sys.argv[2].split())
+if abs(len(blue) - frames) > 1 or abs(sum(blue) - held) > 2 or not blue[-1]:
+    sys.exit(f"{len(blue)} frames, {sum(blue)} of them blue, not {frames} and {held}")
+SHORTPY
+    done <<'SCRIPTS'
+75 35|clip short.mp4 from 0.5
+76 36|clip short.mkv from 0.5
+46 6|clip hair.mp4 from 0.5
+75 35|clip gap.mp4 from 0.5
+15 15|clip short.mp4 from 2.5
+15 15|clip gap.mp4 from 2.5
+68 48|clip short.mp4 from 0.5 speed 2 hold 1
+90 35|split\n slice short.mp4\n slice short.mp4
+90 45|split\n slice gap.mp4\n slice gap.mp4
+SCRIPTS
+    for file in short.mp4 short.mkv; do
+        run poster "$file" -t 2.8 -o "$ft/out/short.png"; expect_ok "the picture $file shows at 2.8"
+        assert_eq "the picture $file shows at 2.8 is its last" 1 "$(px px "$ft/out/short.png" 0 .5 .5 \
+            | awk '{ print ($3 > $1) }')"
+    done
+    echo "the last picture is held while the file's sound runs on"
+    }
     fin_s112() {
     # DEMO-0408. sheet says why it failed: no text drawing, or a slow last step.
     SHIM_MODE=nodraw FIN_PATH="$ft/shim:$PATH" run sheet A.mp4 --every 2 -o "$ft/out/nd.png"
@@ -7349,6 +7396,7 @@ SLOWPY
     fin_step "too many sounds and too long a repeat are refused before the picture" fin_s111
     fin_step "sheet names a missing drawtext and a slow last step" fin_s112
     fin_step "a clip cut in a pause holds the picture shown then" fin_s113
+    fin_step "a clip whose sound outlasts its picture holds the last one" fin_s114
     fin_run
     [ "$fin_failed" -eq 0 ] || { echo "$fin_failed finishing check(s) failed" >&2; exit 1; }
 }

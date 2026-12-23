@@ -438,6 +438,8 @@ order:
   change` that `motion` prints ends the scene on the last new picture. A `to`
   equal to the file's length, as `motion` prints it, is accepted and means the
   last frame.
+  Where a file's sound runs on past its picture, the last picture stays on
+  screen until the sound ends, as in a player.
 - `fade-in 1` — the scene starts black and the picture arrives over a second.
 - `fade-out 1` — the picture goes to black over the scene's last second.
 - `fade-at 12` — a fade between two scenes inside one recording. The picture
