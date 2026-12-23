@@ -132,6 +132,13 @@ _holding_signals = False
 _pending_signal = None
 
 
+def take_signal(sig, handler):
+    """Handle `sig` with `handler`, but leave a SIGHUP ignored if it was when
+    demoreel started: that is nohup, asking for a run to outlive its terminal."""
+    if sig != signal.SIGHUP or signal.getsignal(sig) != signal.SIG_IGN:
+        signal.signal(sig, handler)
+
+
 def _exit_on_signal(signum, frame):
     """SIGTERM, SIGHUP or SIGINT anywhere but a recording: exit through die(), so the
     finally blocks that end the display and the app still run. Left at their
@@ -585,7 +592,8 @@ def chosen_languages(env, desktop=False):
     wanted = [w for w in env.get("LANGUAGE", "").split(":") if w] or [chosen]
     codes = []
     for name in wanted:
-        if re.split(r"[_.@]", name)[0] == "en":
+        english = re.split(r"[_.@]", name)[0] == "en"
+        if english and not desktop:
             break  # English asked for: stop here
         base, _, modifier = name.partition("@")
         language, _, country = base.partition(".")[0].partition("_")
@@ -598,6 +606,8 @@ def chosen_languages(env, desktop=False):
         else:
             codes += [f"{language}_{country}{modifier}", f"{language}{modifier}",
                       f"{language}_{country}", language]
+        if english:
+            break  # a menu entry may be named in English too, but nothing after it
     return list(dict.fromkeys(codes))
 
 
@@ -1592,8 +1602,12 @@ def run_action(spec, env):
         # (3.20160805.1), a move to where it already is never returns, so two
         # clicks at one spot ended the run as a display that stopped answering
         # (DEMO-0287). There is nothing to wait for then.
-        if pointer() != (int(x), int(y)):
-            act("mousemove", "--sync", str(x), str(y))
+        # Nor does it ever return for a point outside the frame, which the pointer
+        # does not reach. So the wait is made here, and has an end.
+        point = int(x), int(y)
+        if pointer() != point:
+            act("mousemove", str(x), str(y))
+            poll(lambda: pointer() == point, 0.5)
 
     def slide(start, end, seconds, ease=lambda part: part):
         """Move the pointer from one point to the other in small steps."""
@@ -2296,7 +2310,7 @@ def pactl(*args):
     try:
         done = subprocess.run(["pactl", *map(str, args)], capture_output=True,
                               text=True, errors="replace", timeout=CALL_TIMEOUT,
-                              check=False)
+                              check=False, start_new_session=True)  # Ctrl+C is ours
     except subprocess.TimeoutExpired:
         raise SoundUnavailable(tr("pactl did not answer within {seconds}s.",
                                   seconds=CALL_TIMEOUT)) from None
@@ -2742,6 +2756,12 @@ def prepare(a, recording):
 
     applog = own_path(a.app_log, "app log") if a.app_log else None
     if applog:
+        # Compared as files too: two names may be one. The log is emptied as the
+        # run starts, and the last good take with it.
+        if applog == output or (applog.is_file() and output.is_file()
+                                and applog.samefile(output)):
+            die(tr("--app-log and -o both name {path}. Give the app's output a file "
+                   "of its own.", path=output))
         make_parent(applog)
     return command, width, height, output, applog
 
@@ -2770,11 +2790,25 @@ def open_app_log(applog):
                 return os.fdopen(os.dup(int(own[1])), "wb")  # closed by the run's finally
         except OSError as exc:
             die(tr("could not write to {path}: {reason}.", path=applog, reason=exc.strerror))
+    def opened():
+        # O_NONBLOCK: a named pipe nothing reads yet refuses at once, where a
+        # plain open waits for ever and only SIGKILL ends it.
+        try:
+            return os.open(applog, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW
+                           | os.O_CLOEXEC | os.O_NONBLOCK, 0o666) + 1
+        except OSError as exc:
+            if exc.errno != errno.ENXIO or _stop.is_set():
+                raise
+            return None
+
     try:
         # O_NOFOLLOW: own_path resolved this path, so a link here now was
         # planted after that. 0o666 is what open() asks for: the umask applies.
-        fd = os.open(applog, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW
-                     | os.O_CLOEXEC, 0o666)
+        found = poll(opened, DISPLAY_READY_TIMEOUT)
+        if found is None:
+            raise OSError(errno.ENXIO, os.strerror(errno.ENXIO))
+        fd = found - 1  # one more, since poll takes 0 for no answer
+        os.set_blocking(fd, True)
         return os.fdopen(fd, "wb")  # closed by the run's finally
     except OSError as exc:
         die(tr("could not write to {path}: {reason}.", path=applog, reason=exc.strerror))
@@ -3280,18 +3314,21 @@ def launch(a, command, width, height, base, displaylog, appout, sound):
 
 def end_run(app, bus, sound, server, auth):
     """End everything a run started, each None if it never did. The order is
-    the app first, then what it uses, then the display. Strays come last: a
+    the app first, then what it uses, then the display. Strays come after: a
     service the bus started carries the run's marks too, and end_strays wants
-    the run's own processes gone."""
-    end_process(app)
-    if bus is not None:
-        bus.end()
-    if sound is not None:
-        sound.unload()
-    end_server(server)
-    if auth is not None:
-        end_strays(auth, sound)
-        auth.unlink(missing_ok=True)
+    the run's own processes gone. The sink goes last: a stray still playing
+    into it would be moved to the speakers."""
+    try:
+        end_process(app)
+        if bus is not None:
+            bus.end()
+        end_server(server)
+        if auth is not None:
+            end_strays(auth, sound)
+            auth.unlink(missing_ok=True)
+    finally:
+        if sound is not None:
+            sound.unload()
 
 
 def end_server(server):
@@ -3476,7 +3513,10 @@ def run_countdown(a, env, app, window, display, recorder, width, height,
     app goes away, or when the halfway sample finds the display blank.
     """
     for number, action in enumerate(a.action, 1):
-        if _stop.is_set():
+        # Steps for an app that has gone would film an empty screen. The loop
+        # below says why the run ends.
+        if (_stop.is_set() or recorder.poll() is not None
+                or app_has_closed(app, env, window)):
             break
         # A type step's text may be a password, and the events may be logged, so
         # it is named by its verb alone. The number says which step it is.
@@ -3643,7 +3683,7 @@ def cmd_record(a):
     # SIGHUP is a closed terminal: finish the video as for Ctrl+C, rather
     # than dying where we stand and leaking the display (DEMO-0115).
     for sig in (signal.SIGUSR1, signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(sig, _request_stop)
+        take_signal(sig, _request_stop)
 
     # The run is addressable from here, before anything slow happens, so a
     # `stop` issued straight after launching it finds it (DEMO-0034). Holding
@@ -9146,7 +9186,7 @@ def main():
     # Ctrl+C as well: left to Python it raised KeyboardInterrupt while a display
     # started, before anything held it to end (DEMO-0352). record takes it over.
     for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
-        signal.signal(sig, _exit_on_signal)
+        take_signal(sig, _exit_on_signal)
     try:
         args.func(args)
     except SystemExit as exc:

@@ -139,10 +139,10 @@ msgstr ""
 msgid "cannot read the step {step}: {reason}."
 msgstr ""
 
-msgid "unknown action {action}. The steps are: {steps}."
+msgid "cannot read the step {step}: write it like {example}."
 msgstr ""
 
-msgid "cannot read the step {step}: write it like {example}."
+msgid "unknown action {action}. The steps are: {steps}."
 msgstr ""
 
 msgid "could not read the steps file {path}: {reason}."
@@ -263,6 +263,9 @@ msgstr ""
 msgid ""
 "--size needs even numbers for a video, since H.264 cannot encode an odd width or height.\n"
 "  Try {size}."
+msgstr ""
+
+msgid "--app-log and -o both name {path}. Give the app's output a file of its own."
 msgstr ""
 
 msgid "{taken} was taken by the time the file was ready, so the file is {output}."

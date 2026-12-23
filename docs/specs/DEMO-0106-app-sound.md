@@ -93,7 +93,8 @@ Flatpak passes both variables into its sandbox (measured: `flatpak run
 --command=sh` printed both).
 
 The sink is unloaded with `pactl unload-module <index>` by `end_run`, after
-the app has ended and before `end_server`. `cmd_record` and `cmd_shot` call it
+everything else the run started has ended: a stray still playing into it would
+be moved to the speakers. `cmd_record` and `cmd_shot` call it
 in their `finally`, `cmd_record` after `stop_recorder`, and `launch` when the
 app fails to start.
 

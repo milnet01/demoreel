@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: he\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 596152558f53e7e7\n"
+"X-Demoreel-Review: reviewed 47ccb25d065973ce\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: הטקסט {words} מוצג יחד עם {first} באותו מקום, ולאחד יש פס ולשני אין. לטקסטים שנערמים יחד יש פס לכולם או לאף אחד."
@@ -1813,3 +1813,6 @@ msgstr "הטקסט ארוך מכדי להעביר אותו. יש לקצר אות
 
 msgid "If no mail program opened, copy your words and send them to {email} yourself."
 msgstr "אם לא נפתחה תוכנת דואר, יש להעתיק את הטקסט ולשלוח אותו באופן עצמאי אל {email}."
+
+msgid "--app-log and -o both name {path}. Give the app's output a file of its own."
+msgstr "גם --app-log וגם -o מציינים את {path}. יש לתת לפלט של היישום קובץ משלו."

@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: zh_TW\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed f016847443b7d7cd\n"
+"X-Demoreel-Review: reviewed 46190f6de50b4cd1\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}：文字 {words} 與 {first} 同時顯示在同一位置，但一個有底色帶，另一個沒有。疊在一起的文字要嘛都有底色帶，要嘛都沒有。"
@@ -1807,3 +1807,6 @@ msgstr "內容太長，無法傳送。請縮短後繼續。"
 
 msgid "If no mail program opened, copy your words and send them to {email} yourself."
 msgstr "如果沒有開啟郵件程式，請複製您的文字，並自行傳送到 {email}。"
+
+msgid "--app-log and -o both name {path}. Give the app's output a file of its own."
+msgstr "--app-log 和 -o 都指向 {path}。請為應用程式的輸出另外指定一個檔案。"

@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: uk\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
-"X-Demoreel-Review: reviewed 902934c305c607bb\n"
+"X-Demoreel-Review: reviewed e606b7171018c560\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: текст {words} показано разом із {first} в одному місці, і один має смугу, а інший ні. Тексти в одній стопці мають смугу всі або жоден."
@@ -1819,3 +1819,6 @@ msgstr "Текст задовгий, щоб його передати. Скор�
 
 msgid "If no mail program opened, copy your words and send them to {email} yourself."
 msgstr "Якщо поштова програма не відкрилася, скопіюйте текст і надішліть його самостійно на адресу {email}."
+
+msgid "--app-log and -o both name {path}. Give the app's output a file of its own."
+msgstr "--app-log і -o вказують на той самий файл: {path}. Задайте для виводу програми окремий файл."

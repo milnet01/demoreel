@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ko\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 034aa6563b134bc0\n"
+"X-Demoreel-Review: reviewed 810f8368f05039bb\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: 텍스트 {words}이(가) {first}와(과) 같은 자리에 함께 표시되는데, 하나는 띠가 있고 다른 하나는 없습니다. 함께 쌓이는 텍스트는 모두 띠가 있거나 모두 없어야 합니다."
@@ -1807,3 +1807,6 @@ msgstr "너무 길어서 넘길 수 없습니다. 계속하려면 줄이십시�
 
 msgid "If no mail program opened, copy your words and send them to {email} yourself."
 msgstr "메일 프로그램이 열리지 않았으면 글을 복사하여 {email} 주소로 직접 보내십시오."
+
+msgid "--app-log and -o both name {path}. Give the app's output a file of its own."
+msgstr "--app-log와 -o가 모두 {path}을(를) 가리킵니다. 앱의 출력에는 별도의 파일을 지정하십시오."

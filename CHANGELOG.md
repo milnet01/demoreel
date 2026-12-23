@@ -61,6 +61,14 @@ The `[Unreleased]` block stays at the top, always, even when empty.
 
 - **A `type` step written in quotes is refused before the recording starts, and its text is not shown** (DEMO-0498)
 
+- **Recordings no longer hang or run on in the unusual cases** (DEMO-0499)
+  A step that points outside the picture, an `--app-log` pipe that nothing reads, and steps left over after the app has closed. A run started with `nohup` outlives its terminal, and an app's leftover programs can no longer reach your speakers.
+
+- **`--app-log` and `-o` naming one file is refused** (DEMO-0499)
+  The log emptied the last good video before the recording began.
+
+- **The window lists applications by their British, Canadian or other English names** (DEMO-0499)
+
 - **Smaller fixes to films** (DEMO-0498)
   A fade-out as long as its scene, a text or a sound at the very start of a slowed clip, and a file name starting with `~` no longer fail.
 

@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: pt_BR\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
-"X-Demoreel-Review: reviewed 8cb4f7d34f43f2d1\n"
+"X-Demoreel-Review: reviewed 55a2411a6509e5ae\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: o texto {words} está na tela com {first} no mesmo lugar, e um tem faixa e o outro não. Textos empilhados juntos têm todos faixa ou nenhum tem."
@@ -1813,3 +1813,6 @@ msgstr "É longo demais para passar adiante. Encurte para continuar."
 
 msgid "If no mail program opened, copy your words and send them to {email} yourself."
 msgstr "Se nenhum programa de e-mail abriu, copie o texto e envie você mesmo para {email}."
+
+msgid "--app-log and -o both name {path}. Give the app's output a file of its own."
+msgstr "--app-log e -o indicam o mesmo arquivo, {path}. Dê à saída do aplicativo um arquivo só dela."

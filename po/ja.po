@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ja\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 6d61b197730f6e5c\n"
+"X-Demoreel-Review: reviewed 7e0bf2f941fb3099\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: テキスト {words} は {first} と同時に同じ位置に表示されますが、一方には帯があり、もう一方にはありません。重ねて並べるテキストは、すべて帯ありか、すべて帯なしのどちらかでなければなりません。"
@@ -1807,3 +1807,6 @@ msgstr "長すぎて渡せません。続けるには短くしてください。
 
 msgid "If no mail program opened, copy your words and send them to {email} yourself."
 msgstr "メールソフトが開かなかった場合は、文章をコピーして、{email} にご自分で送ってください。"
+
+msgid "--app-log and -o both name {path}. Give the app's output a file of its own."
+msgstr "--app-log と -o がどちらも {path} を指しています。アプリの出力には別のファイルを指定してください。"

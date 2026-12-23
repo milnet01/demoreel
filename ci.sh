@@ -12869,6 +12869,73 @@ step "two clicks at one spot do not hang the run"
     echo "two clicks at one spot failed the run:" >&2; cat "$tmp/twoclicks.err" >&2; exit 1; }
 echo "two clicks and a move at one spot ran"
 
+step "a run goes on past what used to hang it, and stops where there is no more to film"
+# The pointer cannot reach a point outside the frame, and xdotool's own wait for
+# it had no end.
+./demoreel record -n "${GATE_RUN}main" -o "$tmp/outside.mp4" -d 1 -s 320x240 \
+    -a "move 900 900" -a "click 900 900" -- xclock >/dev/null 2>"$tmp/outside.err" || {
+    echo "a point outside the frame failed the run:" >&2; cat "$tmp/outside.err" >&2; exit 1; }
+# Steps left over when the app goes are not played to an empty screen.
+started=$SECONDS
+./demoreel record -n "${GATE_RUN}main" -o "$tmp/leftover.mp4" -d 0 -s 320x240 \
+    -a "wait 4" -a "wait 60" -a "wait 60" -- timeout 3 xclock >/dev/null 2>"$tmp/leftover.err" || {
+    echo "a run whose app closed during its steps failed:" >&2; cat "$tmp/leftover.err" >&2; exit 1; }
+[ $((SECONDS - started)) -lt 60 ] || {
+    echo "steps were played for $((SECONDS - started)) s after the app had gone" >&2; exit 1; }
+# A pipe that nothing reads ends the run, saying so; one read late is used.
+python3 - "$tmp" <<'PIPEPY'
+import os, signal, subprocess, sys, threading, time
+import importlib.machinery, importlib.util
+loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+d.DISPLAY_READY_TIMEOUT = 1
+pipe = os.path.join(sys.argv[1], "log.pipe")
+os.mkfifo(pipe)
+try:
+    d.open_app_log(pipe)
+    raise AssertionError("a pipe nothing reads was opened")
+except SystemExit:
+    pass
+got = []
+late = threading.Thread(target=lambda: (time.sleep(0.4), got.append(open(pipe, "rb").read())))
+late.start()
+with d.open_app_log(pipe) as log:
+    assert os.get_blocking(log.fileno())
+    log.write(b"said")
+late.join(10)
+assert got == [b"said"], got
+# The log naming the video's own file would empty the last good take.
+take = os.path.join(sys.argv[1], "take.mp4")
+with open(take, "wb") as file:
+    file.write(b"good")
+same = os.path.join(sys.argv[1], "same.mp4")
+os.link(take, same)
+for name in (take, same):
+    said = subprocess.run(["./demoreel", "record", "-o", take, "--app-log", name, "--", "true"],
+                          capture_output=True, text=True, timeout=60)
+    assert said.returncode == 1 and "--app-log and -o both name" in said.stderr, said
+    assert open(take, "rb").read() == b"good"
+# nohup asks for a run that outlives its terminal.
+was = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+d.take_signal(signal.SIGHUP, d._exit_on_signal)
+assert signal.getsignal(signal.SIGHUP) == signal.SIG_IGN
+signal.signal(signal.SIGHUP, signal.SIG_DFL)
+d.take_signal(signal.SIGHUP, d._exit_on_signal)
+assert signal.getsignal(signal.SIGHUP) is d._exit_on_signal
+signal.signal(signal.SIGHUP, was)
+# The private sink outlives every program that could still be playing into it.
+order = []
+d.end_process = lambda proc: order.append("app")
+d.end_server = lambda server: order.append("display")
+d.end_strays = lambda auth, sound: order.append("strays")
+from types import SimpleNamespace as Stub
+d.end_run(None, Stub(end=lambda: order.append("bus")), Stub(unload=lambda: order.append("sink")),
+          None, Stub(unlink=lambda missing_ok: None))
+assert order == ["app", "bus", "display", "strays", "sink"], order
+PIPEPY
+echo "a point outside the frame, leftover steps, a pipe, nohup and a stray's sound are each handled"
+
 step "a time in a step is one the clock can hold"
 # DEMO-0094. `drag` refused an endless time and `wait` and `hold` did not, so
 # `wait inf` passed "every step is readable" and raised OverflowError in the
@@ -15209,6 +15276,8 @@ loader = importlib.machinery.SourceFileLoader("demoreel", str(here / "demoreel")
 d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
 loader.exec_module(d)
 bad = 0
+# A menu entry may be named in English too, for one country or for all.
+assert d.chosen_languages({"LANG": "en_GB.UTF-8", "LANGUAGE": "en_GB:de"}, desktop=True) == ["en_GB", "en"]
 for env, want in (
         ({"LANGUAGE": "de:fr", "LANG": "es_ES.UTF-8"}, ["de", "fr"]),
         ({"LC_ALL": "C", "LANGUAGE": "de"}, []),
