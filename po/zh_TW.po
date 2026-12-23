@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: zh_TW\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 3c7be39e986878f9\n"
+"X-Demoreel-Review: reviewed 2a952249031aadaa\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}：文字 {words} 與 {first} 同時顯示在同一位置，但一個有底色帶，另一個沒有。疊在一起的文字要嘛都有底色帶，要嘛都沒有。"
@@ -1771,3 +1771,30 @@ msgstr "要錄影，請選擇一個應用程式或輸入它的指令。"
 
 msgid "No application matches."
 msgstr "沒有符合的應用程式。"
+
+msgid "Send an idea or a problem…"
+msgstr "傳送想法或問題…"
+
+msgid "Report this problem…"
+msgstr "回報此問題…"
+
+msgid "Send an idea or a problem"
+msgstr "傳送想法或問題"
+
+msgid "Your idea, or what went wrong:"
+msgstr "想法，或出了什麼問題："
+
+msgid "Sent with it. Delete anything you would rather not share:"
+msgstr "將一併傳送。請刪除不想分享的內容："
+
+msgid "Continue on GitHub"
+msgstr "在 GitHub 上繼續"
+
+msgid "This opens GitHub in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "這會在網頁瀏覽器中開啟 GitHub，您可以在那裡再讀一遍並送出。需要 GitHub 帳號，所有人都能看到該議題和您的使用者名稱。"
+
+msgid "This is too long to hand to GitHub. Shorten it to continue."
+msgstr "內容太長，無法傳給 GitHub。請縮短後繼續。"
+
+msgid "No web browser opened. Copy your words, and open {address} yourself."
+msgstr "沒有開啟網頁瀏覽器。請複製您的文字，並自行開啟 {address}。"

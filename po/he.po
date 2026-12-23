@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: he\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 65fde532cc5913b9\n"
+"X-Demoreel-Review: reviewed 6911d9c3137d2e88\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: הטקסט {words} מוצג יחד עם {first} באותו מקום, ולאחד יש פס ולשני אין. לטקסטים שנערמים יחד יש פס לכולם או לאף אחד."
@@ -1777,3 +1777,30 @@ msgstr "כדי להקליט, יש לבחור יישום או להקליד את �
 
 msgid "No application matches."
 msgstr "אין יישום תואם."
+
+msgid "Send an idea or a problem…"
+msgstr "שליחת רעיון או בעיה…"
+
+msgid "Report this problem…"
+msgstr "דיווח על הבעיה הזאת…"
+
+msgid "Send an idea or a problem"
+msgstr "שליחת רעיון או בעיה"
+
+msgid "Your idea, or what went wrong:"
+msgstr "הרעיון, או מה השתבש:"
+
+msgid "Sent with it. Delete anything you would rather not share:"
+msgstr "נשלח יחד עם זה. אפשר למחוק כל מה שלא רוצים לשתף:"
+
+msgid "Continue on GitHub"
+msgstr "המשך ב-GitHub"
+
+msgid "This opens GitHub in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "פעולה זו פותחת את GitHub בדפדפן, ושם אפשר לקרוא שוב ולשלוח. נדרש חשבון GitHub, וכולם יכולים לראות את הדיווח ואת שם המשתמש."
+
+msgid "This is too long to hand to GitHub. Shorten it to continue."
+msgstr "הטקסט ארוך מכדי להעביר אותו ל-GitHub. יש לקצר אותו כדי להמשיך."
+
+msgid "No web browser opened. Copy your words, and open {address} yourself."
+msgstr "לא נפתח דפדפן. יש להעתיק את הטקסט ולפתוח את {address} באופן עצמאי."

@@ -612,6 +612,9 @@ msgstr ""
 msgid "The same from the command line:"
 msgstr ""
 
+msgid "Send an idea or a problem…"
+msgstr ""
+
 msgid "To record, pick an application or type its command."
 msgstr ""
 
@@ -622,6 +625,9 @@ msgid "Stop"
 msgstr ""
 
 msgid "What went wrong"
+msgstr ""
+
+msgid "Report this problem…"
 msgstr ""
 
 msgid "The video:"
@@ -664,6 +670,27 @@ msgid "Choose a program file"
 msgstr ""
 
 msgid "Choose a folder"
+msgstr ""
+
+msgid "Send an idea or a problem"
+msgstr ""
+
+msgid "Your idea, or what went wrong:"
+msgstr ""
+
+msgid "Sent with it. Delete anything you would rather not share:"
+msgstr ""
+
+msgid "Continue on GitHub"
+msgstr ""
+
+msgid "This opens GitHub in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr ""
+
+msgid "This is too long to hand to GitHub. Shorten it to continue."
+msgstr ""
+
+msgid "No web browser opened. Copy your words, and open {address} yourself."
 msgstr ""
 
 msgid "Starting…"

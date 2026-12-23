@@ -205,6 +205,12 @@ command a person would type: `demoreel record`, the options, each step as
 `-a`, `--`, the app. A button copies it. It holds no folder: a person runs
 it from the folder the form names.
 
+**Send an idea or a problem** (DEMO-0276), last in the form, and **Report this
+problem**, shown with a run's error, open a dialog: what the person writes, and
+the version, the system and the error that would go with it, both to edit. Its
+button opens a new GitHub issue holding the two in the web browser. demoreel
+sends nothing itself (INV-18).
+
 **Stays on the command line:** `-o` as a file name, `-r`, `-n`, `--app-log`,
 `--settle`, `--startup-timeout`, `shot`, `check`, `stop` of another run, and
 the finishing commands.
@@ -469,6 +475,13 @@ fallback, which the person can type into the field.
   (DEMO-0490).
   *Breaks when:* a problem is shown in a label alone, or described on every
   letter.
+- **INV-18** — The link the report dialog opens holds what its two fields show
+  and nothing else, and opens only on its button. The home folder is shown as
+  `~`. Opening the link hands its text to GitHub, before the person sends the
+  issue there: so it is all shown first.
+  *Test:* `ci.sh` step `the window: an idea or a problem goes to GitHub as
+  shown` — the link is caught, not opened, and read back.
+  *Breaks when:* a detail is added to the link and not to the dialog.
 
 ## 6. Failure modes
 
@@ -502,7 +515,7 @@ fallback, which the person can type into the field.
 
 The steps INV-1 to INV-14 name are new `ci.sh` steps. INV-15's focus half is a
 `ci.sh` step DEMO-0090 added; its announcements were checked once, by hand.
-The steps of INV-9, INV-11, INV-12, and INV-14 to INV-17 build the window
+The steps of INV-9, INV-11, INV-12, and INV-14 to INV-18 build the window
 and need PySide6. Where it is missing, they skip and are counted on the gate's
 last line, as a step that could not run is now. A skip is not a pass. The
 other steps need no PySide6 and always run.
@@ -579,6 +592,7 @@ window whose Stop was not connected.
 | INV-15 | Partial: `ci.sh` step `the window: focus follows the run` checks where focus goes; the announcements, an AT-SPI listener run once by DEMO-0090 |
 | INV-16 | `ci.sh` step `the window: clicks for each common task` |
 | INV-17 | `ci.sh` step `the window: a screen reader is told what the form came to` |
+| INV-18 | `ci.sh` step `the window: an idea or a problem goes to GitHub as shown` |
 | § 4.6, no fixed sizes | **nothing** automatic — DEMO-0090's check by hand under the magnifier, 2026-11-18 |
 | § 4.5, no per-app knowledge | **nothing** — review; the window holds no app names to grep for |
 

@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: uk\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
-"X-Demoreel-Review: reviewed 125bf12bb519b9c2\n"
+"X-Demoreel-Review: reviewed a15cd80504b62c9e\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: текст {words} показано разом із {first} в одному місці, і один має смугу, а інший ні. Тексти в одній стопці мають смугу всі або жоден."
@@ -1783,3 +1783,30 @@ msgstr "Щоб записати відео, виберіть програму а
 
 msgid "No application matches."
 msgstr "Немає відповідних програм."
+
+msgid "Send an idea or a problem…"
+msgstr "Надіслати ідею або повідомити про проблему…"
+
+msgid "Report this problem…"
+msgstr "Повідомити про цю проблему…"
+
+msgid "Send an idea or a problem"
+msgstr "Надіслати ідею або повідомити про проблему"
+
+msgid "Your idea, or what went wrong:"
+msgstr "Ідея або опис того, що пішло не так:"
+
+msgid "Sent with it. Delete anything you would rather not share:"
+msgstr "Надсилається разом із цим. Видаліть усе, чим не хочете ділитися:"
+
+msgid "Continue on GitHub"
+msgstr "Продовжити на GitHub"
+
+msgid "This opens GitHub in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "У браузері відкриється GitHub, де можна все перечитати й надіслати. Потрібен обліковий запис GitHub; повідомлення та ім'я користувача бачать усі."
+
+msgid "This is too long to hand to GitHub. Shorten it to continue."
+msgstr "Текст задовгий, щоб передати його на GitHub. Скоротіть його, щоб продовжити."
+
+msgid "No web browser opened. Copy your words, and open {address} yourself."
+msgstr "Браузер не відкрився. Скопіюйте текст і відкрийте {address} самостійно."

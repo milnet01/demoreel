@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: fr\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
-"X-Demoreel-Review: reviewed 7a6382e58c765e42\n"
+"X-Demoreel-Review: reviewed c502499714a0703d\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where} : le texte {words} est à l'écran avec {first} au même endroit, et l'un a un bandeau et l'autre non. Des textes empilés ont tous un bandeau, ou aucun."
@@ -1777,3 +1777,30 @@ msgstr "Pour enregistrer, choisissez une application ou saisissez sa commande."
 
 msgid "No application matches."
 msgstr "Aucune application ne correspond."
+
+msgid "Send an idea or a problem…"
+msgstr "Envoyer une idée ou un problème…"
+
+msgid "Report this problem…"
+msgstr "Signaler ce problème…"
+
+msgid "Send an idea or a problem"
+msgstr "Envoyer une idée ou un problème"
+
+msgid "Your idea, or what went wrong:"
+msgstr "L'idée, ou ce qui n'a pas marché :"
+
+msgid "Sent with it. Delete anything you would rather not share:"
+msgstr "Envoyé avec. Supprimez ce que vous préférez ne pas partager :"
+
+msgid "Continue on GitHub"
+msgstr "Continuer sur GitHub"
+
+msgid "This opens GitHub in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "Ceci ouvre GitHub dans le navigateur web, où vous pouvez le relire et l'envoyer. Il faut un compte GitHub, et tout le monde peut voir le signalement et votre nom d'utilisateur."
+
+msgid "This is too long to hand to GitHub. Shorten it to continue."
+msgstr "C'est trop long pour être transmis à GitHub. Raccourcissez-le pour continuer."
+
+msgid "No web browser opened. Copy your words, and open {address} yourself."
+msgstr "Aucun navigateur web ne s'est ouvert. Copiez le texte et ouvrez {address} vous-même."

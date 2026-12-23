@@ -10759,6 +10759,7 @@ def check_plain(window):
 
 
 def check_pseudo(window):
+    window.report("")  # its texts are the window's children too
     texts = [w.text() for w in window.findChildren(QtWidgets.QLabel)]
     texts += [w.text() for w in window.findChildren(QtWidgets.QAbstractButton)]
     texts += [window.apps.item(i).text() for i in range(window.apps.count())
@@ -11040,6 +11041,78 @@ def check_described(window):
             bad.append(f"the list {name!r} has only a label, which Orca does not read")
 
 
+def check_report(window):
+    """DEMO-0276, INV-18: an idea or a problem opens a GitHub issue holding what
+    the dialog shows, only on its button, and the home folder is not named."""
+    import urllib.parse
+    opened, works = [], []
+
+    def open_link(link):
+        opened.append(link)
+        return bool(works)
+
+    window.open_link = open_link
+
+    def dialog():
+        settle(lambda: window.findChild(QtWidgets.QDialog) is not None, 5)
+        found = window.findChild(QtWidgets.QDialog)
+        words, details = found.findChildren(QtWidgets.QPlainTextEdit)
+        send = next(b for b in found.findChildren(QtWidgets.QPushButton) if "GitHub" in b.text())
+        return found, words, details, send
+
+    def gone():
+        QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
+        settle(lambda: window.findChild(QtWidgets.QDialog) is None, 5)
+        return window.findChild(QtWidgets.QDialog) is None
+
+    window.suggest.click()
+    found, words, details, send = dialog()
+    bad.extend(f"no accessible name in the report: {type(w).__name__}"
+               for w in controls(found, False) if not name_of(w).strip())
+    if details.toPlainText().split("\n")[0] != f"demoreel {d.__version__}":
+        bad.append(f"the details do not name the version: {details.toPlainText()!r}")
+    if send.isEnabled():
+        bad.append("an empty idea can be sent")
+    words.setPlainText("x" * d.NEW_ISSUE_MOST)
+    if send.isEnabled():
+        bad.append("an idea too long for a link can be sent")
+    words.setPlainText("  A shorter & better idea?\nWith a #second line, é.\n")
+    found.reject()
+    if opened or not gone():
+        bad.append(f"Cancel sent something, or left the dialog: {opened}")
+    # A failed run offers the report, with its error.
+    window.command.setText("xclock")
+    if window.report_error.isVisibleTo(window):
+        bad.append("Report this problem is offered before any")
+    run_with(window, os.environ["STANDIN_FAILS"])
+    if not window.report_error.isVisibleTo(window):
+        bad.append("a failed run does not offer to report it")
+    home = os.path.expanduser("~")
+    window.error.setPlainText(f"could not write {home}/Videos/a.mp4, nor {home}x/b")
+    window.report_error.click()
+    found, words, details, send = dialog()
+    if f"could not write ~/Videos/a.mp4, nor {home}x/b" not in details.toPlainText():
+        bad.append(f"the error came through as {details.toPlainText()!r}")
+    words.setPlainText("  A shorter & better idea?\nWith a #second line, é.\n")
+    details.setPlainText("only this")
+    send.click()
+    if window.findChild(QtWidgets.QDialog) is None or not any(
+            d.NEW_ISSUE in w.text() for w in found.findChildren(QtWidgets.QLabel)):
+        bad.append("with no browser, the words were lost or the address not given")
+    works.append(True)
+    send.click()
+    if len(opened) != 2 or not gone():
+        bad.append(f"the button opened {opened}, or left the dialog")
+    parts = urllib.parse.urlsplit(opened[-1])
+    asked = dict(urllib.parse.parse_qsl(parts.query, strict_parsing=True))
+    if (parts._replace(query="").geturl(), asked) != (d.NEW_ISSUE, {
+            "title": "A shorter & better idea?",
+            "body": "A shorter & better idea?\nWith a #second line, é.\n\n~~~~\nonly this\n~~~~\n"}):
+        bad.append(f"the issue would hold {asked} at {opened[-1]}")
+    if QtCore.QUrl.fromEncoded(opened[-1].encode()).toEncoded().data().decode() != opened[-1]:
+        bad.append("Qt changes the link on its way to the browser")
+
+
 def check_stop_fails(window):
     """DEMO-0384: a stop child that cannot start leaves Stop, and closing the
     window, working."""
@@ -11189,6 +11262,8 @@ def check(*_):
         check_focus(window)
     elif mode == "clicks":
         check_clicks(window)
+    elif mode == "report":
+        check_report(window)
     elif mode == "described":
         check_described(window)
     elif mode == "stopfails":
@@ -11396,6 +11471,16 @@ if [ -n "$have_pyside" ]; then
     echo "the search tells what it found, and each field why it cannot be used"
 else
     skipped "PySide6 cannot be imported, so nothing was told to a screen reader"
+fi
+
+step "the window: an idea or a problem goes to GitHub as shown"
+# DEMO-0276, DEMO-0086 INV-18. What a person reads in the dialog is all that the
+# link holds, and nothing opens but on its button. No browser is started here.
+if [ -n "$have_pyside" ]; then
+    window_check report ./demoreel LC_ALL=C.UTF-8 STANDIN_FAILS="$tmp/standin-fails.py"
+    echo "the link holds the two fields and no more, and Cancel opens nothing"
+else
+    skipped "PySide6 cannot be imported, so no report was written"
 fi
 
 step "the window: a run or a stop that goes wrong"

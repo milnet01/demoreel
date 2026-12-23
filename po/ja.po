@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ja\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 7ca7650d198630b7\n"
+"X-Demoreel-Review: reviewed 9ca3537741521403\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: テキスト {words} は {first} と同時に同じ位置に表示されますが、一方には帯があり、もう一方にはありません。重ねて並べるテキストは、すべて帯ありか、すべて帯なしのどちらかでなければなりません。"
@@ -1771,3 +1771,30 @@ msgstr "録画するには、アプリを選ぶか、そのコマンドを入力
 
 msgid "No application matches."
 msgstr "一致するアプリはありません。"
+
+msgid "Send an idea or a problem…"
+msgstr "アイデアや問題を送る…"
+
+msgid "Report this problem…"
+msgstr "この問題を報告…"
+
+msgid "Send an idea or a problem"
+msgstr "アイデアや問題を送る"
+
+msgid "Your idea, or what went wrong:"
+msgstr "アイデア、または起きた問題:"
+
+msgid "Sent with it. Delete anything you would rather not share:"
+msgstr "一緒に送られる内容です。共有したくないものは削除してください:"
+
+msgid "Continue on GitHub"
+msgstr "GitHub で続ける"
+
+msgid "This opens GitHub in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "ウェブブラウザーで GitHub が開き、もう一度読んでから送信できます。GitHub のアカウントが必要で、報告とユーザー名は誰でも見られます。"
+
+msgid "This is too long to hand to GitHub. Shorten it to continue."
+msgstr "長すぎて GitHub に渡せません。続けるには短くしてください。"
+
+msgid "No web browser opened. Copy your words, and open {address} yourself."
+msgstr "ウェブブラウザーが開きませんでした。文章をコピーして、{address} をご自分で開いてください。"

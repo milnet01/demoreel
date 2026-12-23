@@ -315,6 +315,12 @@ running programs. The window remembers nothing between launches, so keep that
 command to record the same way again. Errors read as the command line prints
 them.
 
+**Send an idea or a problem** opens a new issue on GitHub in your web browser,
+with your words, demoreel's version and your system filled in. After a recording
+that failed, **Report this problem** adds the error. You see all of it first and
+can delete any of it, and it is posted only when you send it on GitHub. You need
+a GitHub account, and the issue and your username are public.
+
 It needs PySide6 6.8 or later, the Qt toolkit for Python. Every other command
 runs without it. The Debian, Ubuntu, Fedora and openSUSE packages bring it,
 and every install, from source too, adds demoreel to your applications menu
