@@ -4535,6 +4535,7 @@ def window_class(QtCore, QtGui, QtWidgets):
             self.form, self.step_rows = form, (self.steps, self.step, moves)
 
             self.steps.currentRowChanged.connect(self.step_chosen)
+            self.steps.currentRowChanged.connect(self.form_changed)
             self.step.textChanged.connect(self.step_edited)
             self.remove_step.clicked.connect(self.delete_step)
             self.step_up.clicked.connect(lambda: self.shift_step(-1))
@@ -4635,10 +4636,15 @@ def window_class(QtCore, QtGui, QtWidgets):
             self.folder_problem.setVisible(bool(folder_problem))
             self.describe(self.folder, folder_problem or "")
             steps = self.step_list()
-            step_problem = next(filter(None, map(window_step_problem, steps)), None)
+            problems = list(map(window_step_problem, steps))
+            step_problem = next(filter(None, problems), None)
             self.step_problem.setText(step_problem or "")
             self.step_problem.setVisible(bool(step_problem))
-            self.describe(self.step, step_problem or "")
+            # On the field when it holds the step refused, else on the list.
+            shown = self.steps.currentRow()
+            own = problems[shown] if 0 <= shown < len(problems) else None
+            self.describe(self.step, own or "")
+            self.describe(self.steps, "" if own else step_problem or "")
             self.equivalent.setText(shlex.join(
                 ["demoreel", "record", *self.options(),
                  *(word for step in steps for word in ("-a", step)), "--", *argv])
@@ -5553,6 +5559,20 @@ def parse_script(text):
     return scenes, music
 
 
+def is_steady(stream, starts, container):
+    """Whether a frame's number gives its time exactly: every frame a whole
+    number of the file's ticks after the last, and the first where the file
+    starts. Only an .mp4 or .mov counts its rate from its frames; a .mkv states
+    the same two rates over a gap."""
+    if ("mp4" not in container.get("format_name", "").split(",")
+            or stream.get("r_frame_rate") != stream["avg_frame_rate"]
+            or not abs(starts[0] - starts[1]) < 0.001):
+        return False
+    step = 1 / (fractions.Fraction(stream["avg_frame_rate"])
+                * fractions.Fraction(stream["time_base"]))
+    return step.denominator == 1
+
+
 def probe(path, where):
     """What ffprobe says of a video or a picture: its size, frame rate, length
     and format. Dies if it cannot be read, naming the scene that asked."""
@@ -5562,7 +5582,7 @@ def probe(path, where):
         out = read_file_capped(
             ["ffprobe", "-v", "error", "-select_streams", "v:0",
              "-show_entries",
-             "stream=width,height,avg_frame_rate,r_frame_rate,start_time,nb_frames:"
+             "stream=width,height,avg_frame_rate,r_frame_rate,time_base,start_time,nb_frames:"
              "format=duration,format_name,start_time",
              "-of", "json", *probe_input(path)], CALL_TIMEOUT, path)
     except subprocess.TimeoutExpired:
@@ -5580,11 +5600,7 @@ def probe(path, where):
             raise ValueError
         return {"width": int(stream["width"]), "height": int(stream["height"]),
                 "rate": rate,
-                # Every frame is one step after the last, and the first is where
-                # the file starts, so a frame's number gives its time.
-                "steady": rate > 0
-                and stream.get("r_frame_rate") == stream.get("avg_frame_rate")
-                and abs(starts[0] - starts[1]) < 0.001,
+                "steady": rate > 0 and is_steady(stream, starts, info["format"]),
                 # None when the file's index does not say, as a .mkv's does not.
                 "frames": int(frames) if str(frames := stream.get("nb_frames")).isdecimal()
                 else None,
@@ -6942,13 +6958,15 @@ def plan_music(music):
 
 
 def clip_input(scene, late=0.0):
-    """The ffmpeg input that reads a clip scene's part of its file, from `late`
-    seconds into it. The picture and the sound read it alike, so they start
-    together."""
-    inputs = ["-ss", f"{scene.seek + late:.6f}"]
+    """The ffmpeg input that reads a clip scene's part of its file, from the
+    frame `late` seconds into it. The picture and the sound read it alike, so
+    they start together."""
+    # Half a frame early, as check_scene's seek is, so rounding loses no frame.
+    seek = scene.start + late - 0.5 / scene.info["rate"] if late else scene.seek
+    inputs = ["-ss", f"{seek:.6f}"]
     read = scene.read_sound if keeps_sound(scene) else scene.read
     if read is not None:
-        inputs += ["-t", f"{read - late:.6f}"]
+        inputs += ["-t", f"{read - (seek - scene.seek):.6f}"]
     return [*inputs, *media_input(scene.path)]
 
 
@@ -6993,9 +7011,9 @@ def scene_graph(scene, length, number, first_input, width, height, rate, skip=0)
     if scene.kind == "clip":
         late = late_start(scene, skip, rate) if skip else 0.0
         inputs = clip_input(scene, late)
-        # Reading starts half a frame early (check_scene), and that is no part
-        # of a time in the scene.
-        since = f"PTS+{late - (scene.start - scene.seek):.6f}/TB" if skip else "PTS-STARTPTS"
+        # Whole ticks, as the scene drawn whole has: one tick out, and fps takes
+        # the frame beside where two of the clip's fall on one of the film's.
+        since = "PTS-STARTPTS" + (f"+round({late:.9f}/TB)" if skip else "")
         pts = since if scene.speed == 1 else f"({since})/{scene.speed:.9g}"
         rings, head = ring_graph(scene, number, f"[{first_input}:v]setpts={pts}", rate)
         if skip:
@@ -7419,7 +7437,7 @@ def zoom_filters(scene, w, h, rate, skip=0):
     return (f"scale={2 * w}:{2 * h},zoompan=z='{z}':d=1:fps={rate_text(rate)}:"
             f"s={w}x{h}:x='max(0,min(iw-iw/zoom,{px:.3f}-iw/zoom/2))':"
             f"y='max(0,min(ih-ih/zoom,{py:.3f}-ih/zoom/2))'"
-            + (f",setpts=(N+{skip})/(({rate_text(rate)})*TB)" if skip else ""))
+            + (f",setpts=round((N+{skip})/(({rate_text(rate)})*TB))" if skip else ""))
 
 
 # A revealed picture starts at this share of its size (DEMO-0185, after the
@@ -8263,7 +8281,7 @@ def grab_frames(path, frames, step, look, labels, workdir):
     try:
         took = read_file_capped(
             ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", *media_input(path),
-             "-map", "0:v:0", "-vf", f"select='{select}',{look},{own}", "-fps_mode", "passthrough",
+             "-vf", f"select='{select}',{look},{own}", "-fps_mode", "passthrough",
              "-frames:v", str(len(frames)), "-start_number", "0",
              "-y", str(workdir / "pass%03d.png")],
             6 * CALL_TIMEOUT, path)

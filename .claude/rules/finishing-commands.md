@@ -25,8 +25,9 @@ stop agreeing.
 - **A crossfade over a join is drawn in the later piece.** That piece starts
   with the last frames of the scene before, from where the crossfade begins,
   and the earlier piece stops there. A clip is read and drawn only from there
-  (`late_start`), so an effect that counts frames (`n`, `on`) must add `skip`,
-  or it starts over in the crossfade. `ci.sh` compares the two ways of drawing.
+  where `late_start` allows it: not with a ring or a hold, nor from a file whose
+  frames `is_steady` cannot place exactly. So an effect that counts frames
+  (`n`, `on`) must add `skip`, or it starts over in the crossfade. `ci.sh` compares the two ways of drawing.
 - **A zoom scales its whole clip to twice the size, the still part included.**
   Scaling the part before the zoom once is about a fifth cheaper, but small text
   is then sharp until the zoom starts and softens on that frame: up to 64 levels

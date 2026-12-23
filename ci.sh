@@ -4723,15 +4723,41 @@ sys.argv = ["demoreel", *sys.argv[3:]]
 d.main()
 sys.exit(0 if whole or sum(1 for s in given if s) >= 2 else "no scene was drawn from late on")
 TAILPY
-    for way in whole late; do
-        rc=0
-        ( cd "$ft" && python3 tails.py "$DR" "$way" edit pc4.txt -o "$ft/out/pc4-$way.mp4" ) \
-            >"$fo" 2>"$fe" || rc=$?
-        expect_ok "crossfades over joins, the scene before drawn $way"
-        ff -i "$ft/out/pc4-$way.mp4" -f framemd5 "$ft/pc4-$way.md5"
+    # Two of a clip's frames to one of the film's: every other one falls halfway,
+    # so a clip timed one tick out shows the frame beside.
+    ff -f lavfi -i testsrc2=s=160x120:r=60:d=4 -pix_fmt yuv420p "$ft/sixty.mp4"
+    cat > "$ft/pc5.txt" <<'TAILS'
+clip sixty.mp4 to 0.5
+clip sixty.mp4 to 0.5
+clip sixty.mp4 from 1 to 3
+clip sixty.mp4 to 1 crossfade 0.5
+clip sixty.mp4 to 0.5
+clip sixty.mp4 from 1 to 4 speed 2
+clip sixty.mp4 to 1 crossfade 0.5
+TAILS
+    for f in pc4:10 pc5:30; do
+        rate=${f#*:} f=${f%:*}
+        for way in whole late; do
+            rc=0
+            ( cd "$ft" && python3 tails.py "$DR" "$way" edit "$f.txt" -r "$rate" \
+                -o "$ft/out/$f-$way.mp4" ) >"$fo" 2>"$fe" || rc=$?
+            expect_ok "$f: crossfades over joins, the scene before drawn $way"
+            ff -i "$ft/out/$f-$way.mp4" -f framemd5 "$ft/$f-$way.md5"
+        done
+        cmp -s "$ft/$f-whole.md5" "$ft/$f-late.md5" \
+            || fail "$f: a scene drawn from its crossfade on has other frames than the scene drawn whole"
     done
-    cmp -s "$ft/pc4-whole.md5" "$ft/pc4-late.md5" \
-        || fail "a scene drawn from its crossfade on has other frames than the scene drawn whole"
+    # A .mkv states a steady rate over a gap, where a frame's number is not its time.
+    ff -f lavfi -i testsrc2=s=160x120:r=50:d=3 -vf "select='not(between(n,60,90))'" \
+        -fps_mode passthrough -pix_fmt yuv420p "$ft/gap.mkv"
+    python3 - "$DR" "$ft/sixty.mp4" "$ft/gap.mkv" <<'STEADYPY' || fail "which clips are steady"
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("demoreel", sys.argv[1])
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+got = [d.probe(path, "line 1")["steady"] for path in sys.argv[2:]]
+sys.exit(None if got == [True, False] else f"steady: {got}, not [True, False]")
+STEADYPY
     # A piece short of its frames fails the run, whatever ffmpeg's exit status
     # says, and a failed run leaves no piece behind.
     sed 's/^d.PIECE_SCENES = 1000$/d.stored_frames = lambda path: 1/' \
@@ -11004,6 +11030,11 @@ def check_described(window):
     told(window.step, window.step_problem.text(), "with a step record refuses")
     if not window.step.accessibleDescription():
         bad.append("a step record refuses has nothing said of it")
+    add_step(window, "wait 2")
+    told(window.steps, window.step_problem.text(), "with a good step chosen beside a refused one")
+    told(window.step, "", "with a good step chosen beside a refused one")
+    window.steps.setCurrentRow(0)
+    told(window.step, window.step_problem.text(), "back on the refused step")
     for shown, name in ((window.apps, "Installed applications:"), (window.steps, "Scripted steps:")):
         if shown.accessibleName() != name:
             bad.append(f"the list {name!r} has only a label, which Orca does not read")
