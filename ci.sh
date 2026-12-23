@@ -10111,6 +10111,84 @@ if not stutter < demoreel.CHANGED_NOTE_BELOW <= smooth:
 CHANGEDPY
 echo "the stutter measure separates the two"
 
+# The busiest card's load in percent, where the driver reports one (amdgpu
+# does). Nothing where none does.
+gpu_load() {
+    cat /sys/class/drm/card*/device/gpu_busy_percent 2>/dev/null | sort -n | tail -n 1 || true
+}
+# True while another program keeps the card near full load. Asked when no run of
+# ours is on it, over a second, since the figure jumps about.
+gpu_card_busy() {
+    local load
+    for _ in 1 2 3 4 5; do
+        load=$(gpu_load)
+        [ "${load:-0}" -lt 90 ] || return 0
+        sleep 0.2
+    done
+    return 1
+}
+# True when the run that wrote this file ended on the private display or its
+# recorder not answering in time, and the card is busy, which can cause that.
+gpu_stalled() {  # ERRFILE
+    grep -qE 'stopped answering|GPU display did not (start|lock)|wf-recorder could not start' "$1" \
+        && gpu_card_busy
+}
+# DEMO-0496. Run a command that records on --gpu, its messages into ERRFILE, and
+# hand back its exit status. A run that stalled on a busy card is made again, up
+# to three in all; on a free card it fails at once, and so does a command with
+# no --gpu among its arguments. gpu_elapsed is the last try's seconds.
+gpu_run() {  # ERRFILE COMMAND...
+    local err=$1 try status started; shift
+    for try in 1 2 3; do
+        status=0; started=$SECONDS
+        "$@" >/dev/null 2>"$err" || status=$?
+        gpu_elapsed=$((SECONDS - started))
+        case " $* " in *" --gpu "*) ;; *) return "$status" ;; esac
+        if [ "$status" = 0 ] || [ "$try" = 3 ] || ! gpu_stalled "$err"; then
+            return "$status"
+        fi
+        echo "try $try of 3: the display did not answer in time, and the card is busy elsewhere"
+    done
+}
+
+step "a --gpu run that stalls is made again only while the card is busy"
+# Stand-ins for the card's load and for demoreel, so this needs no card.
+gpu_tries() {  # LOAD GOOD_TRY MESSAGE [FLAG]: prints the exit status and the tries made
+    (
+        card=$1 good=$2 message=$3; shift 3
+        gpu_load() { echo "$card"; }
+        : >"$tmp/gputries"
+        # shellcheck disable=SC2317,SC2329  # gpu_run calls it by name
+        stand_in() {
+            echo x >>"$tmp/gputries"
+            [ "$(wc -l <"$tmp/gputries")" -lt "$good" ] || return 0
+            echo "$message" >&2; return 7
+        }
+        status=0
+        gpu_run "$tmp/gputries.err" stand_in "$@" >/dev/null || status=$?
+        echo "$status after $(wc -l <"$tmp/gputries")"
+    )
+}
+gpu_hung="demoreel: the private display :5 stopped answering: \`xdotool search\` did not return within 10s."
+while IFS='|' read -r want load good message flag; do
+    got=$(gpu_tries "$load" "$good" "$message" ${flag:+"$flag"})
+    [ "$got" = "$want" ] || {
+        echo "card at '$load'%, good on try $good, '$message' $flag: got $got, not $want" >&2; exit 1; }
+done <<TRIES
+0 after 2|99|2|$gpu_hung|--gpu
+7 after 3|99|9|$gpu_hung|--gpu
+7 after 1|20|2|$gpu_hung|--gpu
+7 after 1||2|$gpu_hung|--gpu
+7 after 1|99|2|demoreel: the app exited with status 3|--gpu
+7 after 1|99|2|$gpu_hung|
+TRIES
+# The words gpu_stalled looks for are demoreel's own.
+for words in 'stopped answering' 'GPU display did not start' 'GPU display did not lock' 'wf-recorder could not start'; do
+    grep -qF "$words" demoreel || {
+        echo "demoreel no longer says '$words', which gpu_stalled looks for" >&2; exit 1; }
+done
+echo "again on a busy card, at most 3 times; once on a free card, on another failure and without --gpu"
+
 step "the --gpu backend records an app that needs the card"
 # DEMO-0006. Xvfb has no DRI, so a GPU app records black on it whatever flags it
 # is given; --gpu puts a real Xwayland on a headless cage compositor instead.
@@ -10146,14 +10224,11 @@ else
     # burst of work can stutter vkcube for real, and the note is then right, so a
     # note is recorded again: a wrong measure draws it every time (DEMO-0494).
     for gpu_try in 1 2 3; do
-        # The busiest card's load just before the run, where the driver reports
-        # one (amdgpu does). Unknown reads as 0.
-        gpu_busy=$(cat /sys/class/drm/card*/device/gpu_busy_percent 2>/dev/null \
-            | sort -n | tail -n 1)
-        gpu_started=$SECONDS
-        ./demoreel record --gpu -n "${GATE_RUN}gpu" -o "$tmp/gpu.mp4" -d 3 -s 640x480 \
-            -- vkcube >/dev/null 2>"$tmp/gpu.err" || { cat "$tmp/gpu.err" >&2; exit 1; }
-        gpu_elapsed=$((SECONDS - gpu_started))
+        # The load just before the run. Unknown reads as 0.
+        gpu_busy=$(gpu_load)
+        gpu_run "$tmp/gpu.err" \
+            ./demoreel record --gpu -n "${GATE_RUN}gpu" -o "$tmp/gpu.mp4" -d 3 -s 640x480 \
+            -- vkcube || { cat "$tmp/gpu.err" >&2; exit 1; }
         grep -q "frames in the middle" "$tmp/gpu.err" || break
         # A card kept near full load stutters vkcube each time (DEMO-0366).
         if [ "${gpu_busy:-0}" -ge 90 ]; then
@@ -10176,13 +10251,16 @@ else
     # recording succeeded, took 24 seconds instead of 4, and framed the window
     # at its own size. Measured after that fix, a -d 3 run of vkcube takes about
     # 4 seconds; the bound separates that from a 20 second timeout without
-    # pinning the setup cost.
-    [ "$gpu_elapsed" -lt 12 ] || {
+    # pinning the setup cost. A card busy elsewhere takes as long (DEMO-0496).
+    if [ "$gpu_elapsed" -lt 12 ]; then
+        echo "vkcube is in the frame, and the window was found in ${gpu_elapsed}s"
+    elif [ "${gpu_busy:-0}" -ge 90 ] || gpu_card_busy; then
+        skipped "the card is busy elsewhere, so a -d 3 --gpu run taking ${gpu_elapsed}s proves nothing"
+    else
         echo "a -d 3 --gpu run took ${gpu_elapsed}s, which is startup-timeout" >&2
         echo "shaped: the window search is probably not finding vkcube." >&2
         exit 1
-    }
-    echo "vkcube is in the frame, and the window was found in ${gpu_elapsed}s"
+    fi
     # DEMO-0111. record --gpu records the compositor's picture, which never has
     # the pointer in it, so --cursor must be refused rather than ignored.
     if ./demoreel record --gpu --cursor -n "${GATE_RUN}gpu" -o "$tmp/gpucur.mp4" -d 1 \
@@ -10197,8 +10275,8 @@ else
     # logind's folder for its own files, and cage and wf-recorder must be told
     # it too: without it wlroots has nowhere to make its socket.
     if [ -d "/run/user/$(id -u)" ] && [ -O "/run/user/$(id -u)" ]; then
-        env -u XDG_RUNTIME_DIR ./demoreel record --gpu -n "${GATE_RUN}gpu" \
-            -o "$tmp/gpunorun.mp4" -d 2 -s 320x240 -- vkcube >/dev/null 2>"$tmp/gpunorun.err" || {
+        gpu_run "$tmp/gpunorun.err" env -u XDG_RUNTIME_DIR ./demoreel record --gpu -n "${GATE_RUN}gpu" \
+            -o "$tmp/gpunorun.mp4" -d 2 -s 320x240 -- vkcube || {
             cat "$tmp/gpunorun.err" >&2
             echo "record --gpu failed with XDG_RUNTIME_DIR unset" >&2; exit 1; }
         assert_frame_drawn "$tmp/gpunorun.mp4" 15 "vkcube never reached the frame on --gpu with XDG_RUNTIME_DIR unset"
@@ -10208,9 +10286,9 @@ else
     fi
     # DEMO-0110. A blank --gpu run was told to "record it with --gpu instead".
     # Its advice must fit the backend that ran.
-    if ./demoreel record --gpu -n "${GATE_RUN}gpu" -o "$tmp/gpublank.mp4" -d 2 \
-            -s 320x240 --startup-timeout 1 -- sleep 10 \
-            >/dev/null 2>"$tmp/gpublank.err"; then
+    if gpu_run "$tmp/gpublank.err" \
+            ./demoreel record --gpu -n "${GATE_RUN}gpu" -o "$tmp/gpublank.mp4" -d 2 \
+            -s 320x240 --startup-timeout 1 -- sleep 10; then
         echo "a blank --gpu recording was accepted" >&2; exit 1
     fi
     if grep -q "record it with --gpu instead" "$tmp/gpublank.err" \
@@ -13184,8 +13262,8 @@ for backend in "${finish_backends[@]}"; do
     ffmpeg -nostdin -y -v error -f lavfi -i testsrc=d=1 -c:v libx264 "$stale"
     stale_sum=$(sha256sum <"$stale")
     set +e
-    ./demoreel record "${flags[@]}" -n "${GATE_RUN}stale" -o "$tmp/stale.mp4" -s 320x240 -- sh -c 'exit 3' \
-        >/dev/null 2>"$tmp/stale.err"
+    gpu_run "$tmp/stale.err" \
+        ./demoreel record "${flags[@]}" -n "${GATE_RUN}stale" -o "$tmp/stale.mp4" -s 320x240 -- sh -c 'exit 3'
     stale_status=$?
     set -e
     [ "$stale_status" -ne 0 ] && [ ! -e "$tmp/stale.mp4" ] || {
@@ -13200,8 +13278,8 @@ for backend in "${finish_backends[@]}"; do
     }
     head -c 5000 /dev/urandom >"$stale"
     set +e
-    ./demoreel record "${flags[@]}" -n "${GATE_RUN}stale" -o "$tmp/stale.mp4" -s 320x240 -- sh -c 'exit 3' \
-        >/dev/null 2>"$tmp/stale.err"
+    gpu_run "$tmp/stale.err" \
+        ./demoreel record "${flags[@]}" -n "${GATE_RUN}stale" -o "$tmp/stale.mp4" -s 320x240 -- sh -c 'exit 3'
     set -e
     grep -q 'exited with status 3' "$tmp/stale.err" || {
         echo "$backend: an unfinishable part file replaced the app's failure:" >&2
@@ -13220,11 +13298,15 @@ SHIM
     chmod +x "$tmp/noremux/ffmpeg"
     shim=$PATH
     [ "$backend" = default ] || shim="$tmp/noremux:$PATH"
-    rm -rf "$tmp/midway"
-    mkdir -p "$tmp/midway"
+    # A new folder for each try: a stalled run may leave its own part in it.
+    midway_take() {
+        rm -rf "$tmp/midway"
+        mkdir -p "$tmp/midway"
+        PATH="$shim" ./demoreel record "$@" -n "${GATE_RUN}stale" -o "$tmp/midway/take.mp4" -s 320x240 \
+            -a 'key Bogus_Key' -- xclock
+    }
     set +e
-    PATH="$shim" ./demoreel record "${flags[@]}" -n "${GATE_RUN}stale" -o "$tmp/midway/take.mp4" -s 320x240 \
-        -a 'key Bogus_Key' -- xclock >/dev/null 2>"$tmp/midway.err"
+    gpu_run "$tmp/midway.err" midway_take "${flags[@]}"
     midway_status=$?
     set -e
     [ "$midway_status" -ne 0 ] \
@@ -13683,18 +13765,29 @@ lock_check() {
                   exec xclock' sh "$tmp/$name" \
         >/dev/null 2>"$tmp/$name.err" &
     local rec=$! disp=""
-    for _ in $(seq 1 100); do
+    # Longer than a slow start takes, and over as soon as the run is.
+    for _ in $(seq 1 200); do
         # sed, not grep: this script runs under pipefail, and grep exits 1 when
         # it matches nothing, which kills the run silently while we are still
         # waiting for the line to appear. sed exits 0 either way.
         disp=$(sed -n 's/.*recording \(:[0-9][0-9]*\).*/\1/p' "$tmp/$name.err" | head -1)
         [ -n "$disp" ] && break
+        kill -0 "$rec" 2>/dev/null || break
         sleep 0.2
     done
     if [ -z "$disp" ]; then
         # Stop the run before failing, or it outlives the gate holding a display,
         # and the next run refuses the name it is still using.
         ./demoreel stop "$name" >/dev/null 2>&1 || kill "$rec" 2>/dev/null || true
+        # DEMO-0496, as gpu_run does for a run in the foreground.
+        if [ "${1:-}" = --gpu ] && [ "${lock_try:-1}" -lt 3 ]; then
+            wait "$rec" || true
+            if gpu_stalled "$tmp/$name.err"; then
+                echo "try ${lock_try:-1} of 3: the display did not answer in time, and the card is busy elsewhere"
+                lock_try=$((${lock_try:-1} + 1)) lock_check "$name" "$@"
+                return
+            fi
+        fi
         echo "$name: the run never reported its display:" >&2
         cat "$tmp/$name.err" >&2
         exit 1
