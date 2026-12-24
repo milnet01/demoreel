@@ -9182,6 +9182,9 @@ Claude Code can use them before the editor's window exists.
   run. --summary can report a pass after the Ubuntu leg failed. An interrupted
   packages step leaves containers. The cache's lock is pruned with it. A failed
   manifest write in install.sh empties the list --uninstall reads.
+  Fixed, all but one: --github-mode still misses code in a cancelled
+  run. GitHub names only the last push, so a fix must ask it which
+  commit last passed.
   **Layman:** Our own checks and the installer are harder to fool.
   Kind: fix.
   Source: review-code-2026-12-23.
