@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=504 -->
+<!-- ants-roadmap-id-high-water: DEMO=505 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -8543,85 +8543,6 @@ is a front-end to the same recording engine, not a second one.
   Kind: ux.
   Source: user-request-2026-10-08.
 
-- 📋 [DEMO-0201] **On record --gpu --audio, the sound lands 50-130 ms after the picture.**
-  Measured 2026-10-14 with the gate's flash-and-beep app (ci.sh step
-  "--audio keeps sound and picture in step"), four runs each, at load
-  15-19 on 12 CPUs: --gpu put the beep 132, 50, 121 and 61 ms after the
-  flash; the default backend, run straight after, 32, 4, 17 and 47 ms.
-  The sound is late every time on --gpu. start_wf_recorder passes
-  --audio to wf-recorder and has no counterpart to start_ffmpeg's
-  late-start correction (DEMO-0169); where the offset comes from is not
-  yet known. The gate's sync step runs on the default backend only.
-  Fix the offset, then give the step a --gpu run where --gpu is ready.
-  Spec: DEMO-0106 section 13 names the fallback, ffmpeg recording the
-  monitor beside wf-recorder and shifting by the two start times.
-  Progress (2026-10-14): the cause is in wf-recorder, not demoreel.
-  PulseReader::init reads the clock that dates sample zero after
-  pa_simple_new returns, and capture has begun inside that call. The
-  ffmpeg-beside-wf-recorder fallback was built as a prototype and measured
-  worse; upstream's wf-recorder pull request 353 measured no better.
-  DEMO-0106 section 13 holds the numbers. demoreel builds nothing for it.
-  This machine's hand-built wf-recorder now reads the clock before
-  connecting (patch clock-before-connect.diff in its build folder). The
-  item stays open until a wf-recorder release fixes it; then give the
-  gate's sync step a --gpu run.
-  Open (2026-10-14), waiting on the user: post the drafted comment on
-  wf-recorder pull request 353
-  (/mnt/Emulators/.claude/Scratchpad/demoreel/demo-0201/pr353-comment.md), or open a
-  one-line pull request of our own instead. Recommended: the comment.
-  Nothing is posted without the user's word. The user asked whether to
-  build our own wf-recorder; recommended against (a compiled fork per
-  distro, tracking ffmpeg's API, for about 15-20 ms), unless upstream
-  stays unmerged for months, and then asking distros to carry the patch
-  first. The user has not decided.
-  Progress (2026-10-15): the user chose to post the measurements on
-  wf-recorder pull request 353 rather than open a separate one. Posted:
-  https://github.com/ammen99/wf-recorder/pull/353#issuecomment-6186368958
-  2026-11-09, measured with the gate's flash-and-beep step on --gpu, six
-  interleaved rounds per case (raw:
-  /mnt/Emulators/.claude/Scratchpad/demoreel/demo-0201/results-2026-11-09.txt).
-  clock-before-connect.diff is the whole fix; the 15-20 ms figure came
-  from light load. Light load (2-4): patched mean +1 ms, Xvfb -25 ms.
-  Load 3-11 on four cores: patched +7 ms (-3 to 18), the clock read
-  after connecting +49 ms (23 to 89), Xvfb +3 ms. pa_simple_new took
-  17-21 ms light and 22-50 ms loaded, and the old read adds it to the
-  offset. Ruled out: dating sample zero at the first read (+21, +33 ms),
-  wf-recorder's PipeWire backend (+18, +27 ms, up to 49). The video path
-  is not the cause. Not yet tested: the PipeWire server itself under
-  load. Left: send the patch and the table upstream (the user's call),
-  and correct start_wf_recorder's docstring and DEMO-0106 section 13,
-  which still say the patch saves only 15-20 ms.
-  2026-11-09: the user chose our own pull request. Opened
-  https://github.com/ammen99/wf-recorder/pull/358 from the fork
-  milnet01/wf-recorder, branch fix-audio-clock-before-connect (3ca42e6,
-  the patch alone on master c5de474; it compiles there). Close this item
-  once a wf-recorder release carries the fix, and give the gate's sync
-  step a --gpu run then.
-  2026-11-11: start_wf_recorder's docstring and DEMO-0106 section 13 now
-  carry the 2026-11-09 measurement (the patch is the whole fix). Scratch
-  moved to /mnt/Emulators/.claude/Scratchpad/demoreel/.
-  **Layman:** On a 3D app recorded with its sound, the sound comes a little after the picture, enough to notice on a click or a footstep.
-  Kind: fix.
-  Source: in-session-2026-10-14 DEMO-0196.
-  Lanes: record, gpu.
-
-- 📋 [DEMO-0195] **Point openSUSE codec advice at OneUp and Groundwork once OneUp's codec action ships.**
-  The user asked (2026-10-13) that OneUp and Groundwork cater for
-  Packman's libavcodec with libx264, which record --gpu needs on
-  openSUSE (DEMO-0174). Groundwork already does: its Media codecs item
-  installs Packman's libavcodec, and Packman's priority 90 makes a later
-  install come from Packman too (its session, 2026-10-13; not measured on
-  a fresh system). OneUp's one-click Packman codec action is ONEUP-0274,
-  planned for OneUp 2.1; the OneUp session will say when it is released.
-  Then: README § Install's openSUSE codec lines and the 16 quick-start
-  pages name OneUp and Groundwork beside the commands, and check's
-  packman_advice may name them too. Keep the commands: they serve anyone
-  using neither tool. Not before ONEUP-0274 ships.
-  Dependencies: ONEUP-0274.
-  **Layman:** On openSUSE, demoreel's install notes will name the user's own update tools for getting video codecs.
-  Kind: doc.
-  Source: user-request-2026-10-13.
-
 - ✅ [DEMO-0253] **The recording window opens fast, never freezes while ffmpeg works, and uses almost no CPU when idle.**
   Long work runs outside the window's own thread. Measure start-up
   time, idle CPU and memory against 1.0.0's baselines.
@@ -8792,8 +8713,9 @@ is a front-end to the same recording engine, not a second one.
   README § In plain words ends with a paragraph naming what 1.0.0 lacks,
   added 2026-12-22 because main's README describes 1.1.0. It is false from the
   moment 1.1.0 is out: remove it in the release commit.
-  Waiting-on: user (May 1.1.0 be released, with DEMO-0195 and DEMO-0201 moved to
-  1.2.0? Recommendation: yes. Both wait on another project's release., 2026-12-23)
+  The user said yes on 2026-12-24: release 1.1.0 once DEMO-0501 is fixed,
+  DEMO-0504's review of the tests is done and the full gate passes. DEMO-0195
+  and DEMO-0201 moved to 1.2.0.
   **Layman:** The page tells readers which features are not out yet; that note must go when they are.
   Kind: doc.
   Source: in-session-2026-12-22.
@@ -8918,57 +8840,27 @@ is a front-end to the same recording engine, not a second one.
   Source: review-code-2026-12-23.
   Priority: 1 — It loses recordings and shows wrong pictures, so 1.1.0 should not ship without it.
 
-- 📋 [DEMO-0499] **Record and shot survive the unusual cases the review found.**
-  An --app-log that names the -o file empties the last good take (the fix is
-  written and waits for its message's translations). A named pipe with no
-  reader hangs the run. A point outside the frame reads as a dead display. A
-  -d 0 run goes on with its steps after the app closed. A recorder that fails
-  at the end passes with a cut .mkv. --gpu -r 1 fails its end check. The raw
-  frame queue can take 6-8 GB. pactl shares the terminal's Ctrl+C. Strays
-  that start again, or whose environment cannot be read, are left. The sink is
-  unloaded before strays end. nohup is undone, and stdout may not write every
-  path. A run begun while logged out is not found after login.
-  Waiting-on: user (Should -o refuse an ending ffmpeg cannot write, and keep
-  .mkv? Recommendation: yes, before the app starts, 2026-12-24).
-  Fixed so far, in the commit naming this item: the --app-log clash, the
-  pipe, a point outside the frame, leftover steps, pactl and Ctrl+C, the
-  order of the sink and the strays, and nohup. DEMO-0501's English names
-  went with it.
-  **Layman:** Recording copes with odd cases, such as a step that clicks outside the picture, instead of failing or hanging.
-  Kind: fix.
-  Source: review-code-2026-12-23.
-  Priority: 2 — Each spoils or loses a recording, but only in an unusual case.
-
-- 📋 [DEMO-0500] **Films and stills handle the edge cases the review found.**
-  A clip from a file of uneven frames starts on the average rate's frame, and
-  a long pause before stored-ahead frames is misread. Non-square pixels are
-  stretched. A held clip can plan a frame too many at another rate. Slices are
-  compared by a length that includes sound. "from" at the file's end fails in
-  ffmpeg. A slow GIF pops in on reveal. Music in .mkv may not repeat, and loud
-  float music can play above -1 dB. About 95 rings, 450 captions or a long
-  sound graph pass the kernel's argument limit. A piece's time limit ignores
-  frames drawn for a crossfade. Silence before a sound is held in memory. A
-  font collection or variable font is drawn in its first face. A placed text's
-  outline can be cut off. motion loses thousandths past 1000 s.
-  Fixed so far: music and slices in a .mkv, and a clip from its file's
-  end.
-  **Layman:** Some unusual films no longer fail or come out slightly wrong.
-  Kind: fix.
-  Source: review-code-2026-12-23.
-  Priority: 2 — Each fails or spoils a film someone could reasonably ask for.
-
 - 📋 [DEMO-0501] **The window tells the user why it cannot record, and keeps the keyboard focus.**
   A folder check stuck on a hung mount leaves Record off with no reason, and a
   "not a folder" answer outlives its cause. The default folder is checked
   before the window shows. Move buttons send the focus away. A report that is
   too long is only said in a label. English locales miss Name[en_GB].
-  Waiting-on: user (Should the list of apps leave out terminal programs and
-  start an app in the folder its menu entry names? Recommendation: yes to both,
-  2026-12-24).
+  Decided by the user on 2026-12-24: the list of apps leaves out terminal
+  programs, an app starts in the folder its menu entry names, and this item is
+  fixed before 1.1.0.
   **Layman:** The window explains itself when it is stuck, and does not jump the keyboard elsewhere.
   Kind: fix.
   Source: review-code-2026-12-23.
   Priority: 2 — The window is what 1.1.0 is for, and these leave someone stuck in it.
+
+- 📋 [DEMO-0504] **The checks are reviewed before 1.1.0.**
+  Not covered by the code review: ci.sh's checks, the translations' text, the
+  documents and .github/dependabot.yml. Decided by the user on 2026-12-24: review-tests runs before 1.1.0, and
+  review-readability after it, as an item of its own.
+  **Layman:** A review of whether our own tests are honest, before the release that relies on them.
+  Kind: test.
+  Source: review-code-2026-12-23.
+  Priority: 2 — The checks themselves have never been reviewed as a whole.
 
 ## 1.2.0 — Point at it, or hide it
 
@@ -9199,16 +9091,131 @@ Claude Code can use them before the editor's window exists.
   Source: review-code-2026-12-23.
   Priority: 3 — Nothing is lost by them today; each is small.
 
-- 📋 [DEMO-0504] **The checks are reviewed, then the code's readability.**
-  Not covered by the code review: ci.sh's checks, the translations' text, the
-  documents and .github/dependabot.yml. review-tests goes first, then
-  review-readability.
-  Waiting-on: user (May review-tests run before 1.1.0, and review-readability
-  after it? Recommendation: yes. The release relies on the checks., 2026-12-24)
-  **Layman:** Two more reviews: are our tests honest, and can a stranger follow the code?
-  Kind: test.
+- 📋 [DEMO-0505] **The code's readability is reviewed after 1.1.0.**
+  review-readability over the whole code. The user agreed to it on 2026-12-24,
+  after 1.1.0 is out. Split from DEMO-0504.
+  **Layman:** A review of whether a stranger could follow the code well enough to change it.
+  Kind: refactor.
+  Source: user-request-2026-12-24.
+  Priority: 3 — It finds no lost recordings, and the release does not wait for it.
+
+- 📋 [DEMO-0195] **Point openSUSE codec advice at OneUp and Groundwork once OneUp's codec action ships.**
+  The user asked (2026-10-13) that OneUp and Groundwork cater for
+  Packman's libavcodec with libx264, which record --gpu needs on
+  openSUSE (DEMO-0174). Groundwork already does: its Media codecs item
+  installs Packman's libavcodec, and Packman's priority 90 makes a later
+  install come from Packman too (its session, 2026-10-13; not measured on
+  a fresh system). OneUp's one-click Packman codec action is ONEUP-0274,
+  planned for OneUp 2.1; the OneUp session will say when it is released.
+  Then: README § Install's openSUSE codec lines and the 16 quick-start
+  pages name OneUp and Groundwork beside the commands, and check's
+  packman_advice may name them too. Keep the commands: they serve anyone
+  using neither tool. Not before ONEUP-0274 ships.
+  Dependencies: ONEUP-0274.
+  **Layman:** On openSUSE, demoreel's install notes will name the user's own update tools for getting video codecs.
+  Kind: doc.
+  Source: user-request-2026-10-13.
+
+- 📋 [DEMO-0201] **On record --gpu --audio, the sound lands 50-130 ms after the picture.**
+  Measured 2026-10-14 with the gate's flash-and-beep app (ci.sh step
+  "--audio keeps sound and picture in step"), four runs each, at load
+  15-19 on 12 CPUs: --gpu put the beep 132, 50, 121 and 61 ms after the
+  flash; the default backend, run straight after, 32, 4, 17 and 47 ms.
+  The sound is late every time on --gpu. start_wf_recorder passes
+  --audio to wf-recorder and has no counterpart to start_ffmpeg's
+  late-start correction (DEMO-0169); where the offset comes from is not
+  yet known. The gate's sync step runs on the default backend only.
+  Fix the offset, then give the step a --gpu run where --gpu is ready.
+  Spec: DEMO-0106 section 13 names the fallback, ffmpeg recording the
+  monitor beside wf-recorder and shifting by the two start times.
+  Progress (2026-10-14): the cause is in wf-recorder, not demoreel.
+  PulseReader::init reads the clock that dates sample zero after
+  pa_simple_new returns, and capture has begun inside that call. The
+  ffmpeg-beside-wf-recorder fallback was built as a prototype and measured
+  worse; upstream's wf-recorder pull request 353 measured no better.
+  DEMO-0106 section 13 holds the numbers. demoreel builds nothing for it.
+  This machine's hand-built wf-recorder now reads the clock before
+  connecting (patch clock-before-connect.diff in its build folder). The
+  item stays open until a wf-recorder release fixes it; then give the
+  gate's sync step a --gpu run.
+  Open (2026-10-14), waiting on the user: post the drafted comment on
+  wf-recorder pull request 353
+  (/mnt/Emulators/.claude/Scratchpad/demoreel/demo-0201/pr353-comment.md), or open a
+  one-line pull request of our own instead. Recommended: the comment.
+  Nothing is posted without the user's word. The user asked whether to
+  build our own wf-recorder; recommended against (a compiled fork per
+  distro, tracking ffmpeg's API, for about 15-20 ms), unless upstream
+  stays unmerged for months, and then asking distros to carry the patch
+  first. The user has not decided.
+  Progress (2026-10-15): the user chose to post the measurements on
+  wf-recorder pull request 353 rather than open a separate one. Posted:
+  https://github.com/ammen99/wf-recorder/pull/353#issuecomment-6186368958
+  2026-11-09, measured with the gate's flash-and-beep step on --gpu, six
+  interleaved rounds per case (raw:
+  /mnt/Emulators/.claude/Scratchpad/demoreel/demo-0201/results-2026-11-09.txt).
+  clock-before-connect.diff is the whole fix; the 15-20 ms figure came
+  from light load. Light load (2-4): patched mean +1 ms, Xvfb -25 ms.
+  Load 3-11 on four cores: patched +7 ms (-3 to 18), the clock read
+  after connecting +49 ms (23 to 89), Xvfb +3 ms. pa_simple_new took
+  17-21 ms light and 22-50 ms loaded, and the old read adds it to the
+  offset. Ruled out: dating sample zero at the first read (+21, +33 ms),
+  wf-recorder's PipeWire backend (+18, +27 ms, up to 49). The video path
+  is not the cause. Not yet tested: the PipeWire server itself under
+  load. Left: send the patch and the table upstream (the user's call),
+  and correct start_wf_recorder's docstring and DEMO-0106 section 13,
+  which still say the patch saves only 15-20 ms.
+  2026-11-09: the user chose our own pull request. Opened
+  https://github.com/ammen99/wf-recorder/pull/358 from the fork
+  milnet01/wf-recorder, branch fix-audio-clock-before-connect (3ca42e6,
+  the patch alone on master c5de474; it compiles there). Close this item
+  once a wf-recorder release carries the fix, and give the gate's sync
+  step a --gpu run then.
+  2026-11-11: start_wf_recorder's docstring and DEMO-0106 section 13 now
+  carry the 2026-11-09 measurement (the patch is the whole fix). Scratch
+  moved to /mnt/Emulators/.claude/Scratchpad/demoreel/.
+  **Layman:** On a 3D app recorded with its sound, the sound comes a little after the picture, enough to notice on a click or a footstep.
+  Kind: fix.
+  Source: in-session-2026-10-14 DEMO-0196.
+  Lanes: record, gpu.
+
+- 📋 [DEMO-0499] **Record and shot survive the unusual cases the review found.**
+  An --app-log that names the -o file empties the last good take (the fix is
+  written and waits for its message's translations). A named pipe with no
+  reader hangs the run. A point outside the frame reads as a dead display. A
+  -d 0 run goes on with its steps after the app closed. A recorder that fails
+  at the end passes with a cut .mkv. --gpu -r 1 fails its end check. The raw
+  frame queue can take 6-8 GB. pactl shares the terminal's Ctrl+C. Strays
+  that start again, or whose environment cannot be read, are left. The sink is
+  unloaded before strays end. nohup is undone, and stdout may not write every
+  path. A run begun while logged out is not found after login.
+  Decided by the user on 2026-12-24: -o refuses an ending ffmpeg cannot write
+  before the app starts, and keeps .mkv. The rest of this item is for 1.2.0.
+  Fixed so far, in the commit naming this item: the --app-log clash, the
+  pipe, a point outside the frame, leftover steps, pactl and Ctrl+C, the
+  order of the sink and the strays, and nohup. DEMO-0501's English names
+  went with it.
+  **Layman:** Recording copes with odd cases, such as a step that clicks outside the picture, instead of failing or hanging.
+  Kind: fix.
   Source: review-code-2026-12-23.
-  Priority: 2 — The checks themselves have never been reviewed as a whole.
+  Priority: 2 — Each spoils or loses a recording, but only in an unusual case.
+
+- 📋 [DEMO-0500] **Films and stills handle the edge cases the review found.**
+  A clip from a file of uneven frames starts on the average rate's frame, and
+  a long pause before stored-ahead frames is misread. Non-square pixels are
+  stretched. A held clip can plan a frame too many at another rate. Slices are
+  compared by a length that includes sound. "from" at the file's end fails in
+  ffmpeg. A slow GIF pops in on reveal. Music in .mkv may not repeat, and loud
+  float music can play above -1 dB. About 95 rings, 450 captions or a long
+  sound graph pass the kernel's argument limit. A piece's time limit ignores
+  frames drawn for a crossfade. Silence before a sound is held in memory. A
+  font collection or variable font is drawn in its first face. A placed text's
+  outline can be cut off. motion loses thousandths past 1000 s.
+  Fixed so far: music and slices in a .mkv, and a clip from its file's
+  end.
+  **Layman:** Some unusual films no longer fail or come out slightly wrong.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 2 — Each fails or spoils a film someone could reasonably ask for.
 
 ## 1.3.0 — Sound that sits right
 
