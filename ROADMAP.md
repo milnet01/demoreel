@@ -8906,12 +8906,13 @@ is a front-end to the same recording engine, not a second one.
   Source: peer-request-2026-12-23 ants-projects-hub-website.
   Priority: 3 — Asked for by the website; it waits for the release.
 
-- 🚧 [DEMO-0498] **The worst findings of the whole-code review are fixed.**
+- ✅ [DEMO-0498] **The worst findings of the whole-code review are fixed.**
   Forked apps, big takes, a second Ctrl+C, a full disk, a hung stop, stills
   from uneven frames, turned clips, the 22.04 package, Python 3.14's colours,
   quoted type steps, short fades, slowed clips, names starting with ~, the
   pre-push hook, tag and sums checks.
   Built in a375d7a. It ships once the full gate passes.
+  The full gate passed on 2026-12-24, and GitHub CI passed on abfa5f5.
   **Layman:** Recordings are no longer cut short or lost at the end, and stills and phone videos come out right.
   Kind: fix.
   Source: review-code-2026-12-23.
@@ -9202,6 +9203,8 @@ Claude Code can use them before the editor's window exists.
   Not covered by the code review: ci.sh's checks, the translations' text, the
   documents and .github/dependabot.yml. review-tests goes first, then
   review-readability.
+  Waiting-on: user (May review-tests run before 1.1.0, and review-readability
+  after it? Recommendation: yes. The release relies on the checks., 2026-12-24)
   **Layman:** Two more reviews: are our tests honest, and can a stranger follow the code?
   Kind: test.
   Source: review-code-2026-12-23.
