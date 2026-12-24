@@ -476,6 +476,8 @@ if [ "${1:-}" = "--summary" ]; then
     awk '
         /^=== .* ===$/ { steps++; name = $0; n = 0; passed = /checks passed/ }
         /gate FAILED/ { passed = 0 }
+        # The output of the Ubuntu leg follows, with a passing line of its own.
+        /^the gate failed on / { broke = $0 }
         { line[++n] = $0 }
         /^this check failed$/ { failed = failed tail_of_step() }
         /^took [0-9.]+s(, beside the others)?: / {
@@ -504,7 +506,8 @@ if [ "${1:-}" = "--summary" ]; then
             slowest("slowest steps:", ns, st, sn, 10)
             slowest("slowest finishing checks (these run side by side):", np, pt, pn, 5)
             if (skips != "") printf "skipped:\n%s", skips
-            if (passed) exit
+            if (broke != "") print broke
+            else if (passed) exit
             if (failed != "") { printf "failed:\n%s", failed; exit }
             print "stopped in:"
             printf "%s", tail_of_step()
@@ -716,7 +719,8 @@ if [ "${1:-}" = "--parity-build" ]; then
     command -v podman >/dev/null || { echo "podman is not installed" >&2; exit 1; }
     # The build needs nothing from the tree, so its context is an empty folder.
     ctx=$(mktemp -d)
-    parity_containerfile | podman build -t "$PARITY_IMAGE" -f - "$ctx"
+    # Nothing kept from the last build, or a rebuild hands back its old packages.
+    parity_containerfile | podman build --no-cache --pull=newer -t "$PARITY_IMAGE" -f - "$ctx"
     rmdir "$ctx"
     # Older builds are superseded by this one; nothing else uses them.
     podman images --format '{{.Repository}}:{{.Tag}}' localhost/demoreel-ci \
@@ -1326,7 +1330,7 @@ DEPSPY
             arch)          at=/var/cache/pacman/pkg ;;
             esac
             mkdir -p "$cache/$distro"
-            podman run --rm --pull=newer -v "$work:/w:z$access" -v "$cache/$distro:$at:z" "$image" \
+            podman run --rm --name "demoreel-pkg-$$-$name" --pull=newer -v "$work:/w:z$access" -v "$cache/$distro:$at:z" "$image" \
                 bash /w/test.sh "$distro" "$build" "$v" > "$logs/$name.log" 2>&1 &
             pids+=($!) names+=("$name")
         done
@@ -1367,7 +1371,8 @@ DEPSPY
         fedora source opensuse source arch source
     # Downloads no run has read for 30 days. Through podman unshare, because a
     # package manager's own download user owns some of what it leaves there.
-    podman unshare find "$cache" -type f -atime +30 -delete \
+    # The lock stays: a new file in its place would let two runs in.
+    podman unshare find "$cache" -type f ! -path "$cache/.lock" -atime +30 -delete \
         || echo "note: could not prune $cache" >&2
     # What was built is what was tested, and what goes out.
     if [ "$failed" = 0 ] && ! same_as_built "$work" "$built"; then
@@ -7541,6 +7546,24 @@ chain_install_checks() {
     left=$(cd "$prefix" && find . -mindepth 1 | sort)
     [ -z "$left" ] || {
         echo "FAIL: --uninstall left what the failed install made:" >&2; echo "$left" >&2; exit 1; }
+    # A list that cannot be written, as on a full disk, leaves the last one, and
+    # the install says so.
+    mkdir -p "$src/completions" "$src/data" "$src/po"
+    cp completions/* "$src/completions/"
+    cp data/io.github.milnet01.demoreel.* "$src/data/"
+    printf 'po\n' > "$src/po/af.po"
+    PREFIX=$prefix "$src/packaging/install.sh" || { echo "FAIL: a whole install failed" >&2; exit 1; }
+    cp "$prefix/share/demoreel/installed" "$1/installed"
+    mkdir "$prefix/share/demoreel/installed.new"
+    rc=0
+    left=$(PREFIX=$prefix "$src/packaging/install.sh" 2>&1) || rc=$?
+    [ "$rc" != 0 ] && [[ $left == *"could not write"* ]] \
+        && cmp -s "$1/installed" "$prefix/share/demoreel/installed" || {
+        echo "FAIL: an install list that could not be written was lost or not reported: exit $rc: $left" >&2
+        exit 1; }
+    PREFIX=$prefix "$src/packaging/install.sh" --uninstall
+    left=$(cd "$prefix" && find . -mindepth 1 | sort)
+    [ -z "$left" ] || { echo "FAIL: --uninstall left files behind the kept list:" >&2; echo "$left" >&2; exit 1; }
     echo "a failed install left nothing behind its --uninstall"
 }
 
@@ -8509,6 +8532,10 @@ cleanup() {
     # the container outlives the podman client.
     [ -z "${parity_name:-}" ] || podman rm -f -t 0 "$parity_name" >/dev/null 2>&1 || true
     [ -z "${parity_pid:-}" ] || kill -- "-$parity_pid" 2>/dev/null || true
+    # So does an interrupted packages step, which numbers its own by this gate.
+    ! command -v podman >/dev/null \
+        || podman ps -aq --filter "name=^demoreel-pkg-$$-" 2>/dev/null \
+            | xargs -r podman rm -f -t 0 >/dev/null 2>&1 || true
     rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -8659,6 +8686,15 @@ esac
 case $sum in *"all good"*) echo "--summary showed the passing step too:" >&2
     echo "$sum" >&2; exit 1 ;; esac
 echo "--summary named the failed step and left the passing one out"
+sum=$("$gate_self" --summary /dev/stdin <<'EOF'
+=== the Ubuntu leg ===
+the gate failed on ubuntu:24.04 (exit 1); its output:
+=== all checks passed ===
+cleanup: something went wrong after that
+EOF
+)
+case $sum in *"the gate failed on ubuntu:24.04"*"stopped in:"*"something went wrong"*) ;;
+    *) echo "--summary called a failed Ubuntu leg a pass:" >&2; echo "$sum" >&2; exit 1 ;; esac
 
 step "--summary lists the parts that skipped"
 # A skip is not a pass, and the gate's last line sends the reader here for them.

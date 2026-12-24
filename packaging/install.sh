@@ -84,10 +84,15 @@ keep_old=$old_files
 write_manifest() {
     [ -z "${DESTDIR:-}" ] || return 0
     mkdir -p "$(dirname "$manifest")" 2>/dev/null || return 0
-    {
-        sort -u <<<"$placed$keep_old" | sed '/^$/d; s/^/file /'
+    # Beside the old list, then in its place: a full disk must not empty it.
+    if ! {
+        sort -u <<<"$placed$keep_old" | sed '/^$/d; s/^/file /' &&
         sort -u <<<"$made" | sed '/^$/d; s/^/dir /'
-    } > "$manifest" 2>/dev/null || true
+    } 2>/dev/null > "$manifest.new" || ! mv -f "$manifest.new" "$manifest"; then
+        rm -f "$manifest.new" 2>/dev/null || true
+        echo "could not write $manifest, so --uninstall may leave files behind" >&2
+        exit 1
+    fi
 }
 trap write_manifest EXIT
 # Each folder above `place` that is not there yet, up to the prefix.

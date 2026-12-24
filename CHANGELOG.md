@@ -71,6 +71,9 @@ The `[Unreleased]` block stays at the top, always, even when empty.
 
 - **Music from a `.mkv` repeats to fill the film, and slices are matched by their pictures, whatever their sound** (DEMO-0500)
 
+- **An install from source whose list of files cannot be written says so, and keeps the last list** (DEMO-0502)
+  On a full disk the list was emptied, and `--uninstall` then left files behind.
+
 - **Smaller fixes to films** (DEMO-0498)
   A fade-out as long as its scene, a text or a sound at the very start of a slowed clip, and a file name starting with `~` no longer fail.
 
