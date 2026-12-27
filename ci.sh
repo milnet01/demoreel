@@ -5858,8 +5858,20 @@ d.keep_failed_take(failed, taken)
 numbered = taken.with_name("failtaken-CLAIM-2.mp4")
 assert taken.read_bytes() == b"other" and not failed.exists(), failed
 assert numbered.read_bytes() == b"failed"
-taken.unlink()
 numbered.unlink()
+# DEMO-0541. A refused video's message names the file as it was left, not the
+# part that held it before another run's file at the made-up name moved it on.
+from types import SimpleNamespace
+refused = part_with(b"no video", taken)
+try:
+    d.vouch_for(SimpleNamespace(gpu=False), taken, refused, "the.log", 320, 240, d.Checks())
+    raise AssertionError("a file that is no video was vouched for")
+except SystemExit as exc:
+    said = str(exc.code)
+    assert str(numbered) in said and refused.name not in said, said
+assert numbered.read_bytes() == b"no video" and not refused.exists()
+numbered.unlink()
+taken.unlink()
 # A stop while a failed take is linked into place leaves it there, and the run
 # goes on to end on what went wrong first.
 import signal
@@ -10473,6 +10485,29 @@ if not stutter < demoreel.CHANGED_NOTE_BELOW <= smooth:
     sys.exit("the measure does not separate a stuttering video from a smooth one")
 CHANGEDPY
 echo "the stutter measure separates the two"
+# DEMO-0541. A terminal's Ctrl+C goes to the whole group, and must not cost the
+# note: each stand-in sends one there before it does its work.
+mkdir -p "$tmp/changedint"
+for t in ffmpeg ffprobe; do
+    # shellcheck disable=SC2016  # written into a script, which expands it
+    printf '#!/bin/sh\nkill -INT -- "-$GROUP"\nsleep 0.2\nexec %s "$@"\n' "$(command -v "$t")" \
+        >"$tmp/changedint/$t"
+    chmod +x "$tmp/changedint/$t"
+done
+PATH="$tmp/changedint:$PATH" setsid --wait python3 - "$tmp/stutter.mp4" <<'CHANGEDINTPY'
+import importlib.machinery, importlib.util, os, signal, sys
+loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
+demoreel = importlib.util.module_from_spec(
+    importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(demoreel)
+sent = []
+signal.signal(signal.SIGINT, lambda *_: sent.append(1))
+os.environ["GROUP"] = str(os.getpgrp())
+share = demoreel.changed_share(sys.argv[1], 30)
+if share is None or len(sent) != 2:
+    sys.exit(f"a Ctrl+C ended the measure: it gave {share}, after {len(sent)} of 2")
+CHANGEDINTPY
+echo "a Ctrl+C does not end the measure"
 
 # The busiest card's load in percent, where the driver reports one (amdgpu
 # does). Nothing where none does.
@@ -12969,6 +13004,22 @@ set -e
     exit 1
 }
 echo "check reports ready here, and names the install command when it is not"
+# DEMO-0541. A dbus-daemon that is installed but cannot start fails every run on
+# either backend, and check, which only looked for the program, said ready.
+mkdir -p "$tmp/nobus"
+printf '#!/bin/sh\necho "gate-broken bus" >&2\nexit 1\n' >"$tmp/nobus/dbus-daemon"
+chmod +x "$tmp/nobus/dbus-daemon"
+nobus_status=0
+PATH="$tmp/nobus:$PATH" ./demoreel check 2>"$tmp/check-nobus.err" || nobus_status=$?
+[ "$nobus_status" = 1 ] && grep -q 'record and shot: NOT READY' "$tmp/check-nobus.err" \
+    && grep -q -- '--gpu: NOT READY' "$tmp/check-nobus.err" \
+    && [ "$(grep -c 'dbus-daemon did not start' "$tmp/check-nobus.err")" = 2 ] \
+    && grep -q 'gate-broken bus' "$tmp/check-nobus.err" || {
+    echo "check with a dbus-daemon that cannot start exited $nobus_status:" >&2
+    cat "$tmp/check-nobus.err" >&2
+    exit 1
+}
+echo "check says so when dbus-daemon cannot start"
 
 step "demoreel check asks ffmpeg for its encoders once"
 # Each backend's line and the finishing commands' asked again, so a slow ffmpeg
@@ -14269,11 +14320,27 @@ loader.exec_module(d)
 name = os.environ["GATE_RUN"] + "race"
 run = ["./demoreel", "record", "-n", os.environ["GATE_RUN"] + "race", "-o",
        f"{sys.argv[1]}/race.mp4", "-d", "1", "-s", "320x240", "--", "xclock"]
+# The state file still there is an earlier run's (DEMO-0541): the refusal must not
+# give its pid as the holder's. Once the holder has written its own, it does.
+gone = subprocess.Popen(["true"])
+gone.wait()
+statefile = d.run_file(name, ".json")
+d.write_state(statefile, {"name": name, "pid": gone.pid, "starttime": "1"})
 held = d.claim_name(name)
 try:
     second = subprocess.run(run, capture_output=True, text=True, timeout=60)
+    d.write_state(statefile, {"name": name, "pid": os.getpid(),
+                              "starttime": d.proc_starttime(os.getpid())})
+    try:
+        d.claim_name(name)
+        named = "nothing: the name was claimed twice"
+    except SystemExit as exc:
+        named = str(exc.code)
 finally:
     os.close(held)
+if "(pid" in second.stderr or f"(pid {os.getpid()})" not in named:
+    sys.exit(f"over an earlier run's state file, whose pid was {gone.pid}, a run said:\n"
+             f"{second.stderr}and over the holder's own, {os.getpid()}:\n{named}")
 if second.returncode == 0 or "already running" not in second.stderr:
     sys.exit(f"a run started while its name was claimed exited {second.returncode}:\n"
              f"{second.stderr}")
@@ -15301,6 +15368,33 @@ raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", sys.argv[2],
                      capture_output=True, check=True).stdout
 assert len(raw) == 40 * 20, len(raw)
 assert min(raw) > 200, "the cut holds more than the box"
+PY
+# DEMO-0541. Reading the saved picture back, or cutting it, that takes too long
+# or fails is said as that, with what ffmpeg said. It was blamed on the display.
+mkdir -p "$tmp/slowread"
+cat >"$tmp/slowread/ffmpeg" <<'SHIM'
+#!/bin/sh
+case "$*" in
+    *x11grab*) for last; do :; done; cp "$BOX" "$last" ;;
+    *) [ "$HOW" = fail ] || sleep 3; echo "gate-broken reader" >&2; exit 1 ;;
+esac
+SHIM
+chmod +x "$tmp/slowread/ffmpeg"
+BOX="$tmp/box.png" PATH="$tmp/slowread:$PATH" python3 - "$tmp/slowread.png" <<'PY'
+import importlib.machinery, importlib.util, os, sys
+from pathlib import Path
+loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
+dr = importlib.util.module_from_spec(
+    importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(dr)
+screen = Path(sys.argv[1])
+dr.CALL_TIMEOUT = 1
+for how, why in (("slow", f"reading a frame of {screen} took over 1s"), ("fail", "gate-broken reader")):
+    os.environ["HOW"] = how
+    said = dr.take_picture(None, ":0", 320, 240, False, screen, False)
+    assert "could not read back" in said and why in said, (how, said)
+    said = dr.cut_region(screen, None, screen.with_name("slowcut.png"))
+    assert "could not take the picture" in said and why in said, (how, said)
 PY
 # A real shot: the rectangle's size, its path, and no folder left behind.
 shot=$(XDG_RUNTIME_DIR="$own_shot_state" ./demoreel shot -o "$tmp/region.png" -s 321x241 --region 10,20,101,61 -- xclock)

@@ -960,12 +960,17 @@ def claim_name(name):
     except BlockingIOError:
         os.close(fd)
         try:
-            pid = json.loads(run_file(name, ".json").read_text())["pid"]
-        except (OSError, ValueError, KeyError, TypeError):
+            entry = json.loads(run_file(name, ".json").read_text())
+        except (OSError, ValueError):
+            entry = None
+        # The holder writes its state file a moment after it takes the lock.
+        # Until then the file is an earlier run's, whose pid is not the holder's.
+        if not isinstance(entry, dict) or not is_our_run(entry):
             die(tr("a recording named {name} is already running.\n"
                    "  Use --name to tell this run apart from it.", name=repr(name)))
         die(tr("a recording named {name} is already running (pid {pid}).\n"
-               "  Use --name to tell this run apart from it.", name=repr(name), pid=pid))
+               "  Use --name to tell this run apart from it.", name=repr(name),
+               pid=entry["pid"]))
     return fd
 
 
@@ -1309,10 +1314,13 @@ def changed_share(output, framerate):
     length.
     """
     try:
+        # Each in its own session, or a terminal's Ctrl+C ends it and the note
+        # goes unsaid.
         probe = subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries", "format=duration",
              "-of", "csv=p=0", str(output)],
-            capture_output=True, text=True, errors="replace", timeout=CALL_TIMEOUT, check=True)
+            capture_output=True, text=True, errors="replace", timeout=CALL_TIMEOUT,
+            check=True, start_new_session=True)
         duration = float(probe.stdout.strip())
         window = min(CHANGED_WINDOW, duration)
         count = subprocess.run(
@@ -1321,7 +1329,8 @@ def changed_share(output, framerate):
              "-i", str(output), "-vf", NEW_FRAME,
              "-f", "null", "-",
              "-progress", "pipe:1", "-nostats"],
-            capture_output=True, text=True, errors="replace", timeout=6 * CALL_TIMEOUT, check=True)
+            capture_output=True, text=True, errors="replace", timeout=6 * CALL_TIMEOUT,
+            check=True, start_new_session=True)
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
     kept = [ln for ln in count.stdout.splitlines() if ln.startswith("frame=")]
@@ -2019,7 +2028,38 @@ def last_said(stderr, lines=3):
 
 
 class SampleError(Exception):
-    """The display could not be sampled, so whether it is blank is unknown."""
+    """No frame could be read, so whether the display, or a file, is blank is
+    unknown. The message says why."""
+
+
+def grey_frame(source, width, height, env=None, path=None):
+    """One frame of `source`, ffmpeg's options for its input, as raw grey bytes.
+
+    `path` is the file it is read from, or None for the private display. Raises
+    SampleError when no whole frame comes back in time, with what ffmpeg said.
+    """
+    try:
+        grab = subprocess.run(  # noqa: PLW1510 - a failed grab is handled below
+            ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+             *source, "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", "-"],
+            env=env, capture_output=True, timeout=CALL_TIMEOUT,
+            # Its own session, or a terminal's Ctrl+C, which finishes the video,
+            # kills the sample and fails the run as "could not sample".
+            start_new_session=True)
+    except subprocess.TimeoutExpired:
+        if path is not None:
+            raise SampleError(tr("reading a frame of {path} took over {seconds}s",
+                                 path=path, seconds=CALL_TIMEOUT)) from None
+        _display_gone.set()
+        raise SampleError(tr("the display did not give up a frame within "
+                             "{seconds}s; it has stopped answering",
+                             seconds=CALL_TIMEOUT)) from None
+    if grab.returncode != 0 or len(grab.stdout) != width * height:
+        raise SampleError(last_said(grab.stderr)
+                          or (tr("ffmpeg exited {status} with no frame",
+                                 status=grab.returncode) if path is None
+                              else tr("no frame of {path} could be read", path=path)))
+    return grab.stdout
 
 
 def display_is_blank(env, display, width, height):
@@ -2037,26 +2077,9 @@ def display_is_blank(env, display, width, height):
     moment its own measurement broke (DEMO-0033). A grab that does not return
     in time is that answer too (DEMO-0079): the display stopped answering.
     """
-    try:
-        grab = subprocess.run(  # noqa: PLW1510 - a failed grab is handled below
-            ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
-             "-f", "x11grab", "-video_size", f"{width}x{height}",
-             "-i", f"{display}.0", "-frames:v", "1",
-             "-pix_fmt", "gray", "-f", "rawvideo", "-"],
-            env=env, capture_output=True, timeout=CALL_TIMEOUT,
-            # Its own session, or a terminal's Ctrl+C, which finishes the video,
-            # kills the sample and fails the run as "could not sample".
-            start_new_session=True)
-    except subprocess.TimeoutExpired:
-        _display_gone.set()
-        raise SampleError(tr("the display did not give up a frame within "
-                             "{seconds}s; it has stopped answering",
-                             seconds=CALL_TIMEOUT)) from None
-    if grab.returncode != 0 or len(grab.stdout) != width * height:
-        raise SampleError(last_said(grab.stderr)
-                          or tr("ffmpeg exited {status} with no frame",
-                                status=grab.returncode))
-    return frame_is_flat(grab.stdout)
+    return frame_is_flat(grey_frame(
+        ["-f", "x11grab", "-video_size", f"{width}x{height}", "-i", f"{display}.0"],
+        width, height, env=env))
 
 
 def video_is_blank(output, at, width, height):
@@ -2069,19 +2092,8 @@ def video_is_blank(output, at, width, height):
     display was asked, with the same test. Raises SampleError, as that does.
     """
     seek = ["-sseof", "-0.5"] if at is None else ["-ss", f"{at:.3f}"]
-    try:
-        grab = subprocess.run(  # noqa: PLW1510 - a failed read is handled below
-            ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
-             *seek, "-i", str(output), "-frames:v", "1",
-             "-pix_fmt", "gray", "-f", "rawvideo", "-"],
-            capture_output=True, timeout=CALL_TIMEOUT, start_new_session=True)
-    except subprocess.TimeoutExpired:
-        raise SampleError(tr("reading a frame of {path} took over {seconds}s",
-                             path=output, seconds=CALL_TIMEOUT)) from None
-    if grab.returncode != 0 or len(grab.stdout) != width * height:
-        raise SampleError(last_said(grab.stderr)
-                          or tr("no frame of {path} could be read", path=output))
-    return frame_is_flat(grab.stdout)
+    return frame_is_flat(grey_frame([*seek, "-i", str(output)], width, height,
+                                    path=output))
 
 
 def dominant_fraction(frame):
@@ -2919,20 +2931,21 @@ def keep_failed_take(part, output):
     """What a failed recording leaves: its file at -o, as README promises, unless
     a file is there already, which stays as it was: that is the last good take.
     Then the part stays beside it, and this says where. A name this run made
-    up is claimed afresh, and numbered if another run took it."""
+    up is claimed afresh, and numbered if another run took it. Returns where the
+    take is, or None if there was none."""
     if not has_data(part):
         part.unlink(missing_ok=True)
-        return
+        return None
     # What went wrong first is what the run ends on, so the move's own
     # failure is not raised; but the take is then still in the part.
     with contextlib.suppress(SystemExit):
         if output in made_up_outputs:
-            move_into_place(part, output)
-            return
+            return move_into_place(part, output)
         if link_into_place(part, output):
-            return
+            return output
     note(tr("{output} was left as it was, and this run's video is in {part}.",
             output=output, part=part))
+    return part
 
 
 def link_into_place(part, output):
@@ -3203,6 +3216,10 @@ class PrivateBus:
 BUS_FOLDER_MOST = 99 - len("/dbus-0123456789")
 
 
+class BusUnavailable(Exception):
+    """The run's own session bus did not start; the message says why."""
+
+
 def short_bus_folder(folder):
     """A new folder of ours under /tmp when `folder`'s path is too long to
     hold a bus socket, as under a long XDG_RUNTIME_DIR (DEMO-0477); else None.
@@ -3217,7 +3234,8 @@ def short_bus_folder(folder):
 
 def start_private_bus(env, base):
     """Start the run's own session bus in the folder of `base`, with `env`
-    for what it starts; die if it does not start. Its log is `base`.bus.log."""
+    for what it starts; BusUnavailable if it does not start. Its log is
+    `base`.bus.log."""
     own_folder = short_bus_folder(Path(base).parent)
     try:
         proc, address = start_bus_daemon(env, base, own_folder or Path(base).parent)
@@ -3254,10 +3272,9 @@ def start_bus_daemon(env, base, folder):
             or not address.startswith("unix:path=")):
         end_process(proc)
         said = last_said(log.read_text(errors="replace"), lines=None)
-        die(tr("dbus-daemon did not start, so the app would have no private D-Bus.")
-            + ("\n  " + tr("It said: {text}", text=said) if said else "")
-            + "\n  " + tr("To let the app use your desktop's D-Bus instead, run "
-                          "again with {option}.", option="--desktop-bus"))
+        raise BusUnavailable(
+            tr("dbus-daemon did not start, so the app would have no private D-Bus.")
+            + ("\n  " + tr("It said: {text}", text=said) if said else ""))
     return proc, address
 
 
@@ -3294,7 +3311,11 @@ def launch(a, command, width, height, base, displaylog, appout, sound):
             # mkdtemp both make at mode 0700.
             env["DBUS_SYSTEM_BUS_ADDRESS"] = (
                 f"unix:path={bus_address_value(f'{base}.no-system-bus')}")
-            bus = start_private_bus(env, base)
+            try:
+                bus = start_private_bus(env, base)
+            except BusUnavailable as exc:
+                die(f"{exc}\n  " + tr("To let the app use your desktop's D-Bus instead, "
+                                      "run again with {option}.", option="--desktop-bus"))
             env["DBUS_SESSION_BUS_ADDRESS"] = bus.address
         park_pointer(env, width, height)
         if a.cursor:
@@ -3590,27 +3611,43 @@ def check_at_end(env, app, window, display, width, height, checks):
 
 def vouch_for(a, output, video, logpath, width, height, checks):
     """Fail the run unless the finished video, still at its part file, is one it
-    can stand behind. A failure names where keep_failed_take will leave it."""
+    can stand behind. One it cannot is kept first, so the failure names the file
+    where keep_failed_take left it."""
+    fault = video_fault(a, output, video, logpath, width, height, checks)
+    if fault is None:
+        return
+    kept = keep_failed_take(video, output)
+    # What ffprobe or ffmpeg said names the part file it read.
+    die(fault(kept).replace(str(video), str(kept)))
+
+
+def video_fault(a, output, video, logpath, width, height, checks):
+    """What keeps the run from standing behind the video at its part file, as a
+    function from where the video is kept to the message; None if nothing does."""
     if not has_data(video):
-        die(tr("no video was written to {output}: the recorder produced nothing."
-               "\n  Its log, {log}, says why.", output=output, log=logpath))
-    kept = video if os.path.lexists(output) else output
+        return lambda _: tr(
+            "no video was written to {output}: the recorder produced nothing."
+            "\n  Its log, {log}, says why.", output=output, log=logpath)
     unreadable = video_error(video)
     if unreadable:
-        die(tr("the video cannot be played: {output}", output=kept)
+        return lambda kept: (
+            tr("the video cannot be played: {output}", output=kept)
             + f"\n  {unreadable}\n  "
             + tr("The recorder most likely stopped before it finished the file. "
                  "See {log}", log=logpath))
     if checks.stopped_early:
-        die(tr("the recorder stopped early; see {log}", log=logpath))
+        return lambda _: tr("the recorder stopped early; see {log}", log=logpath)
     if checks.blank == "halfway":
-        die(tr("the virtual display was blank halfway, so at least half of it is a "
+        return lambda kept: (
+            tr("the virtual display was blank halfway, so at least half of it is a "
                "flat colour: {output}", output=kept) + "\n" + blank_causes(a.gpu))
     if checks.blank:
-        die(tr("the virtual display was blank at the end, so it ends on a flat "
+        return lambda kept: (
+            tr("the virtual display was blank at the end, so it ends on a flat "
                "colour: {output}", output=kept) + "\n" + blank_causes(a.gpu))
     if checks.unsampled is not None:
-        die(tr("could not sample the virtual display to check {output} is not blank,\n"
+        return lambda kept: (
+            tr("could not sample the virtual display to check {output} is not blank,\n"
                "  so this run cannot vouch for it.", output=kept)
             + f"\n  {checks.unsampled}")
     if a.gpu:
@@ -3618,19 +3655,23 @@ def vouch_for(a, output, video, logpath, width, height, checks):
             try:
                 flat = video_is_blank(video, at, width, height)
             except SampleError as exc:
-                die(tr("could not read {output} back to check it is not blank,\n"
+                why = str(exc)
+                return lambda kept: (
+                    tr("could not read {output} back to check it is not blank,\n"
                        "  so this run cannot vouch for it.", output=kept)
-                    + f"\n  {exc}")
+                    + f"\n  {why}")
             if flat and when == "halfway":
-                die(tr("the video is a flat colour halfway, though the private "
-                       "screen was not: {output}\n  The recorder captured "
-                       "something other than the screen. See {log}",
-                       output=kept, log=logpath))
+                return lambda kept: tr(
+                    "the video is a flat colour halfway, though the private "
+                    "screen was not: {output}\n  The recorder captured "
+                    "something other than the screen. See {log}",
+                    output=kept, log=logpath)
             if flat:
-                die(tr("the video is a flat colour at the end, though the private "
-                       "screen was not: {output}\n  The recorder captured "
-                       "something other than the screen. See {log}",
-                       output=kept, log=logpath))
+                return lambda kept: tr(
+                    "the video is a flat colour at the end, though the private "
+                    "screen was not: {output}\n  The recorder captured "
+                    "something other than the screen. See {log}",
+                    output=kept, log=logpath)
         share = changed_share(video, a.framerate)
         if share is not None and share < CHANGED_NOTE_BELOW:
             # translators: {share} is a percentage, such as 48%; {output} is the video's path.
@@ -3638,6 +3679,7 @@ def vouch_for(a, output, video, logpath, width, height, checks):
                     "changed from the one before.\n  If the app was moving the "
                     "whole time, it drew that few new frames itself: the video "
                     "has every frame it drew.", share=f"{share:.0%}", output=output))
+    return None
 
 
 def video_error(output):
@@ -3784,8 +3826,8 @@ def cmd_record(a):
                 if not ran_through:
                     keep_failed_take(part, output)
 
+    vouch_for(a, output, part, logpath, width, height, checks)
     try:
-        vouch_for(a, output, part, logpath, width, height, checks)
         output = move_into_place(part, output)
     except SystemExit:
         keep_failed_take(part, output)
@@ -3831,13 +3873,12 @@ def take_picture(env, display, width, height, cursor, output, gpu):
         env=env, capture_output=True, timeout=CALL_TIMEOUT)
     if grab.returncode != 0 or not output.exists():
         return tr("could not take the picture.") + "\n  " + last_said(grab.stderr)
-    gray = subprocess.run(  # noqa: PLW1510 - a failed read is handled below
-        ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(output),
-         "-pix_fmt", "gray", "-f", "rawvideo", "-"],
-        capture_output=True, timeout=CALL_TIMEOUT)
-    if gray.returncode != 0 or len(gray.stdout) != width * height:
-        return tr("could not read back {output} to check it is not blank.", output=output)
-    if frame_is_flat(gray.stdout):
+    try:
+        flat = frame_is_flat(grey_frame(["-i", str(output)], width, height, path=output))
+    except SampleError as exc:
+        return (tr("could not read back {output} to check it is not blank.", output=output)
+                + f"\n  {exc}")
+    if flat:
         return (tr("the picture is one flat colour: {output}", output=output) + "\n"
                 + blank_causes(gpu))
     return None
@@ -3867,15 +3908,19 @@ def cut_region(screen, region, output):
     """Write the checked screen to output, only `region` of it if there is one;
     the reason it failed, or None. The caller removes output if it failed."""
     crop = ["-vf", "crop={2}:{3}:{0}:{1}".format(*region)] if region else []
-    cut = subprocess.run(  # noqa: PLW1510 - a failed cut is handled below
-        ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(screen),
-         *crop, "-frames:v", "1", *single_picture(output), "-y", str(output)],
-        capture_output=True, timeout=CALL_TIMEOUT)
-    if cut.returncode != 0 or not has_data(output):
-        reason = (tr("could not cut the --region rectangle out of the picture.") if region
-                  else tr("could not take the picture."))
-        return reason + "\n  " + last_said(cut.stderr)
-    return None
+    try:
+        cut = subprocess.run(  # noqa: PLW1510 - a failed cut is handled below
+            ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(screen),
+             *crop, "-frames:v", "1", *single_picture(output), "-y", str(output)],
+            capture_output=True, timeout=CALL_TIMEOUT)
+        if cut.returncode == 0 and has_data(output):
+            return None
+        said = last_said(cut.stderr)
+    except subprocess.TimeoutExpired:
+        said = tr("reading a frame of {path} took over {seconds}s",
+                  path=screen, seconds=CALL_TIMEOUT)
+    return (tr("could not cut the --region rectangle out of the picture.") if region
+            else tr("could not take the picture.")) + f"\n  {said}"
 
 
 SHOT_KEPT_DAYS = 7  # how long a failed shot's folder is kept (DEMO-0295)
@@ -3985,6 +4030,8 @@ def cmd_check(a):
     finished path and nothing else, and a check has no path to print.
     """
     ready = True
+    # Either backend's run starts one. Without the program, each line names it.
+    bus = bus_problems() if shutil.which("dbus-daemon") else []
     for gpu in (False, True):
         missing = [t for t in dict.fromkeys(required_programs(gpu, True))
                    if shutil.which(t) is None]
@@ -4010,6 +4057,7 @@ def cmd_check(a):
                                "no GPU for it to use."))
         if not gpu and not missing:
             problems += display_problem()
+        problems += bus
         # Each line is one whole message: "record and shot" slotted into
         # "{name}: ready" was a translated fragment (DEMO-0296). A flag name is
         # never translated, so --gpu keeps the template.
@@ -4093,6 +4141,20 @@ def display_problem():
             end_server(server)
             if auth is not None:
                 auth.unlink(missing_ok=True)
+            shutil.rmtree(base, ignore_errors=True)
+    return []
+
+
+def bus_problems():
+    """Start and end a private session bus, the way a run does; [] if that works."""
+    base = Path(tempfile.mkdtemp(prefix="check-", dir=state_dir()))
+    with signals_held():
+        try:
+            # Nothing connects to it, so it starts nothing in this environment.
+            start_private_bus(dict(os.environ), base / "check").end()
+        except BusUnavailable as exc:
+            return [str(exc)]
+        finally:
             shutil.rmtree(base, ignore_errors=True)
     return []
 
