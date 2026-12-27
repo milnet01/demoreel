@@ -8316,6 +8316,19 @@ FAKESCAN
     grep -q -- '--log-opts' "$gate_log.scan" 2>/dev/null || {
         echo "FAIL: a clean push went through without the scan running: $out" >&2; exit 1; }
     echo "the pushed commits are scanned for secrets with their own settings, and a finding stops the push"
+
+    # A git with no --diff-merges=remerge, as before 2.35. The hook is run by
+    # itself: git push puts its own git ahead of any stand-in on a hook's PATH.
+    mkdir -p "$at/old-git"
+    { printf '#!/usr/bin/env bash\ncase " $* " in *" --diff-merges=remerge "*) exit 128 ;; esac\n'
+      printf 'exec %q "$@"\n' "$(command -v git)"; } > "$at/old-git/git"
+    chmod +x "$at/old-git/git"
+    out=$(cd "$repo" && printf 'refs/heads/main %s refs/heads/main %040d\n' "$(git rev-parse HEAD)" 0 \
+        | PATH="$at/old-git:$at:$PATH" GATE_LOG=$gate_log .githooks/pre-push origin "$at/origin.git" 2>&1) || {
+        echo "FAIL: an old git stopped the push: $out" >&2; exit 1; }
+    grep -q 'older than 2.35' <<<"$out" && ! grep -q remerge <<<"$(tail -1 "$gate_log.scan")" || {
+        echo "FAIL: a git too old to scan a merge was not said so: $out" >&2; exit 1; }
+    echo "a git too old to scan a merge is said so"
 }
 
 # Attaching the files to a release: all of a set or a set marked unfinished,
