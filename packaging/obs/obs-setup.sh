@@ -29,12 +29,16 @@ repositories() {
 }
 
 project_meta() {
+    # Read before the here-document, where a failure would not stop the script.
+    local repos
+    repos=$(repositories)
+    [ -n "$repos" ] || { echo "obs-setup: packaging/obs/targets lists no target" >&2; exit 1; }
     cat <<EOF
 <project name="$project">
   <title>demoreel</title>
   <description>Record a GUI app on a private virtual display, so nothing of your desktop ends up in frame. https://github.com/milnet01/demoreel</description>
   <person userid="$user" role="maintainer"/>
-$(repositories)
+$repos
 </project>
 EOF
 }
@@ -47,6 +51,11 @@ package_meta() {
 </package>
 EOF
 }
+
+case $#:${1:-} in
+    0: | 1:--print) ;;
+    *) echo "usage: packaging/obs/obs-setup.sh [--print]" >&2; exit 2 ;;
+esac
 
 if [ "${1:-}" = --print ]; then
     project_meta

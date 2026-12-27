@@ -1007,21 +1007,22 @@ if [ "$build" = obs ]; then
         ;;
     dnf)
         command -v curl >/dev/null || dnf -q install -y curl >/dev/null
-        curl -fsSL "$OBS_URL/home:milnet:demoreel.repo" -o /etc/yum.repos.d/demoreel.repo
+        curl -fsSL "$OBS_URL/$OBS_PROJECT.repo" -o /etc/yum.repos.d/demoreel.repo
         install_pkg() { dnf -q install -y demoreel >/dev/null; }
         remove_pkg() { dnf -q remove -y demoreel >/dev/null; }
         ;;
     zypper)
-        zypper -q -n --gpg-auto-import-keys addrepo "$OBS_URL/home:milnet:demoreel.repo"
+        zypper -q -n --gpg-auto-import-keys addrepo "$OBS_URL/$OBS_PROJECT.repo"
         install_pkg() { zypper -q -n --gpg-auto-import-keys install demoreel >/dev/null; }
         remove_pkg() { zypper -q -n remove demoreel >/dev/null; }
         ;;
     pacman)
         pacman-key --init >/dev/null 2>&1
-        key=$(curl -fsSL "$OBS_URL/x86_64/home_milnet_demoreel_Arch.key")
+        repo_id=${OBS_PROJECT//:/_}_$OBS_TARGET
+        key=$(curl -fsSL "$OBS_URL/x86_64/$repo_id.key")
         pacman-key --add - <<<"$key" >/dev/null 2>&1
         pacman-key --lsign-key "$(gpg --with-colons --show-keys <<<"$key" | awk -F: '/^fpr/ {print $10; exit}')" >/dev/null 2>&1
-        printf '[home_milnet_demoreel_Arch]\nServer = %s/$arch\n' "$OBS_URL" >> /etc/pacman.conf
+        printf '[%s]\nServer = %s/$arch\n' "$repo_id" "$OBS_URL" >> /etc/pacman.conf
         pacman -Syu --noconfirm >/dev/null
         install_pkg() { pacman -S --noconfirm demoreel >/dev/null; }
         remove_pkg() { pacman -Rns --noconfirm demoreel >/dev/null; }
@@ -1417,12 +1418,16 @@ if [ "${1:-}" = "--obs-check" ]; then
         --pattern "demoreel-$v.tar.gz" \
         || { echo "release v$v has no demoreel-$v.tar.gz attached" >&2; exit 1; }
     pkg_container_script > "$work/test.sh"
-    base=https://download.opensuse.org/repositories/home:/milnet:/demoreel
+    # The project the other OBS scripts work on. Its package name is not asked
+    # for: a repository is a project's, and serves the recipes' own name.
+    # shellcheck source=packaging/obs/obs-env.sh
+    . packaging/obs/obs-env.sh
+    base=https://download.opensuse.org/repositories/${project//:/:/}
     pids=() names=() failed=0
     while read -r name _path image manager rc text; do
         case $name in ''|'#'*) continue ;; esac
         podman run --rm --pull=newer -v "$work:/w:z,ro" \
-            -e OBS_TARGET="$name" -e OBS_URL="$base/$name" \
+            -e OBS_TARGET="$name" -e OBS_URL="$base/$name" -e OBS_PROJECT="$project" \
             -e EXPECT_RC="$rc" -e EXPECT_TEXT="$text" \
             "$image" bash /w/test.sh "$manager" obs "$v" > "$work/$name.log" 2>&1 &
         pids+=($!) names+=("$name")
@@ -1437,7 +1442,7 @@ if [ "${1:-}" = "--obs-check" ]; then
         fi
     done
     [ "$failed" = 0 ] || exit 1
-    echo "demoreel $v installed from OBS and ran on every target"
+    echo "demoreel $v installed from $project on OBS and ran on every target"
     exit 0
 fi
 
@@ -7708,7 +7713,17 @@ update|addremove) ;;
 *) echo "stand-in osc: not expected: $*" >&2; exit 1 ;;
 esac
 OSCSTUB
-    chmod +x "$1/gh" "$1/osc"
+    # A stand-in podman for --obs-check: it starts no container, and keeps each
+    # call and the script the container would have run.
+    cat > "$1/podman" <<'PODMANSTUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$OSC_STUB/podman"
+for arg in "$@"; do
+    case $arg in *:/w:*) cp "${arg%%:*}/test.sh" "$OSC_STUB/test.sh" ;; esac
+done
+echo "stand-in podman: nothing ran"
+PODMANSTUB
+    chmod +x "$1/gh" "$1/osc" "$1/podman"
 }
 
 # A scratch repository holding this tree's script, recipes and gate, with a
@@ -7966,6 +7981,29 @@ chain_obs_checks() {
     chain_expect_refusal "a target OBS excluded" "$repo_a (excluded)" packaging/obs/obs-status.sh
     echo "obs-status named each, and passed only when all built"
     unset OBS_WORKDIR POLL_SECS MAX_POLLS
+
+    step "obs-setup changes OBS only when asked to, and with every target"
+    : > "$stub/calls"
+    chain_expect_refusal "an argument obs-setup does not take" "usage:" packaging/obs/obs-setup.sh --help
+    cp "$repo/packaging/obs/targets" "$at/targets.kept"
+    rm "$repo/packaging/obs/targets"
+    chain_expect_refusal "no targets file" "targets" packaging/obs/obs-setup.sh
+    echo '# none' > "$repo/packaging/obs/targets"
+    chain_expect_refusal "a targets file with no target" "lists no target" packaging/obs/obs-setup.sh
+    cp "$at/targets.kept" "$repo/packaging/obs/targets"
+    [ ! -s "$stub/calls" ] || { echo "FAIL: osc was called anyway:" >&2; cat "$stub/calls" >&2; exit 1; }
+
+    step "--obs-check tests the project obs-env.sh names"
+    out=$(cd "$repo" && OBS_PROJECT=home:someone:trial ./ci.sh --obs-check 2>&1) || {
+        echo "FAIL: --obs-check did not run against the stand-ins:" >&2; echo "$out" >&2; exit 1; }
+    local url=https://download.opensuse.org/repositories/home:/someone:/trial/
+    [ "$(grep -cF -- "OBS_URL=$url" "$stub/podman")" = "$(wc -l <<<"$targets_all")" ] \
+        && ! grep -qE 'home:/?milnet' "$stub/podman" || {
+        echo "FAIL: --obs-check did not test OBS_PROJECT's repositories:" >&2
+        head -1 "$stub/podman" >&2; exit 1; }
+    ! grep -nE 'home[:_]milnet' "$stub/test.sh" >&2 || {
+        echo "FAIL: the containers' script names a project of its own" >&2; exit 1; }
+    echo "every container was pointed at home:someone:trial"
 }
 
 # The hook in .githooks, from a scratch clone against a scratch bare remote, with
