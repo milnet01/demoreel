@@ -772,8 +772,8 @@ def _argparse_gettext(message):
 
 
 def _argparse_ngettext(singular, plural, count):
-    """argparse's `ngettext`, for a plural in ARGPARSE_MESSAGES (§ 4.6). None
-    there is one, so this gives argparse's English."""
+    """argparse's `ngettext`, for a plural in ARGPARSE_MESSAGES (§ 4.6). No
+    entry there is a plural yet, so this gives argparse's English."""
     found = singular in ARGPARSE_MESSAGES and _lookup(singular, plural, count, True)
     return found[0] if found else singular if count == 1 else plural
 
@@ -3667,7 +3667,14 @@ def video_fault(a, output, video, logpath, width, height, checks):
         return lambda _: tr(
             "no video was written to {output}: the recorder produced nothing."
             "\n  Its log, {log}, says why.", output=output, log=logpath)
-    unreadable = video_error(video)
+    try:
+        unreadable = unplayable(video)
+    except SampleError as exc:
+        slow = str(exc)
+        return lambda kept: (
+            tr("could not read {output} back to check it is not blank,\n"
+               "  so this run cannot vouch for it.", output=kept)
+            + f"\n  {slow}")
     if unreadable:
         return lambda kept: (
             tr("the video cannot be played: {output}", output=kept)
@@ -3722,7 +3729,16 @@ def video_fault(a, output, video, logpath, width, height, checks):
 
 
 def video_error(output):
-    """Why the finished video cannot be read back, or None if it can.
+    """Why the finished video cannot be read back, or None if it can."""
+    try:
+        return unplayable(output)
+    except SampleError as exc:
+        return str(exc)
+
+
+def unplayable(output):
+    """What ffprobe says is wrong with the finished video, or None. Raises
+    SampleError when it takes too long to tell.
 
     A file that is there and not empty is not yet a video: a recorder killed
     mid-run leaves an mp4 with no index, and the run printed its path and
@@ -3733,7 +3749,8 @@ def video_error(output):
                                capture_output=True, text=True, errors="replace",
                                timeout=CALL_TIMEOUT, check=False, start_new_session=True)
     except subprocess.TimeoutExpired:
-        return tr("reading it back took over {seconds}s.", seconds=CALL_TIMEOUT)
+        raise SampleError(tr("reading it back took over {seconds}s.",
+                             seconds=CALL_TIMEOUT)) from None
     if probe.returncode == 0:
         return None
     return last_said(probe.stderr, lines=1) or tr("ffprobe could not read it.")
@@ -3967,8 +3984,7 @@ def save_checked_picture(screen, region, output):
             return None
         said = last_said(cut.stderr)
     except subprocess.TimeoutExpired:
-        said = tr("reading a frame of {path} took over {seconds}s",
-                  path=screen, seconds=CALL_TIMEOUT)
+        said = tr("taking the frame took over {seconds}s.", seconds=CALL_TIMEOUT)
     return (tr("could not cut the --region rectangle out of the picture.") if region
             else tr("could not take the picture.")) + f"\n  {said}"
 

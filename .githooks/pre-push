@@ -77,12 +77,12 @@ command -v gitleaks >/dev/null || {
     say 'gitleaks is not installed, so the pushed commits were not scanned for secrets'; }
 
 # git log shows nothing of a merge, so a secret typed while resolving one is not
-# scanned without help. remerge lists what the merge itself changed, and git
-# before 2.35 lacks it.
+# scanned without help. remerge lists what the merge itself changed, and an old
+# git lacks it.
 merge_opt=--diff-merges=remerge
 git log -1 $merge_opt >/dev/null 2>&1 || {
     merge_opt=""
-    ! $scan || say 'git is older than 2.35, so secrets typed while resolving a merge were not scanned'; }
+    ! $scan || say 'this git is too old for --diff-merges=remerge, so secrets typed while resolving a merge were not scanned'; }
 
 # A detached worktree, not a stash: `git stash` exits 0 having stashed nothing
 # when there was nothing to stash, so a hook cannot tell a clean tree from a

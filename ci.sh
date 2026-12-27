@@ -5870,6 +5870,20 @@ except SystemExit as exc:
     assert str(numbered) in said and refused.name not in said, said
 assert numbered.read_bytes() == b"no video" and not refused.exists()
 numbered.unlink()
+# One that is slow to read back may be sound, so it is not called broken.
+slow, real_run = part_with(b"slow video", taken), d.subprocess.run
+def too_slow(argv, **kwargs):
+    raise d.subprocess.TimeoutExpired(argv, kwargs["timeout"])
+d.subprocess.run = too_slow
+try:
+    d.vouch_for(SimpleNamespace(gpu=False), taken, slow, "the.log", 320, 240, d.Checks())
+    raise AssertionError("a file that could not be read back was vouched for")
+except SystemExit as exc:
+    said = str(exc.code)
+    assert "cannot vouch for it" in said and "cannot be played" not in said, said
+finally:
+    d.subprocess.run = real_run
+numbered.unlink()
 taken.unlink()
 # A stop while a failed take is linked into place leaves it there, and the run
 # goes on to end on what went wrong first.
@@ -8328,7 +8342,7 @@ FAKESCAN
         echo "FAIL: a clean push went through without the scan running: $out" >&2; exit 1; }
     echo "the pushed commits are scanned for secrets with their own settings, and a finding stops the push"
 
-    # A git with no --diff-merges=remerge, as before 2.35. The hook is run by
+    # A git with no --diff-merges=remerge. The hook is run by
     # itself: git push puts its own git ahead of any stand-in on a hook's PATH.
     mkdir -p "$at/old-git"
     { printf '#!/usr/bin/env bash\ncase " $* " in *" --diff-merges=remerge "*) exit 128 ;; esac\n'
@@ -8337,7 +8351,7 @@ FAKESCAN
     out=$(cd "$repo" && printf 'refs/heads/main %s refs/heads/main %040d\n' "$(git rev-parse HEAD)" 0 \
         | PATH="$at/old-git:$at:$PATH" GATE_LOG=$gate_log .githooks/pre-push origin "$at/origin.git" 2>&1) || {
         echo "FAIL: an old git stopped the push: $out" >&2; exit 1; }
-    grep -q 'older than 2.35' <<<"$out" && ! grep -q remerge <<<"$(tail -1 "$gate_log.scan")" || {
+    grep -q 'this git is too old' <<<"$out" && ! grep -q remerge <<<"$(tail -1 "$gate_log.scan")" || {
         echo "FAIL: a git too old to scan a merge was not said so: $out" >&2; exit 1; }
     echo "a git too old to scan a merge is said so"
 }
@@ -15388,7 +15402,7 @@ dr = importlib.util.module_from_spec(
 loader.exec_module(dr)
 screen = Path(sys.argv[1])
 dr.CALL_TIMEOUT = 1
-for how, why in (("slow", f"reading a frame of {screen} took over 1s"), ("fail", "gate-broken reader")):
+for how, why in (("slow", "took over 1s"), ("fail", "gate-broken reader")):
     os.environ["HOW"] = how
     said = dr.take_picture(None, ":0", 320, 240, False, screen, False)
     assert "could not read back" in said and why in said, (how, said)
