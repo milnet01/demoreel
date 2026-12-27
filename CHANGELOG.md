@@ -12,6 +12,10 @@ The `[Unreleased]` block stays at the top, always, even when empty.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-27
+
+**Theme:** A window for people who want one
+
 ### Added
 
 - **`demoreel window` records an app from a window** (DEMO-0087)

@@ -59,14 +59,6 @@ have. [Quick start](#quick-start) goes further. If you would rather press
 buttons, `demoreel window` does the same in a window — see
 [The window](#the-window).
 
-**This page describes the next version, 1.1.0.** The latest release is 1.0.0.
-It does not have `demoreel window` or its applications menu entry,
-`--events`, `--desktop-bus` or packages for Fedora 45, and some limits given
-here are new. [CHANGELOG.md](CHANGELOG.md) lists every difference under
-*Unreleased*, and
-[1.0.0's own page](https://github.com/milnet01/demoreel/blob/v1.0.0/README.md)
-describes what you can install today.
-
 ## What you get
 
 One `.mp4` file. Just the app, filling the frame. Or, with `demoreel shot`, one
