@@ -36,6 +36,10 @@ from pathlib import Path
 __version__ = "1.1.0"
 
 SIZE_RE = re.compile(r"^(\d+)x(\d+)$")
+# What record and shot use without -s, and record without -r; also a film's
+# size and rate where no clip gives them.
+DEFAULT_SIZE = "1600x1000"
+DEFAULT_RATE = 30
 REGION_RE = re.compile(r"^(\d+),(\d+),(\d+),(\d+)$")
 DISPLAY_READY_TIMEOUT = 15.0
 
@@ -7035,14 +7039,14 @@ def film_shape(scenes, size, rate):
     elif first:
         width, height = first["width"], first["height"]
     else:
-        width, height = 1600, 1000
+        width, height = map(int, SIZE_RE.match(DEFAULT_SIZE).groups())
     if width % 2 or height % 2 or not width or not height:
         die(tr("a video's width and height must be even, since H.264 cannot "
                "encode an odd one, and this film would be {size}.\n"
                "  Set the size with -s {even}.", size=f"{width}x{height}",
                even=f"{width + width % 2}x{height + height % 2}"))
     if rate is None:
-        rate = first["rate"] if first and first["rate"] else 30
+        rate = first["rate"] if first and first["rate"] else DEFAULT_RATE
     # One so small that ffmpeg would be given 0 is no rate either.
     if not rate > 0 or (rate < 1 and not float(rate_text(rate))):
         die(tr("--framerate takes a number above zero, not {rate}.", rate=f"{rate:g}"))
@@ -8999,11 +9003,12 @@ def build_parser():
                      help=tr_help("seconds to record, counted from when the -a steps "
                                   "finish; 0 means until `demoreel stop` "
                                   "(default: 30)"))
-    rec.add_argument("-s", "--size", default="1600x1000",
+    rec.add_argument("-s", "--size", default=DEFAULT_SIZE,
                      help=tr_help("virtual display size, even numbers "
-                                  "(default: 1600x1000)"))
-    rec.add_argument("-r", "--framerate", type=int, default=30,
-                     help=tr_help("frames per second (default: 30)"))
+                                  "(default: {size})", size=DEFAULT_SIZE))
+    rec.add_argument("-r", "--framerate", type=int, default=DEFAULT_RATE,
+                     help=tr_help("frames per second (default: {rate})",
+                                  rate=DEFAULT_RATE))
     rec.add_argument("-n", "--name", default="default",
                      help=tr_help("name for this run, so `demoreel stop` can find it "
                                   "(default: default)"))
@@ -9055,8 +9060,9 @@ def build_parser():
     shot.add_argument("-o", "--output",
                       help=tr_help("picture file to write (default: "
                                    "./<app>-<timestamp>.png)"))
-    shot.add_argument("-s", "--size", default="1600x1000",
-                      help=tr_help("virtual display size (default: 1600x1000)"))
+    shot.add_argument("-s", "--size", default=DEFAULT_SIZE,
+                      help=tr_help("virtual display size (default: {size})",
+                                   size=DEFAULT_SIZE))
     shot.add_argument("-a", "--action", action="append", default=[],
                       metavar="ACTION",
                       help=tr_help("scripted step run before the picture, repeatable: "
@@ -9224,9 +9230,11 @@ def build_parser():
     card.add_argument("--like", metavar="VIDEO",
                       help=tr_help("take the size and frame rate from this video"))
     card.add_argument("-s", "--size", help=tr_help("the picture size, like 1280x800 "
-                                                   "(default: 1600x1000)"))
+                                                   "(default: {size})",
+                                                   size=DEFAULT_SIZE))
     card.add_argument("-r", "--framerate", type=int,
-                      help=tr_help("frames per second (default: 30)"))
+                      help=tr_help("frames per second (default: {rate})",
+                                   rate=DEFAULT_RATE))
     fades(card)
     sound(card, clips=False)
     card.set_defaults(func=cmd_card)
