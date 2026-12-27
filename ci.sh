@@ -1218,7 +1218,8 @@ verify_tag() {  # tag [object]
     git "${ssh_only[@]}" -c gpg.ssh.allowedSignersFile=packaging/release-signers verify-tag "$object" >/dev/null || {
         echo "$tag is not signed by a key in packaging/release-signers" >&2
         return 1; }
-    named=$(git cat-file tag "$object" | sed -n '/^$/q; s/^tag //p')
+    # Read to the end, or git is cut off part way through a long message.
+    named=$(git cat-file tag "$object" | sed -n '1,/^$/s/^tag //p')
     [ "$named" = "$tag" ] || {
         echo "the signed object at $tag says it is the tag ${named:-<none>}" >&2
         return 1; }
@@ -7719,8 +7720,13 @@ chain_tag_checks() {
         git update-ref "refs/tags/v$new" "$(git rev-parse v1.1.8)"
         git tag -d v1.1.8 >/dev/null
         chain_set_version "$at" 1.2.0
-        git tag -s -m good v1.2.0
+        # As long as a tag that carries its changelog can be, and longer than a pipe
+        # holds: a reader that stopped early would end git with an error.
+        { echo good; echo; seq 1 40000; } > "$at/long"
+        git tag -s -F "$at/long" v1.2.0
     )
+    (cd "$repo" && ./ci.sh --verify-tag v1.2.0) >/dev/null || {
+        echo "FAIL: a good tag with a long message was refused" >&2; exit 1; }
     (cd "$repo" && ./ci.sh --verify-tag "v$old") >/dev/null || {
         echo "FAIL: a good tag was refused, so the refusals below prove nothing" >&2; exit 1; }
     chain_expect_refusal "an unsigned tag" "is not signed" ./ci.sh --verify-tag v9.9.9
