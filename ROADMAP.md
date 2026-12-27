@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=548 -->
+<!-- ants-roadmap-id-high-water: DEMO=549 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -9294,6 +9294,10 @@ Claude Code can use them before the editor's window exists.
   Strays that start again, or whose environment cannot be read, are left.
   stdout may not write every path. A run begun while logged out is not found
   after login.
+  Added 2026-12-27, from the cold review of DEMO-0541's fix, by reading: if
+  the last sync of a finished video fails and nothing is at -o yet,
+  move_into_place says it could not write there, and keep_failed_take then
+  puts the video there without saying so.
   **Layman:** Recording copes with a few more odd cases instead of failing late.
   Kind: fix.
   Source: review-code-2026-12-23.
@@ -9334,45 +9338,50 @@ Claude Code can use them before the editor's window exists.
   Kind: chore.
   Source: in-session-2026-12-27.
 
-- 📋 [DEMO-0538] **A thumbnail title with many spaces at its ends is refused, as a caption is.**
+- ✅ [DEMO-0538] **A thumbnail title with many spaces at its ends is refused, as a caption is.**
   title_filter measures only the ink, so 120 leading or trailing spaces
   pass the width check and nothing is drawn. check_texts and check_label
   add advance_width (DEMO-0354, DEMO-0385); this third copy was missed.
   Put the empty, one-line and measured-width checks in one helper that all
   three call, each keeping its own message.
   Rows: L05-F01, L06-F01, L07-F01, L07-F02. Shown by running it.
+  Shipped 2026-12-27, on main at b5a2474.
   **Layman:** A thumbnail whose title has a long run of spaces at either end could come out with no title at all.
   Kind: fix.
   Source: review-readability-2026-12-27.
   Priority: 2 — It makes a picture with no title and says nothing.
   Lanes: finishing/film.
 
-- 📋 [DEMO-0539] **The OBS check and set-up scripts work on the project they are told to.**
+- ✅ [DEMO-0539] **The OBS check and set-up scripts work on the project they are told to.**
   - ci.sh --obs-check has the project and package typed in and ignores
     OBS_PROJECT and OBS_PACKAGE of packaging/obs/obs-env.sh (L09-F01).
   - obs-setup.sh applies its settings for any argument but --print, such
     as --help (L09-C01).
   - obs-setup.sh carries on when targets cannot be read, and would give a
     project with no repositories (L09-C02).
+  Shipped 2026-12-27, on main at b5a2474. --obs-check reads the project
+  alone: a repository belongs to a project.
   **Layman:** The check of the published openSUSE packages could look at the wrong project and still say all is well.
   Kind: fix.
   Source: review-readability-2026-12-27.
   Priority: 2 — A check can pass while it looks at the wrong project.
   Lanes: packaging/release chain.
 
-- 📋 [DEMO-0540] **The pre-push hook says so when git is too old to scan a merge for secrets.**
+- ✅ [DEMO-0540] **The pre-push hook says so when git is too old to scan a merge for secrets.**
   On git older than 2.35, merges is left empty and secrets typed while
   resolving a merge are not scanned, with no message (L10-C01).
   With it, in the same file: cleanup clears worktree itself (L10-F01), say
   why a commit with no ci.sh passes (L10-F02), and name merges and range
   for the log options they hold (L10-F03).
+  Shipped 2026-12-27, on main at b5a2474. The hook names the missing
+  option, not a git version.
   **Layman:** On an old git, the check for leaked passwords skipped part of its work without a word.
   Kind: security.
   Source: review-readability-2026-12-27.
   Priority: 2 — A secret typed while resolving a merge would go out unseen.
   Lanes: packaging/release chain.
 
-- 📋 [DEMO-0541] **Recording, shot and check messages name the right file and the right cause.**
+- ✅ [DEMO-0541] **Recording, shot and check messages name the right file and the right cause.**
   - vouch_for guesses where a failed take ends up and keep_failed_take
     decides it; for a made-up name now taken they differ (L03-F01).
   - A timeout reading a saved picture is reported as the display not
@@ -9383,46 +9392,50 @@ Claude Code can use them before the editor's window exists.
     before the new state is written (L01-C02).
   - check never starts the private D-Bus, so it can say ready where
     dbus-daemon is installed but cannot start (L03-C04).
+  Shipped 2026-12-27, on main at b5a2474.
   **Layman:** A few recording messages pointed at a file that had moved, or blamed the screen for something else.
   Kind: fix.
   Source: review-readability-2026-12-27.
   Priority: 3 — The messages mislead, but no recording is lost.
   Lanes: record/display core.
 
-- 📋 [DEMO-0542] **Finishing commands give the right unit, frame time and advice when they refuse or report.**
+- ✅ [DEMO-0542] **Finishing commands give the right unit, frame time and advice when they refuse or report.**
   - A bad speed or push is refused as "takes a number of seconds"
     (L05-F02, L05-C01).
   - still_at reports a frame start that is no frame's start when the first
     frame is still to come, and sheet prints it (L07-F05, L07-C02).
   - A .jpg thumbnail that is too big is told a .jpg is smaller (L07-C03).
   - The memory cap is not looked at once both pipes close (L05-C02).
+  Shipped 2026-12-27, on main at b5a2474.
   **Layman:** Some editing messages gave the wrong reason or a slightly wrong time.
   Kind: fix.
   Source: review-readability-2026-12-27.
   Priority: 3 — The messages mislead, but no film is lost.
   Lanes: finishing/film.
 
-- 📋 [DEMO-0543] **Tab completion in fish offers running names only after the stop command.**
+- ✅ [DEMO-0543] **Tab completion in fish offers running names only after the stop command.**
   "demoreel record -n stop " then Tab offers stop's run names, since
   __fish_seen_subcommand_from matches the word anywhere (L08-C01). Shown by
   running it.
+  Shipped 2026-12-27, on main at b5a2474.
   **Layman:** In the fish shell, Tab could suggest running recordings in the wrong place.
   Kind: fix.
   Source: review-readability-2026-12-27.
   Priority: 4 — A stray suggestion, nothing more.
   Lanes: completions.
 
-- 📋 [DEMO-0544] **The default size and frame rate are written once.**
+- ✅ [DEMO-0544] **The default size and frame rate are written once.**
   record, shot, card and film_shape each type 1600x1000 and 30, in the
   default and in the help (L04-F01). What DEMO-0460 left. Name each once and
   use it in the parser, film_shape and the help placeholders.
+  Shipped 2026-12-27, on main at b5a2474.
   **Layman:** The standard video size and speed were typed in several places that could drift apart.
   Kind: refactor.
   Source: review-readability-2026-12-27.
   Priority: 3 — A change to one default would leave the others behind.
   Lanes: record/display core.
 
-- 📋 [DEMO-0545] **Recording and core code: comments and names that mislead are put right.**
+- ✅ [DEMO-0545] **Recording and core code: comments and names that mislead are put right.**
   Comments: RUN_FILES is not the whole list (L01-F01), alive (L01-F02),
   argparse plurals and their latent %s check (L01-F03, L01-C01), what --gpu
   shares (L02-F01), STEP_FORMS leaves out drag and click options (L02-F02),
@@ -9433,24 +9446,26 @@ Claude Code can use them before the editor's window exists.
   DEMO-0455 left (L03-F03); link_into_place and move_into_place share their
   hold and sync steps, and a failed sync acts the same in both or says why
   not (L03-F05).
+  Shipped 2026-12-27, on main at b5a2474.
   **Layman:** Notes and names in the recording code that would mislead someone changing it are corrected.
   Kind: review-fix.
   Source: review-readability-2026-12-27.
   Priority: 4 — No change a user sees.
   Lanes: record/display core.
 
-- 📋 [DEMO-0546] **Window code: buttons and boxes are not named like actions or Qt methods.**
+- ✅ [DEMO-0546] **Window code: buttons and boxes are not named like actions or Qt methods.**
   self.size and self.cursor hide QWidget's methods (L04-F02); report_error,
   open_video, open_folder, choose_folder and choose_program are buttons
   (L04-F03); window_reported cleans an error for a report (L04-F04).
   ci.sh reads several of these by name.
+  Shipped 2026-12-27, on main at b5a2474.
   **Layman:** Names in the recording window that look like something else are changed.
   Kind: review-fix.
   Source: review-readability-2026-12-27.
   Priority: 4 — No change a user sees.
   Lanes: window.
 
-- 📋 [DEMO-0547] **Film code: comments and names that mislead are put right.**
+- ✅ [DEMO-0547] **Film code: comments and names that mislead are put right.**
   Comments: L05-F03, L05-F04 (then --pot), L05-F05, L05-F07 (its proposed
   wording overstates the clamp), L05-F08, L06-F06, L06-F07 (held is
   explained at the attribute), L07-F04, L07-F08.
@@ -9459,21 +9474,35 @@ Claude Code can use them before the editor's window exists.
   check_scene, whose docstring names all it sets, what DEMO-0462 left
   (L06-F02); the push offset is built in, not swapped in by text match
   (L06-F05); choosing sheet's frames is its own function (L07-F07).
+  Shipped 2026-12-27, on main at b5a2474. CARD_MARGIN keeps its name;
+  its comment says every text uses it.
   **Layman:** Notes and names in the editing code that would mislead someone changing it are corrected.
   Kind: review-fix.
   Source: review-readability-2026-12-27.
   Priority: 4 — No change a user sees.
   Lanes: finishing/film.
 
-- 📋 [DEMO-0548] **PKGBUILD and the installer say which lines other scripts read.**
+- ✅ [DEMO-0548] **PKGBUILD and the installer say which lines other scripts read.**
   ci.sh reads depends= as one line (L09-F02); obs-submit.sh matches the
   single sha256sums entry (L09-F03); install.sh is silent when the manifest
   folder cannot be made, with no reason given (L09-F04).
+  Shipped 2026-12-27, on main at b5a2474.
   **Layman:** Packaging files now warn about lines that other scripts depend on.
   Kind: review-fix.
   Source: review-readability-2026-12-27.
   Priority: 4 — No change a user sees.
   Lanes: packaging/release chain.
+
+- 📋 [DEMO-0549] **./ci.sh runs one named check by itself.**
+  Two fixers asked for it on 2026-12-27: a name filter for the finishing
+  checks (./ci.sh --finishing fin_s60) and one for a step by its title. One of
+  them wrote its own runner, which left a recording running. A way to run the
+  Ubuntu copy alone, on the step named, would also have found that day's two
+  late failures in a minute, not a quarter of an hour each.
+  **Layman:** Our checks can be run one at a time, so a small fix is tested in seconds.
+  Kind: test.
+  Source: in-session-2026-12-27.
+  Priority: 3 — Two helpers each built their own runner, and three pushes failed late.
 
 ## 1.3.0 — Sound that sits right
 
