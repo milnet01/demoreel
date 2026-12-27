@@ -80,7 +80,7 @@ command -v gitleaks >/dev/null || {
 # scanned without help. remerge lists what the merge itself changed, and an old
 # git lacks it.
 merge_opt=--diff-merges=remerge
-git log -1 $merge_opt >/dev/null 2>&1 || {
+git log -1 "$merge_opt" >/dev/null 2>&1 || {
     merge_opt=""
     ! $scan || say 'this git is too old for --diff-merges=remerge, so secrets typed while resolving a merge were not scanned'; }
 
