@@ -6304,6 +6304,40 @@ def advance_width(words, textfile, fontsize, font, border, room):
 # drawtext starts a new line on each of these (measured by its height).
 LINE_BREAKS = re.compile("[\n\r\f\v]")
 
+
+def text_pixels(size, height, where):
+    """A text's size, a percentage of the frame's height, in pixels; dies if it
+    is out of range."""
+    if not 0 < size <= 50:
+        die(tr("{where}: a text's size is a percentage of the frame's "
+               "height, between 0 and 50, not {size}.", where=where,
+               size=f"{size:g}"))
+    return max(1, round(size / 100 * height))
+
+
+def measured_text(words, where, workdir, fontsize, room, font=None, border=0):
+    """(the file `words` are written to for drawtext, their width, their height);
+    dies if they are not one line of words, or this machine cannot draw them.
+
+    Every text a caller writes is checked here, so one rule holds for them all.
+    Whether it fits in `room` pixels is for the caller to say, in its own words.
+    """
+    if not words.strip():
+        die(tr("{where}: a text is one line of words, and this one is empty.", where=where))
+    if LINE_BREAKS.search(words):
+        die(tr("{where}: a text is one line of words, and this one is more "
+               "than one line.", where=where))
+    textfile = workdir / f"text-{len(list(workdir.iterdir()))}.txt"
+    textfile.write_text(words, encoding="utf-8", errors="replace")
+    try:
+        wide, tall = text_size(textfile, fontsize, font, border, room)
+        if words != words.strip():
+            wide = max(wide, advance_width(words, textfile, fontsize, font, border, room))
+    except TextUnavailable as exc:
+        die_text_unavailable(exc)
+    return textfile, wide, tall
+
+
 # The most a film may be, whoever asks: a script or a crafted file's claims. Well
 # past anything real, and low enough that nothing overflows. ffmpeg's own limits
 # do not stop one: a card lasting 1e9 seconds wrote until the disk was full.
@@ -6475,12 +6509,6 @@ def check_texts(scene, length, width, height, workdir):
     for text in scene.texts:
         where = text.get("where", scene.where)
         words = text["words"]
-        if not words.strip():
-            die(tr("{where}: a text is one line of words, and this one is empty.",
-                   where=where))
-        if LINE_BREAKS.search(words):
-            die(tr("{where}: a text is one line of words, and this one is more "
-                   "than one line.", where=where))
         begin = from_start(scene_time(scene, text.get("start", scene.start)), scene.speed)
         finish = scene_time(scene, text["end"]) if "end" in text else length
         if begin < 0 or finish > length + TIME_SLACK or begin >= finish:
@@ -6492,10 +6520,7 @@ def check_texts(scene, length, width, height, workdir):
                    scene_start=f"{scene.start:g}",
                    scene_end=f"{scene.start + length * scene.speed:.3f}"))
         size = text.get("size", default)
-        if not 0 < size <= 50:
-            die(tr("{where}: a text's size is a percentage of the frame's "
-                   "height, between 0 and 50, not {size}.", where=where,
-                   size=f"{size:g}"))
+        fontsize = text_pixels(size, height, where)
         for what in ("colour", "outline", "shadow"):
             if what in text and not COLOUR_RE.fullmatch(text[what]):
                 # translators: {word} is colour, outline or shadow: an edit-script word, which
@@ -6548,20 +6573,12 @@ def check_texts(scene, length, width, height, workdir):
             die(tr("{where}: a band that fades with its text needs a newer "
                    "ffmpeg than this one: its text filter has no `boxw`.\n"
                    "  Give the text `band off`, or take its fade away.", where=where))
-        fontsize = max(1, round(size / 100 * height))
         font = text_font(text.get("font"), where)
         border = max(1, round(fontsize * OUTLINE_SHARE)) \
             if "outline" in text else 0
-        textfile = workdir / f"text-{len(list(workdir.iterdir()))}.txt"
-        textfile.write_text(words, encoding="utf-8", errors="replace")
         room = width - 2 * round(CARD_MARGIN * width)
-        try:
-            wide, tall = text_size(textfile, fontsize, font, border, room)
-            if words != words.strip():
-                wide = max(wide, advance_width(words, textfile, fontsize, font,
-                                               border, room))
-        except TextUnavailable as exc:
-            die_text_unavailable(exc)
+        textfile, wide, tall = measured_text(words, where, workdir, fontsize, room,
+                                             font, border)
         if wide > room:
             die(tr("{where}: the text {words} is {wide} pixels wide at size "
                    "{size}, and the frame has room for {room}.\n  Shorten it, "
@@ -6680,25 +6697,8 @@ def check_label(part, room, height, workdir):
     """Check a slice's label and make it ready to draw. One too wide is refused
     and not clipped, which would cut words off without saying so."""
     where, words = part.where, part.label
-    if not words.strip():
-        die(tr("{where}: a text is one line of words, and this one is empty.", where=where))
-    if LINE_BREAKS.search(words):
-        die(tr("{where}: a text is one line of words, and this one is more "
-               "than one line.", where=where))
-    if not 0 < part.size <= 50:
-        die(tr("{where}: a text's size is a percentage of the frame's "
-               "height, between 0 and 50, not {size}.", where=where,
-               size=f"{part.size:g}"))
-    part.fontsize = max(1, round(part.size / 100 * height))
-    part.textfile = workdir / f"text-{len(list(workdir.iterdir()))}.txt"
-    part.textfile.write_text(words, encoding="utf-8", errors="replace")
-    try:
-        wide, _ = text_size(part.textfile, part.fontsize, room=room)
-        if words != words.strip():
-            wide = max(wide, advance_width(words, part.textfile, part.fontsize,
-                                           None, 0, room))
-    except TextUnavailable as exc:
-        die_text_unavailable(exc)
+    part.fontsize = text_pixels(part.size, height, where)
+    part.textfile, wide, _ = measured_text(words, where, workdir, part.fontsize, room)
     if wide > room:
         die(tr("{where}: the label {words} is {wide} pixels wide at size {size}, and "
                "its slice has room for {room}.\n  Shorten it, or give it a smaller "
@@ -8619,22 +8619,11 @@ def cmd_thumbnail(a):
 def title_filter(words, workdir):
     """The drawtext filter putting a thumbnail's title near its bottom edge,
     or die saying why the words cannot be one."""
-    if not words.strip():
-        die(tr("{where}: a text is one line of words, and this one is empty.",
-               where="--text"))
-    if LINE_BREAKS.search(words):
-        die(tr("{where}: a text is one line of words, and this one is more "
-               "than one line.", where="--text"))
     fontsize = round(THUMB_TEXT_SIZE / 100 * THUMB_HEIGHT)
     font = text_font()
     border = max(1, round(fontsize * OUTLINE_SHARE))
-    textfile = workdir / "title.txt"
-    textfile.write_text(words, encoding="utf-8", errors="replace")
     room = THUMB_WIDTH - 2 * round(CARD_MARGIN * THUMB_WIDTH)
-    try:
-        wide, _ = text_size(textfile, fontsize, font, border, room)
-    except TextUnavailable as exc:
-        die_text_unavailable(exc)
+    textfile, wide, _ = measured_text(words, "--text", workdir, fontsize, room, font, border)
     if wide > room:
         die(tr("the title {words} is {wide} pixels wide, and the thumbnail has "
                "room for {room}. Shorten it.", words=repr(words), wide=wide,

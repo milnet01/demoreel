@@ -7051,10 +7051,18 @@ CASES
 2|split\n  slice A.mp4 label "${pad}a"\n  slice A.mp4
 CASES
     grep -qF 'pixels wide' "$fe" || fail "spaces at a label's edge: refused for its width: $(cat "$fe")"
+    # DEMO-0538. A thumbnail's title is measured as they are.
+    local title
+    for title in "${pad}Hi" "Hi$pad"; do
+        run thumbnail A.mp4 -t 1 --text "$title" -o "$ft/out/pad.jpg"
+        expect_refused "a thumbnail's title with 120 spaces at one end" "pixels wide"
+        assert_absent "a thumbnail's title with 120 spaces at one end" "$ft/out/pad.jpg"
+    done
     # The controls: the same words without the spaces fit.
+    run thumbnail A.mp4 -t 1 --text Hi -o "$ft/out/pad.jpg"; expect_ok "a thumbnail's title with no spaces"
     printf 'card 2\n  text "Hi" size 6\n' | ed_ok sp1.mp4
     printf 'split\n  slice A.mp4 label "a"\n  slice A.mp4\n' | ed_ok sp2.mp4
-    echo "spaces at the edges of a stacked text and a label were measured with the words"
+    echo "spaces at the edges of a stacked text, a label and a title were measured with the words"
     }
     fin_s109() {
     # DEMO-0386. ffmpeg is given the rate to three places, and a -t worked out
