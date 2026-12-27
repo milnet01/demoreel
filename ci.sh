@@ -11414,9 +11414,9 @@ def check_names(window):
         bad.append(f"Tab never reaches: {missing}")
     parser = d.window_record_parser()
     want = {name: parser.get_default(name) for name in ("size", "duration", "gpu", "cursor", "audio")}
-    have = {"size": window.size.currentText(),
+    have = {"size": window.size_box.currentText(),
             "duration": 0 if window.until_stopped.isChecked() else window.length.value(),
-            "gpu": window.gpu.isChecked(), "cursor": window.cursor.isChecked(),
+            "gpu": window.gpu.isChecked(), "cursor": window.pointer_box.isChecked(),
             "audio": window.audio.isChecked()}
     if have != want:
         bad.append(f"the form starts at {have}, and record's defaults are {want}")
@@ -11540,7 +11540,7 @@ def check_clicks(window):
         settle(lambda: window.status.text() == "on", 10)  # the stand-in's note
         press(window.stop)
         settle(lambda: window.record_child is None, 10)
-        press(window.open_video)
+        press(window.open_video_button)
         if opened != ["/nowhere.mp4"]:
             bad.append(f"the video was not recorded and opened; the window says "
                        f"{window.status.text()!r} {window.error.toPlainText()!r}")
@@ -11677,7 +11677,7 @@ def check_focus(window):
     went = []
     QtWidgets.QApplication.instance().focusChanged.connect(
         lambda _old, new: new is not None and went.append(new))
-    for standin, last in ((os.environ["STANDIN"], window.open_video),
+    for standin, last in ((os.environ["STANDIN"], window.open_video_button),
                           (os.environ["STANDIN_FAILS"], window.error)):
         window.record.setFocus()
         settle(window.record.hasFocus, 5)
@@ -11802,10 +11802,10 @@ def check_report(window):
         bad.append(f"Close sent something, or left the dialog: {opened}")
     # A failed run offers the report, with its error.
     window.command.setText("xclock")
-    if window.report_error.isVisibleTo(window):
+    if window.report_error_button.isVisibleTo(window):
         bad.append("Report this problem is offered before any")
     run_with(window, os.environ["STANDIN_FAILS"])
-    if not window.report_error.isVisibleTo(window):
+    if not window.report_error_button.isVisibleTo(window):
         bad.append("a failed run does not offer to report it")
     home = os.path.expanduser("~")
     # Long, and ending in a colour code and a right-to-left mark no one could see.
@@ -11815,7 +11815,7 @@ def check_report(window):
     shown = window.error.toPlainText()
     for error in ("\n" * 50000 + "the end", shown):
         window.error.setPlainText(error)
-        window.report_error.click()
+        window.report_error_button.click()
         found, words, details, email, issue = dialog()
         words.setPlainText("It failed.")
         if not (email.isEnabled() and issue.isEnabled()):

@@ -4519,7 +4519,7 @@ def window_step_problem(step):
     return None
 
 
-def window_reported(error):
+def window_error_for_report(error):
     """An error as a report shows it: its last part where it is long, so that it
     leaves room in the link; each line harmless and visible, as a terminal's is;
     and the home folder, often a person's name, as ~."""
@@ -4616,15 +4616,15 @@ def window_class(QtCore, QtGui, QtWidgets):
             self.apps.setAccessibleName(tr("Installed applications:"))
             form.addRow(tr("Installed applications:"), self.apps)
             self.command = QtWidgets.QLineEdit()
-            self.choose_program = QtWidgets.QPushButton(tr("Choose a program file…"))
-            self.add_row(form, tr("App command:"), self.command, self.choose_program)
+            self.choose_program_button = QtWidgets.QPushButton(tr("Choose a program file…"))
+            self.add_row(form, tr("App command:"), self.command, self.choose_program_button)
             self.command_problem = self.run_text_label()
             form.addRow(self.command_problem)
 
-            self.size = QtWidgets.QComboBox()
-            self.size.setEditable(True)
-            self.size.addItems(list(dict.fromkeys([default("size"), *WINDOW_SIZES])))
-            form.addRow(tr("Size:"), self.size)
+            self.size_box = QtWidgets.QComboBox()
+            self.size_box.setEditable(True)
+            self.size_box.addItems(list(dict.fromkeys([default("size"), *WINDOW_SIZES])))
+            form.addRow(tr("Size:"), self.size_box)
             self.length = QtWidgets.QSpinBox()
             self.length.setRange(1, 24 * 60 * 60)
             self.until_stopped = QtWidgets.QCheckBox(tr("Record until stopped"))
@@ -4636,18 +4636,18 @@ def window_class(QtCore, QtGui, QtWidgets):
             form.addRow(self.until_stopped)
             self.gpu = QtWidgets.QCheckBox(tr("The app needs the graphics card"))
             self.gpu.setChecked(default("gpu"))
-            self.cursor = QtWidgets.QCheckBox(tr("Show the pointer"))
-            self.cursor.setChecked(default("cursor"))
+            self.pointer_box = QtWidgets.QCheckBox(tr("Show the pointer"))
+            self.pointer_box.setChecked(default("cursor"))
             self.audio = QtWidgets.QCheckBox(tr("Record the app's sound"))
             self.audio.setChecked(default("audio"))
-            for box in (self.gpu, self.cursor, self.audio):
+            for box in (self.gpu, self.pointer_box, self.audio):
                 form.addRow(box)
             self.build_steps(form)
 
             self.folder_default = window_folder(QtCore)
             self.folder = QtWidgets.QLineEdit(self.folder_default)
-            self.choose_folder = QtWidgets.QPushButton(tr("Choose a folder…"))
-            self.add_row(form, tr("Save in folder:"), self.folder, self.choose_folder)
+            self.choose_folder_button = QtWidgets.QPushButton(tr("Choose a folder…"))
+            self.add_row(form, tr("Save in folder:"), self.folder, self.choose_folder_button)
             self.folder_problem = self.run_text_label()
             form.addRow(self.folder_problem)
 
@@ -4678,19 +4678,19 @@ def window_class(QtCore, QtGui, QtWidgets):
             self.error.setAccessibleName(tr("What went wrong"))
             self.error.hide()
             page.addWidget(self.error)
-            self.report_error = QtWidgets.QPushButton(tr("Report this problem…"))
-            self.report_error.clicked.connect(lambda: self.report(self.error.toPlainText()))
-            self.report_error.hide()
-            page.addWidget(self.report_error)
+            self.report_error_button = QtWidgets.QPushButton(tr("Report this problem…"))
+            self.report_error_button.clicked.connect(lambda: self.report(self.error.toPlainText()))
+            self.report_error_button.hide()
+            page.addWidget(self.report_error_button)
             result = QtWidgets.QFormLayout()
             self.video = QtWidgets.QLineEdit()
             self.video.setReadOnly(True)
             result.addRow(tr("The video:"), self.video)
             opens = QtWidgets.QHBoxLayout()
-            self.open_video = QtWidgets.QPushButton(tr("Open the video"))
-            self.open_folder = QtWidgets.QPushButton(tr("Open its folder"))
-            opens.addWidget(self.open_video)
-            opens.addWidget(self.open_folder)
+            self.open_video_button = QtWidgets.QPushButton(tr("Open the video"))
+            self.open_folder_button = QtWidgets.QPushButton(tr("Open its folder"))
+            opens.addWidget(self.open_video_button)
+            opens.addWidget(self.open_folder_button)
             result.addRow(opens)
             self.result = QtWidgets.QWidget()
             self.result.setLayout(result)
@@ -4699,9 +4699,9 @@ def window_class(QtCore, QtGui, QtWidgets):
 
             for edit in (self.command, self.folder):
                 edit.textChanged.connect(self.form_changed)
-            self.size.currentTextChanged.connect(self.form_changed)
+            self.size_box.currentTextChanged.connect(self.form_changed)
             self.length.valueChanged.connect(self.form_changed)
-            for box in (self.until_stopped, self.gpu, self.cursor, self.audio):
+            for box in (self.until_stopped, self.gpu, self.pointer_box, self.audio):
                 box.toggled.connect(self.form_changed)
             self.search.textChanged.connect(self.filter_apps)
             self.search.returnPressed.connect(self.enter_app)
@@ -4711,14 +4711,14 @@ def window_class(QtCore, QtGui, QtWidgets):
             for key in (QtCore.Qt.Key.Key_Return, QtCore.Qt.Key.Key_Enter):
                 QtGui.QShortcut(QtGui.QKeySequence(key), self.apps, self.enter_app,
                                 context=QtCore.Qt.ShortcutContext.WidgetShortcut)
-            self.choose_program.clicked.connect(self.pick_program)
-            self.choose_folder.clicked.connect(self.pick_folder)
+            self.choose_program_button.clicked.connect(self.pick_program)
+            self.choose_folder_button.clicked.connect(self.pick_folder)
             self.copy.clicked.connect(
                 lambda: QtGui.QGuiApplication.clipboard().setText(self.equivalent.text()))
             self.record.clicked.connect(self.start_run)
             self.stop.clicked.connect(self.stop_run)
-            self.open_video.clicked.connect(lambda: self.open_path(self.video.text()))
-            self.open_folder.clicked.connect(
+            self.open_video_button.clicked.connect(lambda: self.open_path(self.video.text()))
+            self.open_folder_button.clicked.connect(
                 lambda: self.open_path(os.path.dirname(self.video.text())))
 
         @staticmethod
@@ -4878,15 +4878,15 @@ def window_class(QtCore, QtGui, QtWidgets):
             return (None, problem) if problem else (argv, None)
 
         def options(self):
-            return window_options(self.size.currentText(),
+            return window_options(self.size_box.currentText(),
                                   0 if self.until_stopped.isChecked() else self.length.value(),
-                                  self.gpu.isChecked(), self.cursor.isChecked(),
+                                  self.gpu.isChecked(), self.pointer_box.isChecked(),
                                   self.audio.isChecked())
 
         def form_changed(self):
             """Keep the controls agreeing with each other and with the command."""
             self.length.setEnabled(not self.until_stopped.isChecked())
-            self.cursor.setEnabled(not self.gpu.isChecked())
+            self.pointer_box.setEnabled(not self.gpu.isChecked())
             argv, problem = self.app_argv()
             self.command_problem.setText(problem or "")
             self.command_problem.setVisible(bool(problem))
@@ -5042,7 +5042,7 @@ def window_class(QtCore, QtGui, QtWidgets):
                     (tr("Sent with it. Delete anything you would rather not share:"),
                      "\n".join(filter(None, [f"demoreel {__version__}",
                                              QtCore.QSysInfo.prettyProductName(),
-                                             window_reported(error)])))):
+                                             window_error_for_report(error)])))):
                 label, field = QtWidgets.QLabel(text), QtWidgets.QPlainTextEdit(holds)
                 label.setWordWrap(True)
                 label.setBuddy(field)
@@ -5140,7 +5140,7 @@ def window_class(QtCore, QtGui, QtWidgets):
             child.errorOccurred.connect(self.child_failed)
             self.record_child = child
             self.error.hide()
-            self.report_error.hide()
+            self.report_error_button.hide()
             self.result.hide()
             self.status.setText(tr("Starting…"))
             # Focus moves before Record is disabled: a disabled control that
@@ -5240,7 +5240,7 @@ def window_class(QtCore, QtGui, QtWidgets):
                 self.status.setText(self.said["done"])
                 self.video.setText(final.get("path", ""))
                 self.result.show()
-                self.open_video.setFocus()
+                self.open_video_button.setFocus()
                 self.announce(self.said["done"])
             else:
                 text = final.get("text") if final.get("event") == "error" else None
@@ -5258,7 +5258,7 @@ def window_class(QtCore, QtGui, QtWidgets):
                 self.status.setText(self.said["failed"])
                 self.error.setPlainText(text)
                 self.error.show()
-                self.report_error.show()
+                self.report_error_button.show()
                 self.error.setFocus()
                 self.announce(self.said["failed"])
             self.stop.setEnabled(False)  # after focus has moved, as in start_run
