@@ -312,10 +312,9 @@ for path in map(pathlib.Path, paths):
             e, name = found.get((msgid, plural)), repr(msgid[:70])
             if e is None or e["fuzzy"]:
                 continue
-            english = msgid if plural is None else msgid + plural
             tokens = [sorted(d.CODE_TOKEN_RE.findall(t)) for t in (msgid, plural or msgid)]
             for form in filter(None, e["forms"]):
-                if not d._usable(form, english, plural is not None, formatted):
+                if not d._usable(form, msgid, plural, formatted):
                     say(f"{name}: its placeholders, or its %, are not the English "
                         f"ones: {form!r:.120}")
                 if sorted(d.CODE_TOKEN_RE.findall(form)) not in tokens:
@@ -13052,7 +13051,7 @@ demoreel = importlib.util.module_from_spec(
     importlib.util.spec_from_loader("demoreel", loader))
 loader.exec_module(demoreel)
 demoreel.CALL_TIMEOUT = 1
-demoreel.display_problem = lambda: []  # a display is not what this tests
+demoreel.display_problems = lambda: []  # a display is not what this tests
 demoreel.cmd_check(None)
 SLOWPY
 # Not knowing is not ready: check's exit says only whether record can run.
@@ -13117,7 +13116,7 @@ loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
 demoreel = importlib.util.module_from_spec(
     importlib.util.spec_from_loader("demoreel", loader))
 loader.exec_module(demoreel)
-demoreel.display_problem = lambda: []  # a display is not what this tests
+demoreel.display_problems = lambda: []  # a display is not what this tests
 demoreel.cmd_check(None)
 FAILPY
 ! grep -q 'record and shot: ready' "$tmp/check-fail.err" \
@@ -13336,7 +13335,7 @@ import importlib.machinery, importlib.util
 loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
 d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
 loader.exec_module(d)
-d.DISPLAY_READY_TIMEOUT = 1
+d.APP_LOG_PIPE_TIMEOUT = 1
 pipe = os.path.join(sys.argv[1], "log.pipe")
 os.mkfifo(pipe)
 try:
@@ -13344,7 +13343,7 @@ try:
     raise AssertionError("a pipe nothing reads was opened")
 except SystemExit as exc:
     assert pipe in str(exc.code), exc.code
-d.DISPLAY_READY_TIMEOUT = 20
+d.APP_LOG_PIPE_TIMEOUT = 20
 got = []
 late = threading.Thread(target=lambda: (time.sleep(0.4), got.append(open(pipe, "rb").read())), daemon=True)
 late.start()
@@ -15362,7 +15361,7 @@ loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
 dr = importlib.util.module_from_spec(
     importlib.util.spec_from_loader("demoreel", loader))
 loader.exec_module(dr)
-assert dr.cut_region(Path(sys.argv[1]), (50, 30, 40, 20), Path(sys.argv[2])) is None
+assert dr.save_checked_picture(Path(sys.argv[1]), (50, 30, 40, 20), Path(sys.argv[2])) is None
 raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", sys.argv[2],
                       "-pix_fmt", "gray", "-f", "rawvideo", "-"],
                      capture_output=True, check=True).stdout
@@ -15393,7 +15392,7 @@ for how, why in (("slow", f"reading a frame of {screen} took over 1s"), ("fail",
     os.environ["HOW"] = how
     said = dr.take_picture(None, ":0", 320, 240, False, screen, False)
     assert "could not read back" in said and why in said, (how, said)
-    said = dr.cut_region(screen, None, screen.with_name("slowcut.png"))
+    said = dr.save_checked_picture(screen, None, screen.with_name("slowcut.png"))
     assert "could not take the picture" in said and why in said, (how, said)
 PY
 # A real shot: the rectangle's size, its path, and no folder left behind.
@@ -15696,6 +15695,14 @@ missing = [m for m in d.ARGPARSE_MESSAGES
            if f"_({m!r}" not in source and f"ngettext({m!r}" not in source]
 for m in missing:
     print(f"this Python's argparse has no {m!r}", file=sys.stderr)
+# DEMO-0545. A plural's positional %s are held to one English form's, not to both
+# forms' together.
+one, many = "one is missing: %s", "some are missing: %s"
+for text, fits in (("fehlt: %s", True), ("fehlt", False), ("%s fehlt: %s", False)):
+    if d._usable(text, one, many, True) != fits:
+        missing.append(text)
+        print(f"for an argparse plural, {text!r} should {'' if fits else 'not '}be usable",
+              file=sys.stderr)
 sys.exit(1 if missing else 0)
 ARGPY
 echo "argparse $(python3 -c 'import sys; print(sys.version.split()[0])') has every string demoreel translates"

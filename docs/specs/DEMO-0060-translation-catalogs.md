@@ -38,7 +38,7 @@ Four things make adding one more than wrapping strings:
    legal. A translation layer that reached any protected surface would break a
    caller that sets a locale.
 2. **The code parses some of its own messages.**
-   `demoreel::display_problem()` strips a `demoreel: ` prefix off a
+   `demoreel::refusal_text()` strips a `demoreel: ` prefix off a
    `SystemExit` text, and `demoreel::finishing_problems()` splits one on
    ``"\n  `demoreel check`"``. A translated message breaks the split.
    `ci.sh` also matches English message text in many steps, and nothing in it
@@ -252,7 +252,7 @@ substituted inside a code token is covered by the token's marks and gets none
 of its own. English and left-to-right catalogs get no marks.
 
 The name is `tr`, not the gettext convention `_`: `demoreel` already uses `_`
-as a throwaway name, in `demoreel::display_problem()`, `demoreel::text_font()`
+as a throwaway name, in `demoreel::display_problems()`, `demoreel::text_font()`
 and `demoreel::memory_cap()` among others.
 
 **`tr` and `trn` are never called at import time.** The language is chosen in
@@ -268,7 +268,7 @@ call too. Until it is called, `tr` returns English, so `ci.sh`'s import of
 out of it.** A caller that needs a reason in a structured form gets it from an
 exception or a return value. Splitting one into lines, to print each with the
 `demoreel: ` prefix, is layout and is allowed. The
-`removeprefix("demoreel: ")` in `demoreel::display_problem()` is safe, since
+`removeprefix("demoreel: ")` in `demoreel::refusal_text()` is safe, since
 the prefix is never translated; the split in `demoreel::finishing_problems()`
 is replaced.
 

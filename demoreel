@@ -42,6 +42,7 @@ DEFAULT_SIZE = "1600x1000"
 DEFAULT_RATE = 30
 REGION_RE = re.compile(r"^(\d+),(\d+),(\d+),(\d+)$")
 DISPLAY_READY_TIMEOUT = 15.0
+APP_LOG_PIPE_TIMEOUT = 15.0  # how long --app-log waits for a named pipe to be read
 
 # The one definition of "nothing is on this display". Measured: an empty Xvfb
 # is 0.99994, and a window as small as 200x100 on a 1280x800 display already
@@ -277,6 +278,11 @@ def die(msg):
     # A countdown on the line would run into the message (DEMO-0416).
     progress(None)
     sys.exit(f"demoreel: {to_terminal(msg)}")
+
+
+def refusal_text(exc):
+    """What die said, from the SystemExit it raised, without die's prefix."""
+    return str(exc.code).removeprefix("demoreel: ")
 
 
 def note(msg):
@@ -648,10 +654,12 @@ def use_languages(codes):
             note(f"po/{code}.po could not be read ({exc}), so messages are in English.")
 
 
-def _usable(text, english, plural_form, argparse_formats):
-    """Whether a translation may stand in for `english` (§ 4.5, § 4.6)."""
+def _usable(text, singular, plural, argparse_formats):
+    """Whether a translation may stand in for the English `singular`, or for
+    either form where there is a `plural` (§ 4.5, § 4.6)."""
+    english = singular + (plural or "")
     names, wanted = set(PLACEHOLDER_RE.findall(text)), set(PLACEHOLDER_RE.findall(english))
-    if not names <= wanted or not wanted - ({"count"} if plural_form else set()) <= names:
+    if not names <= wanted or not wanted - ({"count"} if plural else set()) <= names:
         return False
     if "{" in PLACEHOLDER_RE.sub("", text) or "}" in PLACEHOLDER_RE.sub("", text):
         return False
@@ -661,8 +669,9 @@ def _usable(text, english, plural_form, argparse_formats):
             return False
         # A positional one is filled by position: another number of them makes
         # argparse's own `%` raise TypeError on a usage error.
-        if (sorted(t for t in PERCENT_RE.findall(text) if t != "%%" and "(" not in t)
-                != sorted(t for t in PERCENT_RE.findall(english) if t != "%%" and "(" not in t)):
+        def positional(form):
+            return sorted(t for t in PERCENT_RE.findall(form) if t != "%%" and "(" not in t)
+        if positional(text) not in (positional(singular), positional(plural or singular)):
             return False
     return True
 
@@ -686,9 +695,7 @@ def _lookup(singular, plural, count, argparse_formats):
         except (ArithmeticError, LookupError, RecursionError, TypeError, ValueError):
             return None
         # A form the catalog lacks comes back as the English: use English.
-        english = singular if plural is None else singular + plural
-        if text not in forms or not _usable(text, english, plural is not None,
-                                            argparse_formats):
+        if text not in forms or not _usable(text, singular, plural, argparse_formats):
             return None
         _states_used.add(state)
         return text, re.split(r"[_@]", code)[0] in RTL_LANGUAGES
@@ -747,6 +754,8 @@ def _argparse_gettext(message):
 
 
 def _argparse_ngettext(singular, plural, count):
+    """argparse's `ngettext`, for a plural in ARGPARSE_MESSAGES (§ 4.6). None
+    there is one, so this gives argparse's English."""
     found = singular in ARGPARSE_MESSAGES and _lookup(singular, plural, count, True)
     return found[0] if found else singular if count == 1 else plural
 
@@ -850,6 +859,8 @@ def state_dir():
 
 
 def alive(pid):
+    """Whether a process we may signal holds this pid. Another user's counts as
+    gone: it is no run of ours."""
     try:
         os.kill(pid, 0)
     except (ProcessLookupError, PermissionError):
@@ -886,7 +897,7 @@ def proc_starttime(pid):
 def is_our_run(entry):
     """True when the process a state file names is still the run that wrote it.
 
-    alive() alone asks only whether SOME process holds that pid. Every run's
+    alive() alone asks only whether SOME process of ours holds that pid. Every run's
     state file outlives it, left for `stop` to read the verdict from -- and
     Linux recycles pids.
     Acting on alive() alone sends SIGUSR1 to whatever inherited the number, and
@@ -923,8 +934,10 @@ def write_state(statefile, entry):
 # ending is fixed, so no two names can share a file.
 MOST_NAME = 64
 NAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
-# The files a run keeps in the state directory, each its name and one of these.
-# The gate reads them from here to prove no two names share a file.
+# The files run_file names in the state directory, each a run's name and one of
+# these. The gate reads them from here to prove no two names share a file. A run
+# also keeps <name>.tmp (write_state), <name>.Xauthority (start_xvfb and
+# start_gpu_display) and <name>.bus.log (start_bus_daemon) there.
 RUN_FILES = (".json", ".lock", ".ffmpeg.log", ".display.log")
 
 
@@ -1212,7 +1225,7 @@ def start_gpu_display(width, height, base, logfile):
     return proc, display, auth, wayland
 
 
-def xdotool(env, *args, check=False, stdin_text=None):
+def xdotool(env, *args, stdin_text=None):
     """stdin_text feeds `type --file -`, which is how text stays out of the
     process list; every other call leaves stdin alone.
 
@@ -1241,8 +1254,6 @@ def xdotool(env, *args, check=False, stdin_text=None):
     done.stdout, done.stderr = (
         s.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
         for s in (done.stdout, done.stderr))
-    if check:
-        done.check_returncode()
     return done
 
 
@@ -1282,8 +1293,8 @@ def app_window_off_frame(env, window, width, height):
 
 # A --gpu video whose frames changed less often than this is noted. Measured
 # with changed_share on real --gpu recordings on 2026-10-02 (DEMO-0134):
-# vkcube 100%; an xterm printing about 11.5 lines a second, which is about
-# 39% new frames, 39%.
+# vkcube measured 100%; an xterm printing about 11.5 lines a second, where
+# about 39% of the frames should be new, measured 39%.
 CHANGED_NOTE_BELOW = 0.7
 CHANGED_WINDOW = 10  # seconds of the video that changed_share decodes
 # "The picture changed", for `motion` and for the note above. The filter
@@ -1418,9 +1429,9 @@ ACTION_EXAMPLES = {"wait": "wait 2", "move": "move 400 300",
 # How each verb's step is written, for record's and shot's -a help: the same
 # verbs as ACTION_EXAMPLES, with the numbers named.
 ACTION_FORMS = {"wait": "wait 2", "move": "move X Y [SECONDS]",
-                "click": "click [X Y] [right]", "type": "type some text",
+                "click": "click [X Y] [right|middle]", "type": "type some text",
                 "key": "key Return", "hold": "hold w 3",
-                "drag": "drag X1 Y1 X2 Y2"}
+                "drag": "drag X1 Y1 X2 Y2 [SECONDS] [right|middle]"}
 STEP_FORMS = ", ".join(repr(form) for form in ACTION_FORMS.values())
 # The buttons a click or a drag may end by naming, as xdotool numbers them.
 # Left is the default, so a step that names none presses button 1.
@@ -1535,7 +1546,7 @@ def parse_step(spec):
     except (IndexError, ValueError):
         die(tr("cannot read the step {step}: write it like {example}.",
                step=repr(spec), example=repr(ACTION_EXAMPLES[verb])))
-    return verb, {"keys": args, "at": None}
+    return verb, {"keys": args}  # key: every other verb has returned above
 
 
 def expanded(path):
@@ -1677,7 +1688,9 @@ def run_action(spec, env):
 
 # How ffmpeg encodes every video demoreel writes with it: the recording on
 # Xvfb and every finishing command, so one command's file is the same kind as
-# another's. record --gpu's recorder is told the same in its own options.
+# another's. record --gpu's recorder is told the same codec, preset, quality and
+# pixel format in its own options; its threads, and its sound's settings beyond
+# AAC, are wf-recorder's own.
 ENCODER = [
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
     # x264's default is a multiple of the cores, and its buffers set most
@@ -1866,8 +1879,8 @@ def start_wf_recorder(env, wayland, framerate, part, logfile, monitor=None):
     records a slideshow: 156 new frames of 588 where this got 643 of 643, over
     the same run (DEMO-0109). -D asks for every frame rather than only changed
     ones, without which SIGINT is also ignored while the screen is still, and
-    -y stops it prompting before an overwrite. The encoder settings match
-    start_ffmpeg's, so the two backends hand back the same kind of file. With
+    -y stops it prompting before an overwrite. The comment on ENCODER says which
+    of its settings this shares. With
     `monitor` it records the sound as well, which lands 50-130 ms after the
     picture (measured 2026-10-14, DEMO-0201). wf-recorder dates the sound
     from after it has connected to the sound server. demoreel does not shift
@@ -1986,8 +1999,9 @@ def stream_length(path, stream):
         return None
 
 
-def finish_part(part, output, logfile, inputs):
-    """Make the part file again with `inputs`, as what -o names, in its place."""
+def finish_part(part, output, logfile, ffmpeg_args):
+    """Make the part file again as what -o names, in its place. `ffmpeg_args` are
+    the inputs and what to do with them, but not the output file."""
     if not has_data(part):
         return
     done = None
@@ -1997,7 +2011,7 @@ def finish_part(part, output, logfile, inputs):
         done = new_part(output)
         copy = subprocess.run(  # noqa: PLW1510 - a failed copy is handled below
             ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
-             *inputs, "-movflags", "+faststart", "-y", str(done)],
+             *ffmpeg_args, "-movflags", "+faststart", "-y", str(done)],
             # Its own session, or a second Ctrl+C ends it and a good take fails.
             capture_output=True, start_new_session=True,
             timeout=6 * CALL_TIMEOUT + part.stat().st_size / SLOWEST_COPY)
@@ -2154,11 +2168,11 @@ def wait_until_drawn(env, display, width, height, timeout):
     # structures, which means the sampler was competing for the machine with
     # the very work it was waiting for.
     #
-    # Starting tighter than the old fixed interval and widening to a ceiling
-    # answers a fast-drawing app sooner and a slow one far more cheaply. The
-    # ceiling is what it costs: up to that long between the app drawing and the
-    # recorder noticing. That is the right trade here, because the alternative
-    # is taking CPU from the app to find out a second earlier.
+    # Starting short answers a fast-drawing app soon, and widening to a ceiling
+    # keeps the wait for a slow one cheap. The ceiling is what it costs: up to
+    # that long between the app drawing and the recorder noticing. That is the
+    # right trade here, because the alternative is taking CPU from the app to
+    # find out a second earlier.
     #
     # A smaller frame is NOT the lever, and was measured: decimating to a
     # hundredth of the data gives an all but identical answer and saves about
@@ -2729,6 +2743,8 @@ def prepare(a, recording):
     if missing:
         die(tr("missing required program(s): {programs}", programs=", ".join(missing))
             + install_hint(missing))
+    # Not in required_programs: only --audio needs it, and check's main line
+    # would then say NOT READY for want of it.
     if getattr(a, "audio", False) and shutil.which("pactl") is None:
         die(tr("missing required program(s): {programs}", programs="pactl")
             + install_hint(["pactl"]))
@@ -2796,8 +2812,9 @@ def open_app_log(applog):
     if not applog:
         return sys.stderr
     # `--app-log >(cmd)`: the shell hands this run the pipe as one of its own
-    # file descriptors, and walk_links stops at its entry. Only the kernel
-    # makes entries there, so nothing can have been planted (DEMO-0290).
+    # file descriptors, and own_path returns that descriptor's /proc entry
+    # without walking to it. Only the kernel makes entries there, so nothing can
+    # have been planted (DEMO-0290).
     own = re.fullmatch(rf"/proc/{os.getpid()}/fd/(\d+)", str(applog))
     if own:
         try:
@@ -2820,7 +2837,7 @@ def open_app_log(applog):
     try:
         # O_NOFOLLOW: own_path resolved this path, so a link here now was
         # planted after that. 0o666 is what open() asks for: the umask applies.
-        found = poll(opened, DISPLAY_READY_TIMEOUT)
+        found = poll(opened, APP_LOG_PIPE_TIMEOUT)
         if found is None:
             raise OSError(errno.ENXIO, os.strerror(errno.ENXIO))
         fd = found - 1  # one more, since poll takes 0 for no answer
@@ -3024,7 +3041,9 @@ def walk_links(path, what):
                 now = here
                 continue
             # A pipe or socket's own entry in /proc names no path; it is where
-            # the walk ends, as `--app-log >(cmd)` hands one (DEMO-0290).
+            # the walk ends. The caller's own link to /dev/fd/N reaches one, or
+            # /proc/<pid>/fd/N given itself. A plain /dev/fd/N, as
+            # `--app-log >(cmd)` gives, never gets here: own_path took it.
             if not rest and PROC_FD_TARGET.fullmatch(target):
                 return here
             hops += 1
@@ -3457,7 +3476,9 @@ class Checks:
         self.moved = None
         self.put_back = False
 
-    def failed(self):
+    def sample_failed(self):
+        """Whether the display was found blank or could not be sampled.
+        stopped_early is not asked: video_fault fails the run on it."""
         return self.blank is not None or self.unsampled is not None
 
     def sample(self, when, at, app, env, display, width, height):
@@ -3572,7 +3593,7 @@ def run_countdown(a, env, app, window, display, recorder, width, height,
                                           now - started)
                     checks.sample("halfway", now - started, app, env, display,
                                   width, height)
-                    if checks.failed():
+                    if checks.sample_failed():
                         break
             if recorder.poll() is not None:
                 break
@@ -3609,7 +3630,7 @@ def check_at_end(env, app, window, display, width, height, checks):
     if app_has_closed(app, env, window):
         return
     checks.look_at_window(env, window, width, height)
-    if not checks.failed():
+    if not checks.sample_failed():
         checks.sample("at the end", None, app, env, display, width, height)
 
 
@@ -3825,7 +3846,7 @@ def cmd_record(a):
                     raise
                 # What went wrong first is what the run ends on. This one still
                 # says where the recording is kept.
-                note(str(exc.code).removeprefix("demoreel: "))
+                note(refusal_text(exc))
             else:
                 if not ran_through:
                     keep_failed_take(part, output)
@@ -3908,7 +3929,7 @@ def shot_region(text, width, height):
     return x, y, w, h
 
 
-def cut_region(screen, region, output):
+def save_checked_picture(screen, region, output):
     """Write the checked screen to output, only `region` of it if there is one;
     the reason it failed, or None. The caller removes output if it failed."""
     crop = ["-vf", "crop={2}:{3}:{0}:{1}".format(*region)] if region else []
@@ -4003,7 +4024,7 @@ def cmd_shot(a):
         if not failed:
             part = new_part(output)
             try:
-                failed = cut_region(screen, region, part)
+                failed = save_checked_picture(screen, region, part)
                 if not failed:
                     output = move_into_place(part, output)
             finally:
@@ -4060,7 +4081,7 @@ def cmd_check(a):
             problems.append(tr("no graphics render node in /dev/dri, so there is "
                                "no GPU for it to use."))
         if not gpu and not missing:
-            problems += display_problem()
+            problems += display_problems()
         problems += bus
         # Each line is one whole message: "record and shot" slotted into
         # "{name}: ready" was a translated fragment (DEMO-0296). A flag name is
@@ -4129,7 +4150,7 @@ def audio_problems():
     return problems
 
 
-def display_problem():
+def display_problems():
     """Start and end a private display, the way a run does; [] if that works."""
     base = Path(tempfile.mkdtemp(prefix="check-", dir=state_dir()))
     server = auth = None
@@ -4139,8 +4160,8 @@ def display_problem():
         try:
             server, _, auth = start_xvfb(320, 240, base / "check", base / "display.log")
         except SystemExit as exc:
-            reason = Said(str(exc.code).removeprefix("demoreel: "))
-            return [tr("a private display did not start: {reason}", reason=reason)]
+            return [tr("a private display did not start: {reason}",
+                       reason=Said(refusal_text(exc)))]
         finally:
             end_server(server)
             if auth is not None:
@@ -4494,7 +4515,7 @@ def window_step_problem(step):
     try:
         parse_step(step)
     except SystemExit as refusal:
-        return str(refusal.code).removeprefix("demoreel: ")
+        return refusal_text(refusal)
     return None
 
 
@@ -9349,7 +9370,7 @@ def main():
         # event is written here, where nothing can catch it: it is the last
         # line. Its text is the stderr line after `demoreel: `.
         if exc.code not in (None, 0):
-            emit("error", text=str(exc.code).removeprefix("demoreel: "))
+            emit("error", text=refusal_text(exc))
         raise
     except Exception as exc:
         # A demoreel bug, printed as a traceback; the feed still ends.
