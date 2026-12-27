@@ -3065,6 +3065,23 @@ lines" "A title far too long to fit across a thumbnail at its size"; do
     assert_absent "thumbnail over 2 MB" "$ft/out/noise.png"
     run thumbnail noise.mp4 -t 0 -o "$ft/out/noise.jpg"
     expect_ok "thumbnail of noise as a .jpg, under 2 MB"
+    # DEMO-0542. A .jpg can pass the limit too, and is not told that a .jpg is
+    # smaller. Only a frame made for it does, by a hair, so the limit comes down.
+    cat >"$ft/smallthumb.py" <<'THUMBPY'
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("demoreel", sys.argv[1])
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+d.THUMB_MOST_BYTES = 200_000
+sys.argv = ["demoreel", *sys.argv[2:]]
+d.main()
+THUMBPY
+    rc=0
+    ( cd "$ft" && python3 smallthumb.py "$DR" thumbnail noise.mp4 -t 0 -o "$ft/out/big.jpg" ) \
+        >"$fo" 2>"$fe" </dev/null || rc=$?
+    expect_refused "a .jpg thumbnail over the limit" "at most 2 MB"
+    ! grep -q "as a .jpg is smaller" "$fe" || fail "a .jpg was told a .jpg is smaller: $(cat "$fe")"
+    assert_absent "a .jpg thumbnail over the limit" "$ft/out/big.jpg"
     echo "thumbnail refused the wrong endings, a late time, bad titles and a picture over 2 MB"
 
     # ---- sheet ------------------------------------------------------------
@@ -5157,6 +5174,11 @@ except d.subprocess.TimeoutExpired:
     pass
 else:
     raise AssertionError("no timeout")
+# DEMO-0542. A program that has closed both pipes and runs on is watched still.
+began = d.time.monotonic()
+quiet = [sys.executable, "-c", "import os, time; os.close(1); os.close(2); time.sleep(20)"]
+done, stopped = d.run_capped(quiet, 60, 2 ** 40, watch=lambda: d.time.monotonic() - began > 1 and "disk")
+assert stopped == "disk", f"stopped: {stopped}, after {d.time.monotonic() - began:.0f} s"
 PIPEPY
     # Every read of a file stops at the cap, and says so.
     cat >"$ft/smallcap.py" <<'CAPPY'
@@ -6142,6 +6164,18 @@ CASES
 3|clip A.mp4 window 50\n  zoom 2\n  zoom 3
 2|card 2\n  zoom 2
 2|clip A.mp4 window 50\n  zoom 2 speed 2
+CASES
+    # DEMO-0542. A factor and a percentage are refused as what they are, not as seconds.
+    local words
+    while IFS='|' read -r script words; do
+        printf '%b\n' "$script" > "$ft/s.txt"
+        run edit s.txt -o "$ft/out/x.mp4"
+        expect_refused "edit: $script" "$words"
+    done <<'CASES'
+clip A.mp4 speed -1|speed is between 0.25 and 4, not -1
+clip A.mp4 speed fast|speed takes a number, not 'fast'
+clip A.mp4 window 50 push -5|push is how much the window grows, in percent, from 0 to 20, not -5
+clip A.mp4 window 50 push far|push takes a number, not 'far'
 CASES
     echo "$n bad push and zoom lines were each refused, naming the line, before any encode"
     }
@@ -7232,6 +7266,16 @@ PAUSES
         assert_eq "a sheet's frame in $file's pause is the picture shown then" "1 0" \
             "$(for x in .25 .75; do px px "$ft/out/pause.png" 0 "$x" .4; done \
                 | awk '{ printf "%s%d", sep, ($1 > $3); sep = " " }')"
+    done
+    # DEMO-0542. A picture that starts after its file does: before then its first
+    # frame stands in, and the time under it is that frame's own.
+    for file in late.mp4 late.mkv; do
+        ff -itsoffset 1 -f lavfi -i testsrc2=s=320x240:r=10:d=2 -f lavfi -i sine=d=3 \
+            -pix_fmt yuv420p "$ft/$file"
+        run sheet "$file" --at 1.02 -o "$ft/out/late-1.png"; expect_ok "a sheet of $file's first frame"
+        run sheet "$file" --at 0.4 -o "$ft/out/late-0.png"; expect_ok "a sheet before $file's first frame"
+        assert_eq "a sheet before $file's first frame shows that frame and its time" 0.00 \
+            "$(px diff "$ft/out/late-0.png" 0 "$ft/out/late-1.png" 0)"
     done
     # Frames far closer together than the file's average: half an average step
     # back from the one on screen is another frame.

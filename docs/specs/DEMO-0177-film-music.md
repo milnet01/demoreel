@@ -113,8 +113,8 @@ clip FILE ... [sound on|off] [volume DB]   # two new words on a clip line
   many dB, between `-60` and `20`. On a clip with no sound it is refused.
 
 `level` and `volume` take a signed number. `script_number` refuses a
-negative, so they get a reader of their own; every other word keeps
-`script_number`. The words stay English in every language (DEMO-0060 § 4.1,
+negative, so they get a reader of their own; every word that counts seconds
+keeps `script_number`. The words stay English in every language (DEMO-0060 § 4.1,
 *Words a user types*).
 
 ### 4.2 The shortcuts

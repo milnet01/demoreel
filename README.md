@@ -882,8 +882,8 @@ its top and bottom, and a wider one at its sides. Then it is scaled to
 - `-t` is required, and a time past the end is an error. `-o` ends in `.jpg`
   or `.png`.
 - YouTube takes a thumbnail of at most 2 MB from a phone, so a bigger
-  picture is refused and nothing is written. A `.jpg` stays well under it; a
-  `.png` of a busy frame can go over.
+  picture is refused and nothing is written. A `.jpg` nearly always stays well
+  under it; a `.png` of a busy frame can go over.
 
 ### `sheet`: several frames in one picture
 

@@ -5584,15 +5584,15 @@ def script_number(word, where, what):
 
 
 def script_amount(word, where, what):
-    """A percentage, of either sign: the check that knows its range refuses it
-    there, naming it as a percentage rather than as seconds."""
+    """A percentage or a factor, of either sign: the check that knows its range
+    refuses it there, naming it as what it is rather than as seconds."""
     try:
         value = float(word)
     except ValueError:
         value = math.nan
     if not math.isfinite(value):
-        # translators: {word} is x, y or size, an edit-script word that stays in
-        # English; {value} is what was written after it, in quotes.
+        # translators: {word} is x, y, size, speed or push, an edit-script word that
+        # stays in English; {value} is what was written after it, in quotes.
         die(tr("{where}: {word} takes a number, not {value}.",
                where=where, word=what, value=repr(word)))
     return value
@@ -5624,7 +5624,8 @@ def script_on_off(word, where, what):
 def script_value(word, value, kind, where):
     """One word's value as its line holds it, or die naming the word. A word
     whose range or spelling is checked later is handed on as written or as a
-    bare number, so its own check can refuse it in its own terms."""
+    bare number, so its own check can refuse it in its own terms. Any word not
+    named here is a number of seconds, so one that is not needs a line here."""
     if word in ("background", "show", "centre", "label") \
             or (kind == "text" and word in TEXT_NAMES):
         return value
@@ -5640,7 +5641,7 @@ def script_value(word, value, kind, where):
         return script_on_off(value, where, word)
     if word in ("volume", "level"):
         return script_decibels(value, where, word)
-    if word in ("x", "y", "size"):
+    if word in ("x", "y", "size", "speed", "push"):
         return script_amount(value, where, word)
     return script_number(value, where, word)
 
@@ -5945,9 +5946,11 @@ JUST_BEFORE = 0.0005
 
 
 def pause_seek(path, info, start, step, exact=False):
-    """Where to start reading a video to be given the frame on screen at `start`,
-    where that began before it: in a pause between the file's frames, or past its
-    picture's end. None where a frame begins at `start`, or the file does not say.
+    """(where to start reading a video to be given the frame on screen at `start`,
+    that frame's own start), where it began before `start`: in a pause between the
+    file's frames, or past its picture's end. Before the picture begins its first
+    frame stands in. (None, None) where a frame begins at `start`, or the file does
+    not say.
     A recording made on a busy machine, and one of an app that only draws on a
     change, has such pauses. `start` is a frame's start by the file's average
     rate, or with `exact` a moment, whose frame is then always looked up."""
@@ -5955,11 +5958,12 @@ def pause_seek(path, info, start, step, exact=False):
     begins, ends = info["begins"], info["picture_end"]
     past = start > ends - step / 2 and info["duration"] - ends > TIME_SLACK
     if info["steady"]:
-        return max(0.0, ends - 1.5 * step) if past else None  # its last frame
+        # Its last frame.
+        return (max(0.0, ends - 1.5 * step), ends - step) if past else (None, None)
     if not (math.isfinite(begins) and math.isfinite(info["picture_at"])):
-        return None
+        return None, None
     if info["picture_at"] > near:  # its first frame is still to come, and stands in
-        return max(0.0, start - step / 2)
+        return max(0.0, start - step / 2), info["picture_at"]
     shown, back = None, 0.0
     while shown is None:
         # It seeks by the time a frame is decoded, so inside a pause it may land on
@@ -5973,7 +5977,7 @@ def pause_seek(path, info, start, step, exact=False):
                  "-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0",
                  *probe_input(path)], 6 * CALL_TIMEOUT, path)
         except subprocess.TimeoutExpired:
-            return None
+            return None, None
         frames = []
         for line in out.stdout.split():
             at, _, lasts = line.partition(",")
@@ -5981,18 +5985,18 @@ def pause_seek(path, info, start, step, exact=False):
                 frames.append((float(at) - begins, lasts.strip(",")))
         shown = max((frame for frame in frames if frame[0] <= near), default=None)
         if shown is None and not since:
-            return None
+            return None, None
         back = 4 * back or 1.0
     at, lasts = shown
     if past:
         # A file cut off early ends before it says: its last frame is not the one.
         with contextlib.suppress(ValueError):
             if at + float(lasts) < ends - step:
-                return None
+                return None, None
     if at >= start - step / 2 and not exact:
-        return None
+        return None, None
     # Not half a step: the frame before this one may be nearer than that.
-    return max(0.0, at - JUST_BEFORE)
+    return max(0.0, at - JUST_BEFORE), max(0.0, at)
 
 
 # A card's picture is held in memory to be shown again and again, so an
@@ -6067,8 +6071,9 @@ def run_capped(cmd, timeout, cap, on_line=None, watch=None):
 
     `on_line`, if given, gets each line of stdout as it comes, and stdout is not
     kept. Both pipes are read as they fill, so a program saying a lot never waits
-    on one. Nothing here sleeps: a look at the memory is due every 0.25 s, and
-    select wakes for it. memory_cap's 14 GB runaway grew about 40 MB a second.
+    on one. The memory and `watch` are looked at every 0.25 s until the program
+    ends, which may be after it has closed both pipes. memory_cap's 14 GB runaway
+    grew about 40 MB a second.
     """
     deadline = time.monotonic() + timeout
     with subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -6076,8 +6081,12 @@ def run_capped(cmd, timeout, cap, on_line=None, watch=None):
         kept = {proc.stdout: bytearray(), proc.stderr: bytearray()}
         reading, stopped, due = list(kept), False, 0.0
         try:
-            while reading:
-                for stream in select.select(reading, [], [], 0.25)[0]:
+            while True:
+                if not reading:
+                    with contextlib.suppress(subprocess.TimeoutExpired):
+                        proc.wait(0.25)
+                        break
+                for stream in select.select(reading, [], [], 0.25)[0] if reading else ():
                     data = os.read(stream.fileno(), 65536)
                     if not data:
                         reading.remove(stream)
@@ -6105,7 +6114,6 @@ def run_capped(cmd, timeout, cap, on_line=None, watch=None):
                         proc.kill()
                     if now > deadline:
                         raise subprocess.TimeoutExpired(cmd, timeout)
-            proc.wait(max(0.0, deadline - time.monotonic()))
         except BaseException:
             # As subprocess.run does: an interrupted film leaves no ffmpeg behind.
             proc.kill()
@@ -6875,14 +6883,15 @@ def check_scene(scene, width, height, rate, workdir):
         # still bounds the picture.
         scene.read_sound = None if last is None else (last + 1) * step - scene.seek
         if scene.kind == "clip":
-            scene.held_seek = pause_seek(scene.path, info, scene.start, step)
+            scene.held_seek, _ = pause_seek(scene.path, info, scene.start, step)
         # The first slice's frame numbers, over each slice's own rate: rates may
         # differ a little, and one seek time would land them frames apart.
         for part in scene.slices:
             own = 1 / (part.info["rate"] or rate)
             part.seek = max(0.0, first * own - own / 2)
             if first * own > part.info["picture_end"] - own / 2:
-                part.seek = pause_seek(part.path, part.info, first * own, own) or part.seek
+                seek, _ = pause_seek(part.path, part.info, first * own, own)
+                part.seek = seek or part.seek
             part.read = None if last is None else (last + 0.5) * own - part.seek
             part.held = max(0, round((scene.start + length) / own)
                             - max(first, round(part.info["picture_end"] / own)))
@@ -8497,16 +8506,14 @@ def still_at(path, moment, info):
     that frame's own start. A steady file's frames are found by number. Any
     other's are looked up: its average rate does not say when one starts."""
     frame, step = frame_on_screen(moment, info)
-    seek = pause_seek(path, info, frame * step if info["steady"] else moment, step,
-                      exact=not info["steady"])
+    seek, begins = pause_seek(path, info, frame * step if info["steady"] else moment, step,
+                              exact=not info["steady"])
     if seek is None:
         # The frame on screen at a time is the last one that started at or
         # before it; seeking lands on the first frame at or after the point
         # given, so aim half a frame before that frame's own start.
         return max(0.0, (frame - 0.5) * step), frame * step
-    if info["steady"]:
-        return seek, frame * step
-    return seek, seek + JUST_BEFORE if seek else 0.0
+    return seek, frame * step if info["steady"] else begins
 
 
 def grab_frame(path, moment, info, picture, look=None, seek=None):
@@ -8561,10 +8568,10 @@ def cmd_poster(a):
 
 # A YouTube thumbnail is 16:9 at 1280x720, and YouTube takes one of at most
 # 2 MB from a phone (its limits as checked 2026-10-30, DEMO-0175). A frame of
-# noise at that size measured 0.9 MB as a .jpg and 2.6 MB as a .png, so only
-# a .png can be refused for its size. The title is THUMB_TEXT_SIZE percent of
-# the height, white with a dark outline, CARD_MARGIN of the height above the
-# bottom edge.
+# noise at that size measured 0.9 MB as a .jpg and 2.6 MB as a .png, and dots of
+# full strength in each of its three planes 2.0 MB as a .jpg, so either can be
+# refused. The title is THUMB_TEXT_SIZE percent of the height, white with a dark
+# outline, CARD_MARGIN of the height above the bottom edge.
 THUMB_WIDTH, THUMB_HEIGHT = 1280, 720
 THUMB_MOST_BYTES = 2_000_000  # cmd_thumbnail's message writes it as 2 MB
 THUMB_TEXT_SIZE = 12
@@ -8609,6 +8616,10 @@ def cmd_thumbnail(a):
         grab_frame(a.input, a.time, info, part, ",".join(look))
         size = part.stat().st_size
         if size > THUMB_MOST_BYTES:
+            if output.suffix.lower() == ".jpg":
+                die(tr("the thumbnail would be {size} MB, and YouTube takes one of "
+                       "at most 2 MB. A frame at another -t may be smaller.",
+                       size=f"{size / 1_000_000:.1f}"))
             die(tr("the thumbnail would be {size} MB, and YouTube takes one of "
                    "at most 2 MB. The same frame as a .jpg is smaller.",
                    size=f"{size / 1_000_000:.1f}"))
