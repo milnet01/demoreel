@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=505 -->
+<!-- ants-roadmap-id-high-water: DEMO=529 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -8886,6 +8886,10 @@ Claude Code can use them before the editor's window exists.
   (DEMO-0181).
   DEMO-0182 (0.8.0) lifts the limits trailers need first; this item
   lifts the rest.
+  User, 2026-12-27: also lift, by 2.0.0, a webcam, recording one's own
+  screen by choice, and changing the pointer after recording. Recording
+  stays private unless a person asks otherwise. The editor also edits any
+  video, such as a film shot on a camera.
   **Layman:** Change the rules that say demoreel will never be a real editor, and have that change checked before anything is built.
   Kind: doc.
   Source: user-request-2026-10-02.
@@ -8900,6 +8904,9 @@ Claude Code can use them before the editor's window exists.
     the items below. The editor runs on Windows as well as Linux (user,
     2026-11-09), so the spec settles what that asks of the toolkit, the
     engine and the packaging.
+  User, 2026-12-27: an interface design shows what 2.0.0 should be, and the
+  spec works from it. Every feature is open to a person in the window and
+  to an AI without one.
   **Layman:** Write down exactly how the editor will work, and have it checked, before writing any of it.
   Kind: doc.
   Source: user-request-2026-10-02.
@@ -9288,6 +9295,8 @@ review gate.
 - 📋 [DEMO-0305] **Audio effects: equaliser, compressor, limiter, noise gate, de-click and reverb.**
   Offered by Shotcut and Resolve (6-band clip EQ). DEMO-0223 covers
   loudness and hiss only.
+  Design, 2026-12-27: also soften harsh "s" sounds, repair clipped sound,
+  and set how wide the stereo is.
   **Layman:** Shape how a voice or music sounds.
   Kind: feature.
   Source: research-2026-11-03.
@@ -9389,6 +9398,29 @@ command line too (DEMO-0181).
   Kind: feature.
   Source: research-2026-11-03.
 
+- 📋 [DEMO-0506] **The editor and the recording window take the look of the user's interface design.**
+  The design has six screens, chosen from a bar at the top: Record, Edit,
+  Motion, Color, Audio and Deliver. Each arrives with the version that
+  builds its features. Edit has the clips on the left, the picture in the
+  middle, the chosen clip's settings on the right and the timeline below.
+  Dark slate panels; coral marks what the person does, teal what the AI
+  does. Keep from DEMO-0086 § 4.6: text follows the system font and size,
+  nothing is said by colour alone, and the desktop's light, dark or
+  high-contrast choice is respected. The design's text is small and it
+  needs a wide window, so both are settled in DEMO-0142 and DEMO-0159.
+  **Layman:** The editor looks like the design you made, and stays readable at any text size.
+  Kind: ux.
+  Source: user-design-2026-12-27.
+
+- 📋 [DEMO-0507] **Every edit is a named command, and a list shows the ones made so far.**
+  A click in the window and an edit by an AI run as the same command, such
+  as a split or a scale. The list says who made each one, and it can be
+  copied into a script. It is how DEMO-0181 is met, so it comes first.
+  Undo (DEMO-0148) walks the same list.
+  **Layman:** Anything done by hand can be repeated by a script, and you can see what the AI did.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
 ## 1.5.0 — A timeline to work in
 
 What makes a timeline quick to work in: waveforms, a media library,
@@ -9481,6 +9513,8 @@ detection.
 - 📋 [DEMO-0312] **Roll, slip and slide trims, insert and overwrite edits, and three-point editing.**
   Offered by Shotcut and Resolve. DEMO-0146 has split, trim and
   ripple delete only.
+  Design, 2026-12-27: a clip opens in a viewer of its own, beside the
+  film's, to mark the part to use.
   **Layman:** The fine trimming tools that professionals expect.
   Kind: feature.
   Source: research-2026-11-03.
@@ -9505,6 +9539,28 @@ detection.
   **Layman:** Find clips by tag or note.
   Kind: feature.
   Source: research-2026-11-03.
+
+- 📋 [DEMO-0508] **Hide, lock, mute or solo a whole track.**
+  Beside each track's name. Solo plays that track alone. Extends DEMO-0146.
+  **Layman:** Switch a whole row of the timeline off, or protect it from being changed by accident.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
+- 📋 [DEMO-0509] **A sound mixer: a level slider, a meter, left-right balance, mute and solo for each track.**
+  With a level line drawn over each track's waveform, which can rise and
+  fall over time. The effects are DEMO-0305's, the loudness reading is
+  DEMO-0223's and the ducking is DEMO-0238's. Every slider also takes a
+  typed number and works from the keyboard.
+  **Layman:** See how loud each sound is while the film plays, and balance them against each other.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
+- 📋 [DEMO-0510] **Edit a scene filmed by several cameras at once, switching between them as it plays.**
+  Lined up by their sound (DEMO-0311) or their timecode. Kdenlive
+  and Resolve offer it.
+  **Layman:** Film with two cameras and choose, moment by moment, which one is shown.
+  Kind: feature.
+  Source: user-design-2026-12-27.
 
 ## 1.6.0 — Shaping the picture
 
@@ -9707,6 +9763,70 @@ titles. Motion tracking comes last here, as the least needed.
   Kind: feature.
   Source: research-2026-11-03.
 
+- 📋 [DEMO-0511] **Fine colour grading: colour wheels, curves, and changes to one colour or one area only.**
+  Wheels for the dark, middle and bright parts, curves for each colour, a
+  key that picks one colour such as skin, and a shape that limits a change
+  to part of the picture. Steps apply in an order the person sets. A split
+  view shows before and after, and a grade can be copied to another clip.
+  Builds on DEMO-0155, and works beside DEMO-0327 and DEMO-0328.
+  **Layman:** Give a film the colour and mood you want, as professional editors do.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
+- 📋 [DEMO-0512] **A film's colour changes can leave app recordings as they were.**
+  On by default for a clip demoreel recorded: a look given to the whole
+  film then changes camera clips only.
+  **Layman:** Your app keeps its true colours when the rest of the film is given a look.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
+- 📋 [DEMO-0513] **Picture effects: blur, sharpen, glow, film grain, lens distortion and vignette.**
+  For a clip, a stretch of it, or an adjustment layer (DEMO-0326). Blurring
+  an area to hide it is DEMO-0217's.
+  **Layman:** Common effects to soften, sharpen or style a picture.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
+- 📋 [DEMO-0514] **Reduce noise and flicker in filmed video.**
+  Grainy pictures from a dark room, and the flicker of lamps on camera.
+  Goes with stabilising (DEMO-0322) and upscaling (DEMO-0323).
+  **Layman:** Video filmed in poor light looks cleaner.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
+- 📋 [DEMO-0515] **Cut a clip to a shape, make its dark or bright parts see-through, and choose how layers blend.**
+  Shape masks, a brightness key and blend modes. A round corner picture of
+  a presenter is the first use. Goes with DEMO-0149, DEMO-0324 and
+  DEMO-0325.
+  **Layman:** Show a presenter in a circle, or lay one picture softly over another.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
+- 📋 [DEMO-0516] **Draw rectangles, ellipses, lines and free shapes, and number the steps on screen.**
+  Extends the callouts of DEMO-0233 with plain shapes and a counter that
+  numbers itself.
+  **Layman:** Draw simple shapes on the video, and mark steps 1, 2 and 3.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
+- 📋 [DEMO-0517] **Ready-made movements, such as smooth and overshoot, with a curve to adjust them.**
+  Belongs to keyframes (DEMO-0154). Also copy a movement to another layer,
+  play it in reverse, repeat it, or bring in letters one by one. A
+  movement can be saved with a title style (DEMO-0331).
+  **Layman:** Make titles and zooms move nicely by picking a style, then fine-tune it if you like.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
+- 📋 [DEMO-0518] **Record the pointer apart from the picture, so its size and movement can be changed afterwards.**
+  The recording keeps the pointer's path and clicks beside the video, and
+  the editor draws the pointer, larger, smoother or not at all. Needed by
+  following the pointer in a tall version (DEMO-0220). Goes with
+  DEMO-0236 and DEMO-0302. Highlighting the pointer is ruled out today, so
+  DEMO-0141 settles it.
+  **Layman:** Make the mouse pointer bigger, smoother or hidden after recording, without recording again.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
 ## 1.7.0 — Words and voices
 
 Subtitles, then the features that need a local speech or voice model:
@@ -9758,6 +9878,7 @@ too, as the other cut offered for approval.
   Descript. Its own guides warn that removing every one sounds
   robotic, so each cut is offered, not made, like DEMO-0157. Needs the
   transcript item's model.
+  Design, 2026-12-27: also remove breaths.
   **Layman:** Remove the ums and stumbles from a recorded voice.
   Kind: feature.
   Source: research-2026-10-16.
@@ -9834,6 +9955,9 @@ and style kits for a series.
 - 📋 [DEMO-0158] **Export presets: web video, GIF, WebM, and a choice of size and frame rate.**
   Research 2026-11-03: add an image sequence (Shotcut) and animated PNG
   (ScreenFlow); animated WebP is unverified.
+  Design, 2026-12-27: tick several files to make from one edit, sound alone
+  among them, and choose the format, encoder, quality, highest data rate
+  and the part of the film. The window shows the same export as a command.
   **Layman:** Save the finished film in the right shape for where it is going, in one step.
   Kind: feature.
   Source: user-request-2026-10-02.
@@ -9957,6 +10081,76 @@ and style kits for a series.
   Kind: feature.
   Source: research-2026-11-03.
 
+- 📋 [DEMO-0519] **A person can record their own screen or one window, by choice.**
+  Decided by the user on 2026-12-27: recording stays private, on demoreel's
+  own display, as it is now, and a person who wants to record their own
+  screen can. It is never the default, never chosen by a script that does
+  not name it, and the window says plainly that the real screen will be
+  filmed. Changes the first rule of README and CLAUDE.md, so it goes
+  through DEMO-0141.
+  **Layman:** If you want to film your own screen you can, but demoreel never does it unless you ask.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
+- 📋 [DEMO-0520] **Record a webcam, alone or beside an app.**
+  Decided by the user on 2026-12-27: in by 2.0.0. The webcam becomes a clip
+  of its own, lined up with the app's recording. README and CLAUDE.md rule
+  it out today, so it goes through DEMO-0141.
+  **Layman:** Film yourself while you show your app, and place your picture in the video.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
+- 📋 [DEMO-0521] **A step can name the button or text it wants, instead of a position in the picture.**
+  Such as clicking "Add task", or waiting until some words appear. Found
+  through the app's accessibility information, or the page's own for a web
+  page; an app that offers none keeps positions.
+  **Layman:** Scripts keep working when an app's layout moves, and are easier to write.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
+- 📋 [DEMO-0522] **Record a web page by giving its address.**
+  Opens a browser on the private display with an empty profile of its own,
+  so no tabs, bookmarks or logins show.
+  **Layman:** Type a website's address and record it, with nothing of yours in the picture.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
+- 📋 [DEMO-0523] **Record at double sharpness, and in an app's light or dark look.**
+  Two choices on the Record screen. Each is passed to the app the way its
+  toolkit expects, and the window says so where an app ignores it.
+  **Layman:** Sharper recordings for large screens, and a choice of light or dark.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
+- 📋 [DEMO-0524] **Run a script one step at a time, and record one step again.**
+  The Record screen shows each step as done, next or waiting. Takes of a
+  step are kept side by side to choose from (DEMO-0241), and the chosen
+  ones go to the timeline (DEMO-0229).
+  **Layman:** When one step goes wrong, redo that step and not the whole recording.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
+- 📋 [DEMO-0525] **Write the steps by using the app yourself while demoreel watches.**
+  On the private display: each click and key becomes a step that can be
+  edited. Goes with the item that lets a step name a button.
+  **Layman:** Use your app once, and demoreel writes the script for you.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
+- 📋 [DEMO-0526] **Set the pace of a whole script: typing speed, the pause after each step, and how the pointer glides.**
+  Three settings for all steps, so none has to be edited. A step's own time
+  still wins.
+  **Layman:** Make a demo calmer or quicker with one setting.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
+- 📋 [DEMO-0527] **When an export ends, show the file, run a command, or tell the AI.**
+  The command is one the person typed, run as an argument list and never
+  through a shell.
+  **Layman:** Start a long export, and have something happen by itself when it is done.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
 ## 1.9.0 — Plug-ins
 
 A plug-in system, and the features that suit it moved into plug-ins so each
@@ -10067,3 +10261,26 @@ first-time user's run, and a last performance pass.
   **Layman:** The full video editor installs and works on Windows too, not only on Linux.
   Kind: package.
   Source: user-decision-2026-11-09.
+
+- 📋 [DEMO-0528] **An AI panel: ask for a change in words, then accept or reject each edit it suggests.**
+  Decided by the user on 2026-12-27: it works with any AI service, not only
+  Claude. Suggestions show on the timeline before anything changes, each
+  with its reason, and a before-and-after view compares the two. Three
+  modes: the person edits, both do, or the AI drives while the person
+  watches and can take over. No service is set up, and nothing is sent,
+  until the person chooses one; the panel says what is sent. The editor is
+  complete without it, for a person working alone.
+  **Layman:** Tell an AI what you want, see its suggestions, and keep only the ones you like.
+  Kind: feature.
+  Source: user-design-2026-12-27.
+
+- 📋 [DEMO-0529] **Edit a film shot on a camera or phone from first cut to finished file.**
+  Asked by the user on 2026-12-27: 2.0.0 is a general video editor as well
+  as a demo tool. This item tests the whole path on real footage: long
+  clips, H.265, ProRes and 10-bit files, changing frame rates, HDR and flat
+  camera pictures, turned phone clips, sound recorded apart, and a project
+  an hour long. What fails becomes an item. The parts are DEMO-0145,
+  DEMO-0230, DEMO-0309, DEMO-0311, DEMO-0312 and DEMO-0345.
+  **Layman:** Go out and shoot a film, then edit all of it in demoreel.
+  Kind: feature.
+  Source: user-design-2026-12-27.
