@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ko\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 5b4e069846c4b4cb\n"
+"X-Demoreel-Review: reviewed 1ced88619d480655\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: 텍스트 {words}이(가) {first}와(과) 같은 자리에 함께 표시되는데, 하나는 띠가 있고 다른 하나는 없습니다. 함께 쌓이는 텍스트는 모두 띠가 있거나 모두 없어야 합니다."
@@ -928,12 +928,12 @@ msgid "seconds to record, counted from when the -a steps finish; 0 means until `
 msgstr "녹화할 초. -a 단계가 끝난 때부터 셉니다. 0이면 `demoreel stop`까지 (기본값: 30)"
 
 #. argparse formats this text with %
-msgid "virtual display size, even numbers (default: 1600x1000)"
-msgstr "가상 디스플레이 크기, 짝수 (기본값: 1600x1000)"
+msgid "virtual display size, even numbers (default: {size})"
+msgstr "가상 디스플레이 크기, 짝수 (기본값: {size})"
 
 #. argparse formats this text with %
-msgid "frames per second (default: 30)"
-msgstr "초당 프레임 수 (기본값: 30)"
+msgid "frames per second (default: {rate})"
+msgstr "초당 프레임 수 (기본값: {rate})"
 
 #. argparse formats this text with %
 msgid "name for this run, so `demoreel stop` can find it (default: default)"
@@ -984,8 +984,8 @@ msgid "picture file to write (default: ./<app>-<timestamp>.png)"
 msgstr "쓸 이미지 파일 (기본값: ./<app>-<timestamp>.png)"
 
 #. argparse formats this text with %
-msgid "virtual display size (default: 1600x1000)"
-msgstr "가상 디스플레이 크기 (기본값: 1600x1000)"
+msgid "virtual display size (default: {size})"
+msgstr "가상 디스플레이 크기 (기본값: {size})"
 
 #. argparse formats this text with %
 msgid "scripted step run before the picture, repeatable: {steps}"
@@ -1180,8 +1180,8 @@ msgid "take the size and frame rate from this video"
 msgstr "이 동영상에서 크기와 프레임 레이트 가져오기"
 
 #. argparse formats this text with %
-msgid "the picture size, like 1280x800 (default: 1600x1000)"
-msgstr "화면 크기, 예: 1280x800 (기본값: 1600x1000)"
+msgid "the picture size, like 1280x800 (default: {size})"
+msgstr "화면 크기, 예: 1280x800 (기본값: {size})"
 
 #. argparse formats this text with %
 msgid "report how smooth a video is and where it stands still"
@@ -1813,3 +1813,6 @@ msgstr "--app-log와 -o가 모두 {path}을(를) 가리킵니다. 앱의 출력�
 
 msgid "Checking the folder…"
 msgstr "폴더를 확인하는 중…"
+
+msgid "the thumbnail would be {size} MB, and YouTube takes one of at most 2 MB. A frame at another -t may be smaller."
+msgstr "썸네일이 {size}MB가 되는데, YouTube는 2MB까지만 받습니다. 다른 -t의 프레임은 더 작을 수 있습니다."

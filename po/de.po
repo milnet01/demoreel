@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: de\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed c62b6d613817a649\n"
+"X-Demoreel-Review: reviewed ca60053e99ae70e4\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: der Text {words} steht zur selben Zeit an derselben Stelle wie {first}, und einer hat ein Band, der andere nicht. Gestapelte Texte haben alle ein Band oder keiner."
@@ -934,12 +934,12 @@ msgid "seconds to record, counted from when the -a steps finish; 0 means until `
 msgstr "Sekunden der Aufnahme, gezählt ab dem Ende der Schritte von -a; 0 heißt bis `demoreel stop` (Standard: 30)"
 
 #. argparse formats this text with %
-msgid "virtual display size, even numbers (default: 1600x1000)"
-msgstr "Größe des virtuellen Bildschirms, gerade Zahlen (Standard: 1600x1000)"
+msgid "virtual display size, even numbers (default: {size})"
+msgstr "Größe des virtuellen Bildschirms, gerade Zahlen (Standard: {size})"
 
 #. argparse formats this text with %
-msgid "frames per second (default: 30)"
-msgstr "Bilder pro Sekunde (Standard: 30)"
+msgid "frames per second (default: {rate})"
+msgstr "Bilder pro Sekunde (Standard: {rate})"
 
 #. argparse formats this text with %
 msgid "name for this run, so `demoreel stop` can find it (default: default)"
@@ -990,8 +990,8 @@ msgid "picture file to write (default: ./<app>-<timestamp>.png)"
 msgstr "zu schreibende Bilddatei (Standard: ./<app>-<timestamp>.png)"
 
 #. argparse formats this text with %
-msgid "virtual display size (default: 1600x1000)"
-msgstr "Größe des virtuellen Bildschirms (Standard: 1600x1000)"
+msgid "virtual display size (default: {size})"
+msgstr "Größe des virtuellen Bildschirms (Standard: {size})"
 
 #. argparse formats this text with %
 msgid "scripted step run before the picture, repeatable: {steps}"
@@ -1186,8 +1186,8 @@ msgid "take the size and frame rate from this video"
 msgstr "Größe und Bildrate von diesem Video übernehmen"
 
 #. argparse formats this text with %
-msgid "the picture size, like 1280x800 (default: 1600x1000)"
-msgstr "die Bildgröße, wie 1280x800 (Standard: 1600x1000)"
+msgid "the picture size, like 1280x800 (default: {size})"
+msgstr "die Bildgröße, wie 1280x800 (Standard: {size})"
 
 #. argparse formats this text with %
 msgid "report how smooth a video is and where it stands still"
@@ -1819,3 +1819,6 @@ msgstr "--app-log und -o nennen beide {path}. Geben Sie der Ausgabe der App eine
 
 msgid "Checking the folder…"
 msgstr "Der Ordner wird geprüft…"
+
+msgid "the thumbnail would be {size} MB, and YouTube takes one of at most 2 MB. A frame at another -t may be smaller."
+msgstr "das Vorschaubild wäre {size} MB groß, und YouTube nimmt höchstens 2 MB an. Ein Bild bei einem anderen -t ist möglicherweise kleiner."

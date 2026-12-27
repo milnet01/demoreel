@@ -176,13 +176,13 @@ msgid ""
 "  What was recorded is kept in {part}, and {log} says why."
 msgstr ""
 
+msgid "reading a frame of {path} took over {seconds}s"
+msgstr ""
+
 msgid "the display did not give up a frame within {seconds}s; it has stopped answering"
 msgstr ""
 
 msgid "ffmpeg exited {status} with no frame"
-msgstr ""
-
-msgid "reading a frame of {path} took over {seconds}s"
 msgstr ""
 
 msgid "no frame of {path} could be read"
@@ -392,6 +392,11 @@ msgid ""
 "  Its log, {log}, says why."
 msgstr ""
 
+msgid ""
+"could not read {output} back to check it is not blank,\n"
+"  so this run cannot vouch for it."
+msgstr ""
+
 msgid "the video cannot be played: {output}"
 msgstr ""
 
@@ -409,11 +414,6 @@ msgstr ""
 
 msgid ""
 "could not sample the virtual display to check {output} is not blank,\n"
-"  so this run cannot vouch for it."
-msgstr ""
-
-msgid ""
-"could not read {output} back to check it is not blank,\n"
 "  so this run cannot vouch for it."
 msgstr ""
 
@@ -473,6 +473,9 @@ msgid "--region takes x,y,w,h in whole pixels, with w and h above 0, like 0,0,64
 msgstr ""
 
 msgid "--region {region} does not fit inside the {size} picture."
+msgstr ""
+
+msgid "taking the frame took over {seconds}s."
 msgstr ""
 
 msgid "could not cut the --region rectangle out of the picture."
@@ -771,7 +774,7 @@ msgstr ""
 msgid "{where}: {word} takes a number of seconds, not {value}."
 msgstr ""
 
-#. translators: {word} is x, y or size, an edit-script word that stays in English; {value} is what was written after it, in quotes.
+#. translators: {word} is x, y, size, speed or push, an edit-script word that stays in English; {value} is what was written after it, in quotes.
 msgid "{where}: {word} takes a number, not {value}."
 msgstr ""
 
@@ -787,7 +790,7 @@ msgstr ""
 msgid "{where}: {name} is not a transition a crossfade takes. It takes: {names}."
 msgstr ""
 
-#. translators: {word} is the word written, in quotes; {kind} is clip, card or text; {words} lists the words that line takes. All stay in English.
+#. translators: {word} is the word written, in quotes; {kind} is the first word of its line: clip, card, text, split, slice, slide, zoom, ring, sound, music or level; {words} lists the words that line takes. All stay in English.
 msgid "{where}: {word} is not something a {kind} line takes. It takes: {words}."
 msgstr ""
 
@@ -801,9 +804,6 @@ msgstr ""
 msgid "{where} cannot be read: {reason}."
 msgstr ""
 
-msgid "{where}: a text belongs to the scene above it, and the line above is a music or level line."
-msgstr ""
-
 msgid "{where}: a film has one music line, and {first} is already one."
 msgstr ""
 
@@ -814,6 +814,9 @@ msgid "{where}: a level line belongs to the music line, and comes straight after
 msgstr ""
 
 msgid "{where}: level needs a number of decibels after it: level -40"
+msgstr ""
+
+msgid "{where}: a text belongs to the scene above it, and the line above is a music or level line."
 msgstr ""
 
 msgid "{where}: a text belongs to the scene above it, and no scene comes before this one."
@@ -919,6 +922,15 @@ msgstr ""
 msgid "this machine cannot draw text on a video: ffmpeg needs its drawtext filter and a font."
 msgstr ""
 
+msgid "{where}: a text's size is a percentage of the frame's height, between 0 and 50, not {size}."
+msgstr ""
+
+msgid "{where}: a text is one line of words, and this one is empty."
+msgstr ""
+
+msgid "{where}: a text is one line of words, and this one is more than one line."
+msgstr ""
+
 msgid "{where}: this makes the film {seconds} seconds long, and a film may last at most {most} seconds, which is {hours} hours."
 msgstr ""
 
@@ -940,16 +952,7 @@ msgstr ""
 msgid "{where}: the ring at {at} lasts {seconds} seconds, past the clip's own frames, which end at {end}; the hold would freeze it. Move it earlier."
 msgstr ""
 
-msgid "{where}: a text is one line of words, and this one is empty."
-msgstr ""
-
-msgid "{where}: a text is one line of words, and this one is more than one line."
-msgstr ""
-
 msgid "{where}: the text {words} is asked to show from {start} to {end}, which is not inside its scene ({scene_start} to {scene_end})."
-msgstr ""
-
-msgid "{where}: a text's size is a percentage of the frame's height, between 0 and 50, not {size}."
 msgstr ""
 
 #. translators: {word} is colour, outline or shadow: an edit-script word, which stays in English.
@@ -1043,6 +1046,13 @@ msgstr ""
 msgid "{where}: a slice's centre is a percentage of the picture across, from 0 to 100, not {value}."
 msgstr ""
 
+#. translators: `{word} {value}` is what was written, such as `to 12`; {word} is from or to and stays in English.
+msgid "{where}: `{word} {value}` is past the end of {path}, which is {seconds} seconds long."
+msgstr ""
+
+msgid "{where}: `from` must come before `to`, and both inside {path} ({seconds} seconds long)."
+msgstr ""
+
 msgid "{where}: a card needs a length above zero."
 msgstr ""
 
@@ -1070,13 +1080,6 @@ msgid "{where}: window {window} grown by push {push} is larger than the room it 
 msgstr ""
 
 msgid "{where}: {path} is {size}, a different shape from the film's {film}, and demoreel will not stretch it."
-msgstr ""
-
-#. translators: `{word} {value}` is what was written, such as `to 12`; {word} is from or to and stays in English.
-msgid "{where}: `{word} {value}` is past the end of {path}, which is {seconds} seconds long."
-msgstr ""
-
-msgid "{where}: `from` must come before `to`, and both inside {path} ({seconds} seconds long)."
 msgstr ""
 
 #. translators: speed is an edit-script word and stays in English.
@@ -1252,13 +1255,13 @@ msgstr ""
 msgid "could not read the frames of {path}."
 msgstr ""
 
-msgid "taking the frame took over {seconds}s."
-msgstr ""
-
 msgid "could not take the frame at {time} from {path}."
 msgstr ""
 
 msgid "-t {time} is not inside {path}, which is {seconds} seconds long."
+msgstr ""
+
+msgid "the thumbnail would be {size} MB, and YouTube takes one of at most 2 MB. A frame at another -t may be smaller."
 msgstr ""
 
 msgid "the thumbnail would be {size} MB, and YouTube takes one of at most 2 MB. The same frame as a .jpg is smaller."
@@ -1361,11 +1364,11 @@ msgid "seconds to record, counted from when the -a steps finish; 0 means until `
 msgstr ""
 
 #. argparse formats this text with %
-msgid "virtual display size, even numbers (default: 1600x1000)"
+msgid "virtual display size, even numbers (default: {size})"
 msgstr ""
 
 #. argparse formats this text with %
-msgid "frames per second (default: 30)"
+msgid "frames per second (default: {rate})"
 msgstr ""
 
 #. argparse formats this text with %
@@ -1421,7 +1424,7 @@ msgid "picture file to write (default: ./<app>-<timestamp>.png)"
 msgstr ""
 
 #. argparse formats this text with %
-msgid "virtual display size (default: 1600x1000)"
+msgid "virtual display size (default: {size})"
 msgstr ""
 
 #. argparse formats this text with %
@@ -1637,7 +1640,7 @@ msgid "take the size and frame rate from this video"
 msgstr ""
 
 #. argparse formats this text with %
-msgid "the picture size, like 1280x800 (default: 1600x1000)"
+msgid "the picture size, like 1280x800 (default: {size})"
 msgstr ""
 
 #. argparse formats this text with %

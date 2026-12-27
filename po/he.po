@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: he\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 8fe2d0edef0eb913\n"
+"X-Demoreel-Review: reviewed 2b2e33769d313cdf\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: הטקסט {words} מוצג יחד עם {first} באותו מקום, ולאחד יש פס ולשני אין. לטקסטים שנערמים יחד יש פס לכולם או לאף אחד."
@@ -934,12 +934,12 @@ msgid "seconds to record, counted from when the -a steps finish; 0 means until `
 msgstr "כמה שניות להקליט, נספרות מסיום צעדי -a; 0 פירושו עד `demoreel stop` (ברירת מחדל: 30)"
 
 #. argparse formats this text with %
-msgid "virtual display size, even numbers (default: 1600x1000)"
-msgstr "גודל התצוגה הווירטואלית, במספרים זוגיים (ברירת מחדל: 1600x1000)"
+msgid "virtual display size, even numbers (default: {size})"
+msgstr "גודל התצוגה הווירטואלית, במספרים זוגיים (ברירת מחדל: {size})"
 
 #. argparse formats this text with %
-msgid "frames per second (default: 30)"
-msgstr "פריימים לשנייה (ברירת מחדל: 30)"
+msgid "frames per second (default: {rate})"
+msgstr "פריימים לשנייה (ברירת מחדל: {rate})"
 
 #. argparse formats this text with %
 msgid "name for this run, so `demoreel stop` can find it (default: default)"
@@ -990,8 +990,8 @@ msgid "picture file to write (default: ./<app>-<timestamp>.png)"
 msgstr "קובץ התמונה לכתיבה (ברירת מחדל: ./<app>-<timestamp>.png)"
 
 #. argparse formats this text with %
-msgid "virtual display size (default: 1600x1000)"
-msgstr "גודל התצוגה הווירטואלית (ברירת מחדל: 1600x1000)"
+msgid "virtual display size (default: {size})"
+msgstr "גודל התצוגה הווירטואלית (ברירת מחדל: {size})"
 
 #. argparse formats this text with %
 msgid "scripted step run before the picture, repeatable: {steps}"
@@ -1186,8 +1186,8 @@ msgid "take the size and frame rate from this video"
 msgstr "לקיחת הגודל וקצב הפריימים מהסרטון הזה"
 
 #. argparse formats this text with %
-msgid "the picture size, like 1280x800 (default: 1600x1000)"
-msgstr "גודל התמונה, כמו 1280x800 (ברירת מחדל: 1600x1000)"
+msgid "the picture size, like 1280x800 (default: {size})"
+msgstr "גודל התמונה, כמו 1280x800 (ברירת מחדל: {size})"
 
 #. argparse formats this text with %
 msgid "report how smooth a video is and where it stands still"
@@ -1819,3 +1819,6 @@ msgstr "גם --app-log וגם -o מציינים את {path}. יש לתת לפל�
 
 msgid "Checking the folder…"
 msgstr "התיקייה נבדקת…"
+
+msgid "the thumbnail would be {size} MB, and YouTube takes one of at most 2 MB. A frame at another -t may be smaller."
+msgstr "התמונה הממוזערת תהיה {size} MB, ו־YouTube מקבל לכל היותר 2 MB. פריים ב־-t אחר עשוי להיות קטן יותר."

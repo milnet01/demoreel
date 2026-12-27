@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: zh_TW\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 7ac06c17f4f41318\n"
+"X-Demoreel-Review: reviewed 49dc47c5434a49b8\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}：文字 {words} 與 {first} 同時顯示在同一位置，但一個有底色帶，另一個沒有。疊在一起的文字要嘛都有底色帶，要嘛都沒有。"
@@ -928,12 +928,12 @@ msgid "seconds to record, counted from when the -a steps finish; 0 means until `
 msgstr "錄影的秒數，從 -a 步驟結束時開始計算；0 表示一直錄到 `demoreel stop` 為止（預設：30）"
 
 #. argparse formats this text with %
-msgid "virtual display size, even numbers (default: 1600x1000)"
-msgstr "虛擬螢幕大小，須為偶數（預設：1600x1000）"
+msgid "virtual display size, even numbers (default: {size})"
+msgstr "虛擬螢幕大小，須為偶數（預設：{size}）"
 
 #. argparse formats this text with %
-msgid "frames per second (default: 30)"
-msgstr "每秒影格數（預設：30）"
+msgid "frames per second (default: {rate})"
+msgstr "每秒影格數（預設：{rate}）"
 
 #. argparse formats this text with %
 msgid "name for this run, so `demoreel stop` can find it (default: default)"
@@ -984,8 +984,8 @@ msgid "picture file to write (default: ./<app>-<timestamp>.png)"
 msgstr "要寫入的圖片檔（預設：./<app>-<timestamp>.png）"
 
 #. argparse formats this text with %
-msgid "virtual display size (default: 1600x1000)"
-msgstr "虛擬螢幕大小（預設：1600x1000）"
+msgid "virtual display size (default: {size})"
+msgstr "虛擬螢幕大小（預設：{size}）"
 
 #. argparse formats this text with %
 msgid "scripted step run before the picture, repeatable: {steps}"
@@ -1180,8 +1180,8 @@ msgid "take the size and frame rate from this video"
 msgstr "採用這部影片的大小和影格率"
 
 #. argparse formats this text with %
-msgid "the picture size, like 1280x800 (default: 1600x1000)"
-msgstr "畫面大小，例如 1280x800（預設：1600x1000）"
+msgid "the picture size, like 1280x800 (default: {size})"
+msgstr "畫面大小，例如 1280x800（預設：{size}）"
 
 #. argparse formats this text with %
 msgid "report how smooth a video is and where it stands still"
@@ -1813,3 +1813,6 @@ msgstr "--app-log 和 -o 都指向 {path}。請為應用程式的輸出另外指
 
 msgid "Checking the folder…"
 msgstr "正在檢查資料夾…"
+
+msgid "the thumbnail would be {size} MB, and YouTube takes one of at most 2 MB. A frame at another -t may be smaller."
+msgstr "縮圖會有 {size} MB，而 YouTube 最多接受 2 MB。換一個 -t 取的影格可能會比較小。"
