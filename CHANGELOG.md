@@ -12,6 +12,22 @@ The `[Unreleased]` block stays at the top, always, even when empty.
 
 ## [Unreleased]
 
+### Changed
+
+- **`demoreel check` also starts the private D-Bus an app is given** (DEMO-0541)
+  It says so when that cannot start. Before, it could say ready and the recording then failed.
+
+### Fixed
+
+- **A thumbnail's title with a long run of spaces at either end is refused as too wide** (DEMO-0538)
+  Before, the picture came out with no title and nothing was said.
+- **A recording that fails its checks names the file where its video is** (DEMO-0541)
+  A video or picture that is slow to read back is said to be that, not called broken or blamed on the display. A second recording under a name in use no longer gives an old recording's process number. Pressing Ctrl+C no longer loses the note that few frames changed on `--gpu`.
+- **Film commands give the right reason and time** (DEMO-0542)
+  A bad `speed` or `push` in a script is not called a number of seconds. `sheet` prints the first picture's own time when a video's picture starts later than its sound. A `.jpg` thumbnail over 2 MB is no longer told that a `.jpg` is smaller. A film's memory and disk limits are watched until ffmpeg has ended.
+- **In fish, Tab offers running recordings only after `demoreel stop`** (DEMO-0543)
+- **`record --help` and `shot --help` list the seconds and buttons that `drag` and `click` take** (DEMO-0545)
+
 ## [1.1.0] - 2026-12-27
 
 **Theme:** A window for people who want one
