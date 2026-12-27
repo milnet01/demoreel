@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=529 -->
+<!-- ants-roadmap-id-high-water: DEMO=533 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -8709,13 +8709,14 @@ is a front-end to the same recording engine, not a second one.
   Kind: fix.
   Source: found-2026-12-22.
 
-- 📋 [DEMO-0489] **At the 1.1.0 release, take out README's paragraph saying the page describes the next version.**
+- ✅ [DEMO-0489] **At the 1.1.0 release, take out README's paragraph saying the page describes the next version.**
   README § In plain words ends with a paragraph naming what 1.0.0 lacks,
   added 2026-12-22 because main's README describes 1.1.0. It is false from the
   moment 1.1.0 is out: remove it in the release commit.
   The user said yes on 2026-12-24: release 1.1.0 once DEMO-0501 is fixed,
   DEMO-0504's review of the tests is done and the full gate passes. DEMO-0195
   and DEMO-0201 moved to 1.2.0.
+  Shipped 2026-12-27 in the release commit of 1.1.0.
   **Layman:** The page tells readers which features are not out yet; that note must go when they are.
   Kind: doc.
   Source: in-session-2026-12-22.
@@ -8840,7 +8841,7 @@ is a front-end to the same recording engine, not a second one.
   Source: review-code-2026-12-23.
   Priority: 1 — It loses recordings and shows wrong pictures, so 1.1.0 should not ship without it.
 
-- 📋 [DEMO-0501] **The window tells the user why it cannot record, and keeps the keyboard focus.**
+- ✅ [DEMO-0501] **The window tells the user why it cannot record, and keeps the keyboard focus.**
   A folder check stuck on a hung mount leaves Record off with no reason, and a
   "not a folder" answer outlives its cause. The default folder is checked
   before the window shows. Move buttons send the focus away. A report that is
@@ -8848,19 +8849,84 @@ is a front-end to the same recording engine, not a second one.
   Decided by the user on 2026-12-24: the list of apps leaves out terminal
   programs, an app starts in the folder its menu entry names, and this item is
   fixed before 1.1.0.
+  Shipped 2026-12-27 in 461b766. Not tried: a mount that never answers, and
+  Orca on a report that is too long.
   **Layman:** The window explains itself when it is stuck, and does not jump the keyboard elsewhere.
   Kind: fix.
   Source: review-code-2026-12-23.
   Priority: 2 — The window is what 1.1.0 is for, and these leave someone stuck in it.
 
-- 📋 [DEMO-0504] **The checks are reviewed before 1.1.0.**
+- ✅ [DEMO-0504] **The checks are reviewed before 1.1.0.**
   Not covered by the code review: ci.sh's checks, the translations' text, the
   documents and .github/dependabot.yml. Decided by the user on 2026-12-24: review-tests runs before 1.1.0, and
   review-readability after it, as an item of its own.
+  Shipped 2026-12-27. The checks had a full review on 2026-12-06, so this one
+  read only those changed since, in five lanes. It found two serious gaps:
+  the check on stopping a run while ffmpeg is slow no longer tested that, and
+  the check that a film is encoded once missed the likeliest way to encode it
+  twice. Both are fixed, with most of the middling ones. DEMO-0532 holds the
+  rest.
   **Layman:** A review of whether our own tests are honest, before the release that relies on them.
   Kind: test.
   Source: review-code-2026-12-23.
-  Priority: 2 — The checks themselves have never been reviewed as a whole.
+  Priority: 2 — The release relies on them, and checks had changed since their review of 2026-12-06.
+
+- ✅ [DEMO-0500] **Films and stills handle the edge cases the review found.**
+  A clip from a file of uneven frames starts on the average rate's frame, and
+  a long pause before stored-ahead frames is misread. Non-square pixels are
+  stretched. A held clip can plan a frame too many at another rate. Slices are
+  compared by a length that includes sound. "from" at the file's end fails in
+  ffmpeg. A slow GIF pops in on reveal. Music in .mkv may not repeat, and loud
+  float music can play above -1 dB. About 95 rings, 450 captions or a long
+  sound graph pass the kernel's argument limit. A piece's time limit ignores
+  frames drawn for a crossfade. Silence before a sound is held in memory. A
+  font collection or variable font is drawn in its first face. A placed text's
+  outline can be cut off. motion loses thousandths past 1000 s.
+  Fixed so far: music and slices in a .mkv, and a clip from its file's
+  end.
+  Shipped 2026-12-24: the parts named as fixed. DEMO-0530 holds the
+  rest.
+  **Layman:** Some unusual films no longer fail or come out slightly wrong.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 2 — Each fails or spoils a film someone could reasonably ask for.
+
+- ✅ [DEMO-0502] **The gate and the installer cannot pass by accident in the ways the review found.**
+  --parity-build reuses old layers. --github-mode misses code in a cancelled
+  run. --summary can report a pass after the Ubuntu leg failed. An interrupted
+  packages step leaves containers. The cache's lock is pruned with it. A failed
+  manifest write in install.sh empties the list --uninstall reads.
+  Fixed, all but one: --github-mode still misses code in a cancelled
+  run. GitHub names only the last push, so a fix must ask it which
+  commit last passed.
+  Shipped 2026-12-24: all but --github-mode, which DEMO-0531 holds.
+  **Layman:** Our own checks and the installer are harder to fool.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 3 — They can hide a failure of the gate, and none has yet.
+
+- ✅ [DEMO-0499] **Record and shot survive the unusual cases the review found.**
+  An --app-log that names the -o file empties the last good take (the fix is
+  written and waits for its message's translations). A named pipe with no
+  reader hangs the run. A point outside the frame reads as a dead display. A
+  -d 0 run goes on with its steps after the app closed. A recorder that fails
+  at the end passes with a cut .mkv. --gpu -r 1 fails its end check. The raw
+  frame queue can take 6-8 GB. pactl shares the terminal's Ctrl+C. Strays
+  that start again, or whose environment cannot be read, are left. The sink is
+  unloaded before strays end. nohup is undone, and stdout may not write every
+  path. A run begun while logged out is not found after login.
+  Decided by the user on 2026-12-24: -o refuses an ending ffmpeg cannot write
+  before the app starts, and keeps .mkv. The rest of this item is for 1.2.0.
+  Fixed so far, in the commit naming this item: the --app-log clash, the
+  pipe, a point outside the frame, leftover steps, pactl and Ctrl+C, the
+  order of the sink and the strays, and nohup. DEMO-0501's English names
+  went with it.
+  Shipped 2026-12-24: the parts named as fixed. DEMO-0533 holds the
+  rest.
+  **Layman:** Recording copes with odd cases, such as a step that clicks outside the picture, instead of failing or hanging.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 2 — Each spoils or loses a recording, but only in an unusual case.
 
 ## 1.2.0 — Point at it, or hide it
 
@@ -9077,19 +9143,6 @@ Claude Code can use them before the editor's window exists.
   Kind: package.
   Source: user-request-2026-10-13.
 
-- 📋 [DEMO-0502] **The gate and the installer cannot pass by accident in the ways the review found.**
-  --parity-build reuses old layers. --github-mode misses code in a cancelled
-  run. --summary can report a pass after the Ubuntu leg failed. An interrupted
-  packages step leaves containers. The cache's lock is pruned with it. A failed
-  manifest write in install.sh empties the list --uninstall reads.
-  Fixed, all but one: --github-mode still misses code in a cancelled
-  run. GitHub names only the last push, so a fix must ask it which
-  commit last passed.
-  **Layman:** Our own checks and the installer are harder to fool.
-  Kind: fix.
-  Source: review-code-2026-12-23.
-  Priority: 3 — They can hide a failure of the gate, and none has yet.
-
 - 📋 [DEMO-0503] **The review's low findings are each fixed or refused with a reason.**
   Eighty-three small findings, each to be checked against the code first. The
   list is in the maintainer's records of the review of 2026-12-23.
@@ -9185,44 +9238,61 @@ Claude Code can use them before the editor's window exists.
   Source: in-session-2026-10-14 DEMO-0196.
   Lanes: record, gpu.
 
-- 📋 [DEMO-0499] **Record and shot survive the unusual cases the review found.**
-  An --app-log that names the -o file empties the last good take (the fix is
-  written and waits for its message's translations). A named pipe with no
-  reader hangs the run. A point outside the frame reads as a dead display. A
-  -d 0 run goes on with its steps after the app closed. A recorder that fails
-  at the end passes with a cut .mkv. --gpu -r 1 fails its end check. The raw
-  frame queue can take 6-8 GB. pactl shares the terminal's Ctrl+C. Strays
-  that start again, or whose environment cannot be read, are left. The sink is
-  unloaded before strays end. nohup is undone, and stdout may not write every
-  path. A run begun while logged out is not found after login.
-  Decided by the user on 2026-12-24: -o refuses an ending ffmpeg cannot write
-  before the app starts, and keeps .mkv. The rest of this item is for 1.2.0.
-  Fixed so far, in the commit naming this item: the --app-log clash, the
-  pipe, a point outside the frame, leftover steps, pactl and Ctrl+C, the
-  order of the sink and the strays, and nohup. DEMO-0501's English names
-  went with it.
-  **Layman:** Recording copes with odd cases, such as a step that clicks outside the picture, instead of failing or hanging.
-  Kind: fix.
-  Source: review-code-2026-12-23.
-  Priority: 2 — Each spoils or loses a recording, but only in an unusual case.
-
-- 📋 [DEMO-0500] **Films and stills handle the edge cases the review found.**
-  A clip from a file of uneven frames starts on the average rate's frame, and
-  a long pause before stored-ahead frames is misread. Non-square pixels are
-  stretched. A held clip can plan a frame too many at another rate. Slices are
-  compared by a length that includes sound. "from" at the file's end fails in
-  ffmpeg. A slow GIF pops in on reveal. Music in .mkv may not repeat, and loud
-  float music can play above -1 dB. About 95 rings, 450 captions or a long
-  sound graph pass the kernel's argument limit. A piece's time limit ignores
-  frames drawn for a crossfade. Silence before a sound is held in memory. A
-  font collection or variable font is drawn in its first face. A placed text's
-  outline can be cut off. motion loses thousandths past 1000 s.
-  Fixed so far: music and slices in a .mkv, and a clip from its file's
-  end.
+- 📋 [DEMO-0530] **The film and still edge cases DEMO-0500 left are handled.**
+  Split from DEMO-0500 at the 1.1.0 release. A clip from a file of uneven
+  frames starts on the average rate's frame, and a long pause before
+  stored-ahead frames is misread. Non-square pixels are stretched. A held
+  clip can plan a frame too many at another rate. A slow GIF pops in on
+  reveal. Loud float music can play above -1 dB. About 95 rings, 450
+  captions or a long sound graph pass the kernel's argument limit. A piece's
+  time limit ignores frames drawn for a crossfade. Silence before a sound is
+  held in memory. A font collection or variable font is drawn in its first
+  face. A placed text's outline can be cut off. motion loses thousandths
+  past 1000 s.
   **Layman:** Some unusual films no longer fail or come out slightly wrong.
   Kind: fix.
   Source: review-code-2026-12-23.
   Priority: 2 — Each fails or spoils a film someone could reasonably ask for.
+
+- 📋 [DEMO-0531] **GitHub's run gives code from a cancelled run the full gate.**
+  Split from DEMO-0502 at the 1.1.0 release. --github-mode misses code in a
+  cancelled run. GitHub names only the last push, so a fix must ask it which
+  commit last passed.
+  **Layman:** Our own checks cannot skip a change because a run was cancelled.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 3 — It can hide a failure of the gate, and none has yet.
+
+- 📋 [DEMO-0532] **The smaller gaps the review of the checks found are closed.**
+  Split from DEMO-0504. record --audio's sync is held only on average, not by
+  its spread. The file-name check does not require each command to add an
+  input. Only a PGP tag is tried, not an x509 one. A gate mode that lost its
+  unknown-word guard would start gates inside gates. The leftover-steps run
+  can fail on a slow start. The openSUSE retry's waits and address are not
+  checked. Default 1 accepts "1.5" in the help. One of three forms of an
+  unnamed recording has a control. An empty system bus address passes. The
+  unread-bus and sandboxed-stray checks do not prove their bus or stray
+  existed. In the window: Path= with a program name holding "=", a late
+  answer for a stuck folder, an early look other than isdir, and a menu
+  picked after a fixed wait.
+  **Layman:** A few of our own checks could still miss a mistake.
+  Kind: test.
+  Source: review-tests-2026-12-27.
+  Priority: 4 — Each can miss a fault, and none hides a known one.
+
+- 📋 [DEMO-0533] **The recording edge cases DEMO-0499 left are handled.**
+  Split from DEMO-0499 at the 1.1.0 release. Decided by the user on
+  2026-12-24: -o refuses an ending ffmpeg cannot write before the app starts,
+  and keeps .mkv. Today such a run fails after the app has started, with
+  ffmpeg's own words. A recorder that fails at the end passes with a cut
+  .mkv. --gpu -r 1 fails its end check. The raw frame queue can take 6-8 GB.
+  Strays that start again, or whose environment cannot be read, are left.
+  stdout may not write every path. A run begun while logged out is not found
+  after login.
+  **Layman:** Recording copes with a few more odd cases instead of failing late.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 2 — Each spoils or loses a recording, but only in an unusual case.
 
 ## 1.3.0 — Sound that sits right
 
