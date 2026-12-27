@@ -9451,17 +9451,15 @@ sys.exit(not (entry["pid"] == int(sys.argv[2]) and entry["recording"]))' \
     echo "the run named $1 never started recording" >&2
     return 1
 }
-# Wait until the run named $1, with pid $2, has written its state file:
-# what stop looks for, and only for STOP_GRACE.
-wait_registered() {
-    for _ in $(seq 1 200); do
-        python3 -c 'import json, sys
-sys.exit(json.load(open(sys.argv[1]))["pid"] != int(sys.argv[2]))' \
-            "$statedir/$1.json" "$2" 2>/dev/null && return 0
+# Wait for a run to say it is recording. Its own start-up limits decide when it
+# has failed: a busy machine took over ten seconds here (2026-12-27).
+wait_said_recording() {  # the run's stderr, its pid
+    for _ in $(seq 1 600); do
+        # sed, not grep: see the cookie step -- grep's exit 1 kills a pipefail run.
+        [ -z "$(sed -n '/recording :/p' "$1")" ] || return 0
+        kill -0 "$2" 2>/dev/null || return 0
         sleep 0.1
     done
-    echo "the run named $1 never wrote its state file" >&2
-    return 1
 }
 # The loudest moment of a video's sound, in dB.
 loudest() {
@@ -13456,11 +13454,7 @@ set +e
 ./demoreel record -n "${GATE_RUN}main" -o "$tmp/killed.mp4" -d 6 -s 320x240 -- xclock \
     >"$tmp/killed.out" 2>"$tmp/killed.err" &
 killed_rec=$!
-for _ in $(seq 1 100); do
-    # sed, not grep: see the cookie step -- grep's exit 1 kills a pipefail run.
-    [ -n "$(sed -n '/recording :/p' "$tmp/killed.err")" ] && break
-    sleep 0.1
-done
+wait_said_recording "$tmp/killed.err" "$killed_rec"
 sleep 1.5
 pkill -KILL -f "^ffmpeg .*-y $tmp/\.demoreel-part-"
 wait "$killed_rec"
@@ -13488,10 +13482,7 @@ for early in recorder display; do
     ./demoreel record -n "${GATE_RUN}early" -o "$tmp/early.mp4" -d 20 -s 320x240 -- xclock \
         >"$tmp/early.out" 2>"$tmp/early.err" &
     early_rec=$!
-    for _ in $(seq 1 100); do
-        [ -n "$(sed -n '/recording :/p' "$tmp/early.err")" ] && break
-        sleep 0.1
-    done
+    wait_said_recording "$tmp/early.err" "$early_rec"
     sleep 1
     if [ "$early" = recorder ]; then
         pkill -TERM -f "^ffmpeg .*-y $tmp/\.demoreel-part-"
@@ -14390,10 +14381,7 @@ else
     XDG_RUNTIME_DIR="$runtime" ./demoreel record -n "${GATE_RUN}xdg" -o "$tmp/xdg.mp4" -d 0 -s 320x240 \
         -- xclock >/dev/null 2>"$tmp/xdg.err" &
     xdg_rec=$!
-    for _ in $(seq 1 100); do
-        [ -n "$(sed -n '/recording :/p' "$tmp/xdg.err")" ] && break
-        sleep 0.1
-    done
+    wait_said_recording "$tmp/xdg.err" "$xdg_rec"
     set +e
     env -u XDG_RUNTIME_DIR ./demoreel record -n "${GATE_RUN}xdg" -o "$tmp/xdg2.mp4" -d 1 -s 320x240 \
         -- xclock >/dev/null 2>"$tmp/xdg2.err"
@@ -14827,10 +14815,7 @@ mkdir -p "$retake"
 ./demoreel record -d 0 -n "${GATE_RUN}part" -o "$retake/take.mp4" -s 320x240 -- xclock \
     >/dev/null 2>"$retake/take.err" &
 take_rec=$!
-for _ in $(seq 1 100); do
-    [ -n "$(sed -n '/recording :/p' "$retake/take.err")" ] && break
-    sleep 0.1
-done
+wait_said_recording "$retake/take.err" "$take_rec"
 [ ! -e "$retake/take.mp4" ] && [ "$(parts "$retake")" = 1 ] || {
     echo "a recording under way should be a part file, with nothing at -o:" >&2
     ls -la "$retake" >&2
@@ -14935,10 +14920,7 @@ dr_path="$PWD/demoreel"
 ( cd "$retake/default" && exec "$dr_path" record -d 0 -n "${GATE_RUN}part" -s 320x240 -- xclock ) \
     >"$retake/default.out" 2>"$retake/default.err" &
 take_rec=$!
-for _ in $(seq 1 100); do
-    [ -n "$(sed -n '/recording :/p' "$retake/default.err")" ] && break
-    sleep 0.1
-done
+wait_said_recording "$retake/default.err" "$take_rec"
 planned=$(sed -n 's/.*recording :[0-9]* to \(.*\) (until stopped).*/\1/p' "$retake/default.err")
 [ -n "$planned" ] || { cat "$retake/default.err" >&2; exit 1; }
 # A path from the code under test is written only once it is where it should be.
@@ -16209,13 +16191,16 @@ chmod +x "$tmp/keyscan/bin/grep"
 if (cd "$tmp/keyscan" && PATH="$tmp/keyscan/bin:$PATH" GIT_DIR=/nonexistent key_scan) 2>/dev/null; then
     echo "FAIL: the key search passed when grep could not search" >&2; exit 1
 fi
-# And a key that is there must be found, in a repository and outside one.
+# And a key that is there must be found, outside a repository and in one. The
+# Ubuntu leg has no git, and searches as outside one.
 for where in outside inside; do
     mkdir -p "$tmp/keyscan/$where"
     printf '%s RSA %s-----\n' '-----BEGIN' 'PRIVATE KEY' > "$tmp/keyscan/$where/planted"
 done
-git init -q "$tmp/keyscan/inside"
-git -C "$tmp/keyscan/inside" add planted
+if command -v git >/dev/null; then
+    git init -q "$tmp/keyscan/inside"
+    git -C "$tmp/keyscan/inside" add planted
+fi
 (cd "$tmp/keyscan/outside" && GIT_DIR=/nonexistent key_scan && [ -n "$found" ]) \
     && (cd "$tmp/keyscan/inside" && key_scan && [ -n "$found" ]) || {
     echo "FAIL: the key search missed a key that is there" >&2; exit 1; }
