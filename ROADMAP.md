@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=533 -->
+<!-- ants-roadmap-id-high-water: DEMO=534 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -9293,6 +9293,15 @@ Claude Code can use them before the editor's window exists.
   Kind: fix.
   Source: review-code-2026-12-23.
   Priority: 2 — Each spoils or loses a recording, but only in an unusual case.
+
+- ✅ [DEMO-0534] **A signed release tag with a long message is not refused at random.**
+  Found sending 1.1.0 to OBS: --verify-tag stopped reading at the tag's first
+  blank line, and git was cut off part way through a long message. Fixed
+  2026-12-27 in aae4609, with a check that signs a tag longer than a pipe
+  holds. OBS went from 0.9.0 to 1.1.0 that day: 1.0.0 was never sent.
+  **Layman:** Sending a release to the Linux package repository no longer fails by chance.
+  Kind: fix.
+  Source: in-session-2026-12-27.
 
 ## 1.3.0 — Sound that sits right
 
