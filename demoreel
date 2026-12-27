@@ -2017,8 +2017,7 @@ def finish_part(part, output, logfile, ffmpeg_args):
             timeout=6 * CALL_TIMEOUT + part.stat().st_size / SLOWEST_COPY)
         failed, said = copy.returncode != 0, copy.stderr
     except subprocess.TimeoutExpired as exc:
-        # A hung copy. It runs in cmd_record's finally block, where a traceback
-        # would hide the kept part file.
+        # A hung copy. A traceback here would hide the kept part file.
         failed, said = True, (exc.stderr or b"") + (
             f"\nffmpeg did not finish within {exc.timeout:g}s\n".encode())
     except SystemExit as exc:
@@ -3741,6 +3740,32 @@ def summarise(output):
             size=f"{size / 1e6:.1f} MB" if size >= 1e6 else f"{size / 1e3:.0f} kB"))
 
 
+def finish_video(a, part, output, logpath):
+    """Make the part file the finished video, where the way it was recorded needs
+    it: --gpu's and --audio's are copied once more, the default's is whole. Dies,
+    naming the part, if that fails."""
+    if a.gpu:
+        finish_gpu_video(part, output, logpath)
+    elif a.audio:
+        finish_audio_video(part, output, logpath)
+
+
+def keep_cut_short_take(a, recorder, part, output, logpath):
+    """What a run that failed before its recording ended leaves: the take,
+    finished and kept, or nothing where no recorder started. The run ends on what
+    went wrong first, so a finish that fails is a note, which names the part."""
+    if recorder is None:
+        if part is not None:
+            part.unlink(missing_ok=True)
+        return
+    try:
+        finish_video(a, part, output, logpath)
+    except SystemExit as exc:
+        note(refusal_text(exc))
+    else:
+        keep_failed_take(part, output)
+
+
 def cmd_record(a):
     if a.events:
         start_events()
@@ -3832,25 +3857,10 @@ def cmd_record(a):
         if appout is not sys.stderr:
             close_log(appout)
         end_run(app, bus, sound, server, auth)
-        if recorder is None:
-            if part is not None:
-                part.unlink(missing_ok=True)
-        else:
-            try:
-                if a.gpu:
-                    finish_gpu_video(part, output, logpath)
-                elif a.audio:
-                    finish_audio_video(part, output, logpath)
-            except SystemExit as exc:
-                if ran_through:
-                    raise
-                # What went wrong first is what the run ends on. This one still
-                # says where the recording is kept.
-                note(refusal_text(exc))
-            else:
-                if not ran_through:
-                    keep_failed_take(part, output)
+        if not ran_through:
+            keep_cut_short_take(a, recorder, part, output, logpath)
 
+    finish_video(a, part, output, logpath)
     vouch_for(a, output, part, logpath, width, height, checks)
     try:
         output = move_into_place(part, output)
