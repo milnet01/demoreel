@@ -299,7 +299,8 @@ opens a window that records an app the way `demoreel record` does, because it
 runs `demoreel record` for you. Type part of an installed application's name
 and press Enter, or click it in the list. For an app that is not listed, type
 its command or choose its program file. Press Record, and Stop when you have
-enough. Then open the video or its folder.
+enough. Then open the video or its folder. Programs that run in a terminal are
+not listed, since they have no window of their own to record.
 
 Before you record, you can set the size, the length or "Record until
 stopped", the graphics-card mode, the pointer, the app's sound and the folder

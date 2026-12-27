@@ -666,6 +666,9 @@ msgstr ""
 msgid "This is not a folder."
 msgstr ""
 
+msgid "Checking the folder…"
+msgstr ""
+
 msgid "No application matches."
 msgstr ""
 

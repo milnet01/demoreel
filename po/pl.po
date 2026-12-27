@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: pl\n"
 "Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
-"X-Demoreel-Review: reviewed 201caf9919956711\n"
+"X-Demoreel-Review: reviewed 85fe80211f0b289c\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: tekst {words} jest na ekranie razem z {first} w tym samym miejscu, a jeden ma pasek, a drugi nie. Teksty ułożone w stos mają wszystkie pasek albo żaden."
@@ -1822,3 +1822,6 @@ msgstr "Jeśli nie otworzył się żaden program pocztowy, skopiuj tekst i wyśl
 
 msgid "--app-log and -o both name {path}. Give the app's output a file of its own."
 msgstr "--app-log i -o wskazują ten sam plik: {path}. Podaj osobny plik na komunikaty programu."
+
+msgid "Checking the folder…"
+msgstr "Sprawdzanie folderu…"

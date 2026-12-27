@@ -228,7 +228,8 @@ entry, defaults as the XDG Base Directory spec gives them, and a relative
 entry is ignored, as it says. Flatpak apps are
 there because Flatpak puts its `exports/share` directories in
 `XDG_DATA_DIRS`. An entry is listed when it is `Type=Application`, not
-`NoDisplay=true` or `Hidden=true`, and its `Exec` parses. Only a regular file
+`NoDisplay=true`, `Hidden=true` or `Terminal=true`, and its `Exec` parses. A
+terminal program has no window of its own to record. Only a regular file
 is read, so a pipe named `.desktop` cannot hold the list. The first file found
 for a desktop-file id wins, as the spec orders them. A name is looked up in
 the Desktop Entry Specification's order, `lang_COUNTRY@MODIFIER`,
@@ -248,6 +249,12 @@ by the Desktop Entry Specification's rules
    `%d %D %n %N %v %m`. `%%` becomes `%`. A field code inside a quoted
    argument, or any other `%` code, is invalid.
 4. An empty result is invalid.
+
+An entry with an absolute `Path` is run from that folder: `env -C <Path>` goes
+before its argv, where the person can read it, and `record` names the video
+after the app, not after `env`. A relative `Path` is ignored. Where the folder
+has gone, the app does not start, and `record`'s own error says so; the person
+can take the prefix out of the field.
 
 Invalid returns `None`, and the entry is not listed. The window never runs an
 `Exec` value: it puts `shlex.join(argv)` in the text field, which the person
@@ -269,14 +276,16 @@ fallback, which the person can type into the field.
 - Focus moves where the next action is: to Stop when a run starts, to Open
   video when it ends, to the error text when it fails. KWin's magnifier
   follows focus, so the person's view moves with it. The form scrolls to a
-  control given focus.
+  control given focus. A button its own press disables, as a move to the end of
+  the steps does, hands focus to the steps list, where Space changes nothing.
 - Starting, finishing and failing are announced to screen readers with
   `QAccessibleAnnouncementEvent`. The countdown is not: once a second is
   noise. It stays readable as a label.
 - What a screen reader cannot hear from the form is its field's accessible
   description: the search's is the application Enter would use, or that none
   matches, and the command's, the folder's and the step's is why Record cannot
-  use it. It is set once typing has paused, or a step half typed is called wrong
+  use it. In the report, both fields say when the text is too long to hand
+  over. It is set once typing has paused, or a step half typed is called wrong
   at every letter (INV-17).
 - Nothing is said by colour alone.
 
@@ -427,7 +436,7 @@ fallback, which the person can type into the field.
   `.communicate(`, `waitForFinished` or `waitForReadyRead` in the window's
   functions, and step `the window: a run or a stop that goes wrong` finds no
   `os.stat`, `isdir` or `exists` on the window's thread while the folder
-  field changes.
+  field changes, and no `isdir` there before the window shows.
   *Breaks when:* a run, a stop or the app list is read synchronously. Partial:
   a slow call by another name escapes the walk; DEMO-0253 measures the rest.
 
@@ -506,7 +515,13 @@ fallback, which the person can type into the field.
   closing the window work again.
 - **The window is killed:** INV-10. Each run finishes its video, and its
   state file lets `demoreel stop` read how it ended.
-- **No `MoviesLocation` folder:** the home folder.
+- **No `MoviesLocation` folder:** the home folder. The first look finds out,
+  after the window shows.
+- **The folder's drive does not answer:** Record waits, and after a second the
+  window says it is checking the folder. Another folder typed is looked at on
+  its own.
+- **The folder is not there:** the window says so, and looks again every two
+  seconds, since it may be made or its drive mounted.
 - **A desktop entry with a bad `Exec`:** not listed (INV-8). A folder that
   cannot be read is skipped.
 - **A single-instance app already running:** `record`'s own error names it

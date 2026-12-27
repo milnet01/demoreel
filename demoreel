@@ -2750,8 +2750,8 @@ def prepare(a, recording):
                "an odd width or height.\n  Try {size}.",
                size=f"{width + width % 2}x{height + height % 2}"))
 
-    output = own_path(a.output or timestamped_output(Path(command[0]).name, suffix),
-                      "output")
+    app = command[3] if tuple(command[:2]) == STARTED_IN and len(command) > 3 else command[0]
+    output = own_path(a.output or timestamped_output(Path(app).name, suffix), "output")
     make_parent(output)
 
     applog = own_path(a.app_log, "app log") if a.app_log else None
@@ -4253,6 +4253,14 @@ WINDOW_SIZES = ("1280x720", "1280x800", "1920x1080")
 WINDOW_STOP_RETRY_MS = 200
 # How long typing pauses before a screen reader is told what it came to.
 WINDOW_DESCRIBE_MS = 700
+# How long a look at the folder takes before the window says it is waiting for
+# one, and how long until a folder it refused is looked at again.
+WINDOW_FOLDER_SLOW_MS = 1000
+WINDOW_FOLDER_AGAIN_MS = 2000
+# Before a folder and a command: runs the command in that folder. The window
+# writes it for a menu entry that names one, and record names the video after
+# the command.
+STARTED_IN = ("env", "-C")
 # Where an idea or a problem goes, and the longest link that takes one there:
 # GitHub refuses one somewhat past 8000 characters, and an email keeps to the same.
 NEW_ISSUE = "https://github.com/milnet01/demoreel/issues/new"
@@ -4343,8 +4351,8 @@ def window_apps(env, order=str.casefold):
     """(name, argv) for each application the menus list, sorted by `order`
     of the name. The XDG rules decide where to look, and the first file found
     for an id wins, even one that hides it. A relative folder is ignored, as
-    the XDG Base Directory Specification says (DEMO-0402). Linux only:
-    elsewhere, none."""
+    the XDG Base Directory Specification says (DEMO-0402). A terminal program
+    has no window to record, so it is left out. Linux only: elsewhere, none."""
     if not sys.platform.startswith("linux"):
         return []
     languages = chosen_languages(env, desktop=True)
@@ -4366,11 +4374,16 @@ def window_apps(env, order=str.casefold):
                 seen.add(app_id)
                 entry = desktop_entry(path) or {}
                 if (entry.get("Type") != "Application" or entry.get("NoDisplay") == "true"
-                        or entry.get("Hidden") == "true"):
+                        or entry.get("Hidden") == "true" or entry.get("Terminal") == "true"):
                     continue
                 argv = exec_to_argv(entry.get("Exec", ""))
                 if argv is None:
                     continue
+                # In the command itself, where the person can read and copy it.
+                start_in = desktop_string(entry.get("Path", ""))
+                # env would take a program with an = in its name for a setting.
+                if os.path.isabs(start_in) and "=" not in argv[0]:
+                    argv = [*STARTED_IN, start_in, *argv]
                 name = next((entry[key] for key in [*(f"Name[{c}]" for c in languages), "Name"]
                              if entry.get(key)), app_id)
                 apps.append((desktop_string(name), argv))
@@ -4474,8 +4487,11 @@ def window_class(QtCore, QtGui, QtWidgets):
             self.script, self.runs = script, 0
             self.record_child = self.stop_child = None
             self.closing = False
-            # (folder, whether it is one) from the last look; a look is running.
-            self.folder_seen, self.folder_looking = None, False
+            # (folder, whether it is one) from the last look; the folder being
+            # looked at; the one whose look is taking long.
+            self.folder_seen = self.folder_looking = self.folder_slow = None
+            self.folder_again = QtCore.QTimer(self, singleShot=True)
+            self.folder_again.timeout.connect(self.look_at_folder)
             self.events_unfinished, self.stderr_kept, self.final = b"", b"", None
             # What is announced to screen readers, made once so it is in the
             # language chosen (INV-12, INV-15).
@@ -4541,7 +4557,8 @@ def window_class(QtCore, QtGui, QtWidgets):
                 form.addRow(box)
             self.build_steps(form)
 
-            self.folder = QtWidgets.QLineEdit(window_folder(QtCore))
+            self.folder_default = window_folder(QtCore)
+            self.folder = QtWidgets.QLineEdit(self.folder_default)
             self.choose_folder = QtWidgets.QPushButton(tr("Choose a folder…"))
             self.add_row(form, tr("Save in folder:"), self.folder, self.choose_folder)
             self.folder_problem = self.run_text_label()
@@ -4713,9 +4730,13 @@ def window_class(QtCore, QtGui, QtWidgets):
             self.step.setText(item.text() if item is not None else "")
             self.step.blockSignals(False)
             self.step.setEnabled(row >= 0)
-            self.remove_step.setEnabled(row >= 0)
-            self.step_up.setEnabled(row > 0)
-            self.step_down.setEnabled(0 <= row < self.steps.count() - 1)
+            for button, applies in ((self.remove_step, row >= 0), (self.step_up, row > 0),
+                                    (self.step_down, 0 <= row < self.steps.count() - 1)):
+                if button.hasFocus() and not applies:
+                    # Disabled with focus, it would hand it to the next field
+                    # that takes it, where Space replaces the text (DEMO-0501).
+                    self.steps.setFocus()
+                button.setEnabled(applies)
 
         def step_edited(self, text):
             item = self.steps.currentItem()
@@ -4745,8 +4766,13 @@ def window_class(QtCore, QtGui, QtWidgets):
 
         def shift_step(self, by):
             row = self.steps.currentRow()
+            # Silent until the step is in its place: the row chosen while it is
+            # out would disable the button just pressed.
+            self.steps.blockSignals(True)
             self.steps.insertItem(row + by, self.steps.takeItem(row))
             self.steps.setCurrentRow(row + by)
+            self.steps.blockSignals(False)
+            self.step_chosen(row + by)
             self.form_changed()
 
         # --- the form ---
@@ -4785,7 +4811,9 @@ def window_class(QtCore, QtGui, QtWidgets):
                 if self.folder_seen == (folder, False):
                     folder_problem = tr("This is not a folder.")
                 else:
-                    folder_problem = ""  # not looked at yet: Record waits, unexplained
+                    # Not looked at yet: Record waits, and says why once that takes long.
+                    folder_problem = (tr("Checking the folder…")
+                                      if self.folder_slow == folder else "")
                     self.look_at_folder()
             self.folder_problem.setText(folder_problem or "")
             self.folder_problem.setVisible(bool(folder_problem))
@@ -4809,19 +4837,40 @@ def window_class(QtCore, QtGui, QtWidgets):
 
         def look_at_folder(self):
             """Whether the folder is one, found on its own thread: a sleeping
-            or network drive can take seconds to say (INV-13, DEMO-0403). One
-            look at a time; folder_found starts the next if the field moved on."""
-            if self.folder_looking:
-                return
-            self.folder_looking = True
+            or network drive can take seconds to say (INV-13, DEMO-0403), and a
+            dead one never says. So a folder typed meanwhile has a look of its
+            own, and the earlier answer is dropped (DEMO-0501)."""
             folder = self.folder.text()
+            if self.folder_looking == folder:
+                return
+            self.folder_looking = folder
+            QtCore.QTimer.singleShot(WINDOW_FOLDER_SLOW_MS, self,
+                                     lambda: self.folder_overdue(folder))
             threading.Thread(daemon=True, target=lambda: self.folder_checked.emit(
                 folder, os.path.isdir(folder))).start()
 
+        def folder_overdue(self, folder):
+            if self.folder_looking == folder:
+                self.folder_slow = folder
+                self.form_changed()
+
         def folder_found(self, folder, is_folder):
-            self.folder_looking = False
-            self.folder_seen = (folder, is_folder)
-            self.form_changed()
+            if folder != self.folder_looking:
+                return
+            self.folder_looking = self.folder_slow = None
+            # Home takes the place of a missing Videos folder, on the first
+            # answer only: later, the folder named is the person's own choice.
+            default, self.folder_default = self.folder_default, None
+            home = os.path.expanduser("~")
+            if folder == default != home and not is_folder:
+                self.folder.setText(home)
+                return
+            if not is_folder:
+                # It may be made, or its drive mounted, with the window open.
+                self.folder_again.start(WINDOW_FOLDER_AGAIN_MS)
+            if self.folder_seen != (folder, is_folder):
+                self.folder_seen = (folder, is_folder)
+                self.form_changed()
 
         def read_apps(self):
             """On its own thread: reading every folder of entries can take a
@@ -4937,12 +4986,22 @@ def window_class(QtCore, QtGui, QtWidgets):
                          tr("If no web browser opened, copy your words and open {address} "
                             "yourself.", address=NEW_ISSUE)))]
 
+            # A screen reader is told on the field, once typing pauses (INV-17).
+            told = QtCore.QTimer(dialog, singleShot=True)
+
+            def tell():
+                for field in fields:
+                    field.setAccessibleDescription(says.text() if says.text() == too_long else "")
+
+            told.timeout.connect(tell)
+
             def written():
                 return [field.toPlainText() for field in fields]
 
             def changed():
                 fits = all(len(link(*written())) <= NEW_ISSUE_MOST for _, link, _, _ in ways)
                 says.setText("\n".join(way[2] for way in ways) if fits else too_long)
+                told.start(WINDOW_DESCRIBE_MS)
                 for send, _, explained, _ in ways:
                     send.setAccessibleDescription(explained if fits else too_long)
                     send.setEnabled(fits and bool(fields[0].toPlainText().strip()))
@@ -5165,10 +5224,11 @@ def window_record_parser():
 
 
 def window_folder(QtCore):
-    """Where a run's video goes by default: the Videos folder, or home."""
-    movies = QtCore.QStandardPaths.writableLocation(
-        QtCore.QStandardPaths.StandardLocation.MoviesLocation)
-    return movies if movies and os.path.isdir(movies) else os.path.expanduser("~")
+    """Where a run's video goes by default: the Videos folder, or home where
+    none is named. Not looked at here, before the window shows: folder_found
+    turns to home where the folder is missing (DEMO-0501)."""
+    return QtCore.QStandardPaths.writableLocation(
+        QtCore.QStandardPaths.StandardLocation.MoviesLocation) or os.path.expanduser("~")
 
 
 def window_qt_translations(QtCore, app):

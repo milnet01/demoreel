@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: de\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 17f02442e00024d1\n"
+"X-Demoreel-Review: reviewed c62b6d613817a649\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: der Text {words} steht zur selben Zeit an derselben Stelle wie {first}, und einer hat ein Band, der andere nicht. Gestapelte Texte haben alle ein Band oder keiner."
@@ -1816,3 +1816,6 @@ msgstr "Falls sich kein E-Mail-Programm geöffnet hat, kopieren Sie den Text und
 
 msgid "--app-log and -o both name {path}. Give the app's output a file of its own."
 msgstr "--app-log und -o nennen beide {path}. Geben Sie der Ausgabe der App eine eigene Datei."
+
+msgid "Checking the folder…"
+msgstr "Der Ordner wird geprüft…"

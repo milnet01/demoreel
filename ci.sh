@@ -11058,11 +11058,18 @@ def entry(folder, name, *lines):
         f.write("[Desktop Entry]\nType=Application\n" + "".join(f"{line}\n" for line in lines))
 
 
-home, share, piped = (os.path.join(root, name) for name in ("home", "share", "piped"))
+home, share, piped, kinds = (os.path.join(root, name)
+                             for name in ("home", "share", "piped", "kinds"))
 entry(home, "named.desktop", "Exec=named", "Name=English", "Name[de]=Deutsch",
       "Name[de@euro]=Euro", "Name[de_AT]=Österreich")
 entry(share, "plain.desktop", "Exec=plain", "Name=Plain")
 entry(piped, "after.desktop", "Exec=after", "Name=After")
+# DEMO-0501: a terminal program has no window to record, and an app starts in
+# the folder its entry names.
+entry(kinds, "terminal.desktop", "Exec=top", "Name=Terminal", "Terminal=true")
+entry(kinds, "placed.desktop", "Exec=./game --new", "Name=Placed", "Path=/opt/My Game")
+entry(kinds, "colour.desktop", "Exec=colour", "Name=Color", "Name[en_GB]=Colour",
+      "Path=relative", "Terminal=false")
 os.mkfifo(os.path.join(piped, "applications", "a-pipe.desktop"))
 os.chdir(root)
 entry("relative", "stray.desktop", "Exec=stray", "Name=Stray")
@@ -11074,6 +11081,7 @@ rows = [
     ({"XDG_DATA_DIRS": f"relative:{share}"}, ["English", "Plain"]),
     ({"XDG_DATA_HOME": "relative"}, ["Plain"]),
     ({"XDG_DATA_HOME": piped}, ["After", "Plain"]),
+    ({"LC_ALL": "en_GB.UTF-8", "XDG_DATA_HOME": kinds}, ["Colour", "Placed", "Plain"]),
 ]
 bad = []
 
@@ -11097,6 +11105,11 @@ for env, want in rows:
     signal.alarm(0)
     if got != want:
         bad.append(f"under {env} the list holds {got}, not {want}")
+apps = dict(d.window_apps({"XDG_DATA_HOME": kinds, "XDG_DATA_DIRS": share, "LC_ALL": "C.UTF-8"}))
+for name, want in (("Placed", ["env", "-C", "/opt/My Game", "./game", "--new"]),
+                   ("Color", ["colour"])):
+    if apps.get(name) != want:
+        bad.append(f"{name} runs {apps.get(name)}, not {want}")
 for line in bad:
     print(line, file=sys.stderr)
 sys.exit(1 if bad else 0)
@@ -11445,6 +11458,20 @@ def check_focus(window):
         if went != [window.stop, last]:
             bad.append(f"from Record, focus went to {[name_of(w) for w in went]}, "
                        f"not to Stop and then {name_of(last)!r}")
+    # DEMO-0501: a move that ends at the top or the bottom disables its own
+    # button. Focus goes to the list, not on to a button or the folder field,
+    # where the next Space would undo the move or replace the folder.
+    add_step(window, "wait 2")
+    add_step(window, "key Return")
+    for button, want in ((window.step_up, 0), (window.step_down, 1)):
+        button.setFocus()
+        settle(button.hasFocus, 5)
+        went.clear()
+        button.click()
+        settle(lambda: False, 0.2)
+        if window.steps.currentRow() != want or went != [window.steps]:
+            bad.append(f"after {button.text()!r}, row {window.steps.currentRow()} is chosen and "
+                       f"focus went to {[name_of(w) for w in went]}, not to the list")
 
 
 def check_described(window):
@@ -11531,10 +11558,17 @@ def check_report(window):
     words.setPlainText("x" * d.NEW_ISSUE_MOST)
     if email.isEnabled() or issue.isEnabled():
         bad.append("an idea too long for a link can be sent")
+    # DEMO-0501: said on the field being typed in, not in a label alone.
+    settle(lambda: words.accessibleDescription() != "", 5)
+    if "too long" not in words.accessibleDescription():
+        bad.append(f"a screen reader is told {words.accessibleDescription()!r} of an idea too long")
     words.setPlainText("a\n" * (d.NEW_ISSUE_MOST // 5))  # too long as an email alone
     if email.isEnabled():
         bad.append("an idea whose line breaks make its email too long can be sent")
     words.setPlainText("  A shorter & better idea?\nWith a #second line, é.\n")
+    settle(lambda: words.accessibleDescription() == "", 5)
+    if words.accessibleDescription():
+        bad.append("an idea cut short enough is still called too long")
     found.reject()
     if opened or not gone():
         bad.append(f"Close sent something, or left the dialog: {opened}")
@@ -11640,6 +11674,19 @@ def check_folder(window):
     """DEMO-0403, INV-13: the folder is judged off the window's thread, and
     Record follows what it found."""
     import threading
+    if looked_early:
+        bad.append(f"a folder was looked at before the window showed: {looked_early}")
+    # The Videos folder this check names is not there, so home takes its place.
+    home = os.path.expanduser("~")
+    settle(lambda: window.folder.text() == home, 5)
+    if window.folder.text() != home:
+        bad.append(f"with no Videos folder, the video goes in {window.folder.text()!r}, not {home!r}")
+    # And where home itself is no folder, the window says so.
+    window.folder_default = window.folder_looking = home
+    window.folder_found(home, False)
+    if window.folder_problem.text() != "This is not a folder.":
+        bad.append("Record waits on a home folder that is not there, and says nothing")
+    settle(lambda: not window.folder_problem.isVisibleTo(window), 10)
     window.command.setText("xclock")
     on_main = []
 
@@ -11687,6 +11734,32 @@ def check_folder(window):
     finally:
         gate.set()
         os.path.isdir = isdir
+    # DEMO-0501: a look that never answers says what Record waits for, and
+    # holds up no other folder.
+    stuck, held = os.path.join(here, "stuck"), threading.Event()
+    os.path.isdir = lambda path: held.wait(30) and False if path == stuck else isdir(path)
+    try:
+        window.folder.setText(stuck)
+        settle(lambda: window.folder_problem.text() != "", 5)
+        if window.folder_problem.text() != "Checking the folder…":
+            bad.append(f"a folder that does not answer is explained as "
+                       f"{window.folder_problem.text()!r}")
+        window.folder.setText(here)
+        settle(window.record.isEnabled, 5)
+        if not window.record.isEnabled():
+            bad.append("a folder that never answers keeps the next one from being looked at")
+    finally:
+        held.set()
+        os.path.isdir = isdir
+    # DEMO-0501: a folder made after it was refused is found without typing.
+    late = os.path.join(here, "made-late")
+    window.folder.setText(late)
+    settle(lambda: window.folder_problem.text() == "This is not a folder.", 5)
+    os.mkdir(late)
+    settle(window.record.isEnabled, 10)
+    if not window.record.isEnabled():
+        bad.append("a folder made after it was refused is still refused")
+    os.rmdir(late)
 
 
 def check_argv(window):
@@ -11759,6 +11832,17 @@ def check(*_):
     return 0
 
 
+looked_early = []
+if mode == "folder":  # DEMO-0501: on a sleeping drive, a look here delays the window
+    import threading
+    real_isdir = os.path.isdir
+
+    def isdir_spied(path):
+        if threading.current_thread() is threading.main_thread():
+            looked_early.append(path)
+        return real_isdir(path)
+
+    os.path.isdir = isdir_spied
 QtWidgets.QApplication.exec = check
 d.cmd_window(None)
 for line in bad:
@@ -11981,7 +12065,11 @@ os.kill(os.getpid(), signal.SIGKILL)
 EOF
     window_check stopfails ./demoreel LC_ALL=C.UTF-8 STANDIN_LONG="$tmp/standin-long.py"
     window_check crash ./demoreel LC_ALL=C.UTF-8 STANDIN_CRASH="$tmp/standin-crash.py"
-    window_check folder ./demoreel LC_ALL=C.UTF-8 STANDIN="$tmp/standin.py"
+    mkdir -p "$tmp/window-novideos"
+    printf 'XDG_VIDEOS_DIR="%s"\n' "$tmp/window-novideos/missing" \
+        >"$tmp/window-novideos/user-dirs.dirs"
+    window_check folder ./demoreel LC_ALL=C.UTF-8 STANDIN="$tmp/standin.py" \
+        XDG_CONFIG_HOME="$tmp/window-novideos"
     rm -rf "$tmp/apps-order"
     mkdir -p "$tmp/apps-order/applications"
     for name in Zebra Äpfel beta; do
