@@ -3113,14 +3113,14 @@ lines" "A title far too long to fit across a thumbnail at its size"; do
         "$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 "$ft/out/s4.png")"
     # DEMO-0482. Frames close together come from one read of the video. The
     # sheet is the one a seek for each makes, a time asked for twice included.
-    # With grab_frame gone, only the one read can have made it.
+    # Each way runs with the other's function gone, so only its own can have made it.
     cat > "$ft/sheetways.py" <<'SHEETPY'
 import importlib.machinery, importlib.util, sys
 loader = importlib.machinery.SourceFileLoader("demoreel", sys.argv[1])
 d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
 loader.exec_module(d)
 if sys.argv[2] == "seeks":
-    d.SHEET_READ_MOST = 0
+    d.SHEET_READ_MOST, d.grab_frames = 0, None
 else:
     d.grab_frame = None
 sys.argv = ["demoreel", *sys.argv[3:]]
@@ -3570,6 +3570,10 @@ SCRIPT
     again=$(grep -w 'libx264' "$ft/log/ffmpeg.calls" \
               | grep -cE -- '-i [^ ]*(demoreel-piece|pieces\.txt)' || true)
     assert_eq "edit: runs that encode a piece again" 0 "$again"
+    # With no codec named, ffmpeg encodes with its own default and says so nowhere.
+    again=$(grep -E -- '-i [^ ]*(demoreel-piece|pieces\.txt)' "$ft/log/ffmpeg.calls" \
+              | grep -cvE -- '-c:v copy( |$)' || true)
+    assert_eq "edit: runs that read a piece and do not say to copy it" 0 "$again"
     # README: "the plan goes to stderr" - each scene, and where it ends.
     local scene
     for scene in 1 2 3 4; do
@@ -3768,7 +3772,7 @@ card 1
     SHIM_MODE=nodraw FIN_PATH="$ft/shim:$PATH" run check
     rc_nodraw=$rc; cp "$fo" "$ft/log/check.nodraw"; cat "$fe" >> "$ft/log/check.nodraw"
     finl=$(grep -F "$fin_line: " "$ft/log/check.out" || true)
-    [ -n "$finl" ] || fail "check: expected a line starting '$fin_line: '
+    [ "${finl##*: }" = ready ] || fail "check: expected the line '$fin_line: ready'
     actual output: $(cat "$ft/log/check.out")"
     txtl=$(grep -F 'text on a card or a caption: ' "$ft/log/check.out" || true)
     [ -n "$txtl" ] || fail "check: expected a line about drawing text
@@ -5379,6 +5383,10 @@ for run in runs:
     for at, word in enumerate(run):
         if word == "-i" and at + 1 < len(run):
             name = run[at + 1]
+            # A name that is not a whole path would pass below as demoreel's own.
+            if not name.startswith("/") and "lavfi" not in run[since:at]:
+                bad += 1
+                print(f"FAIL: ffmpeg was given the bare name {name}")
             # What demoreel wrote itself, or not a file: its pieces, parts and lavfi.
             own = ("/.demoreel-" in name or "/out/" in name or "/.xdg/" in name
                    or not name.startswith(home))
@@ -7564,6 +7572,17 @@ chain_install_checks() {
     PREFIX=$prefix "$src/packaging/install.sh" --uninstall
     left=$(cd "$prefix" && find . -mindepth 1 | sort)
     [ -z "$left" ] || { echo "FAIL: --uninstall left files behind the kept list:" >&2; echo "$left" >&2; exit 1; }
+    # Installed again over a whole one, stopping part way: what the first placed
+    # and the second never reached is still --uninstall's to remove.
+    PREFIX=$prefix "$src/packaging/install.sh" || { echo "FAIL: a whole install failed" >&2; exit 1; }
+    rm "$src/completions/demoreel.fish"
+    rc=0
+    PREFIX=$prefix "$src/packaging/install.sh" >/dev/null 2>&1 || rc=$?
+    [ "$rc" != 0 ] || { echo "FAIL: an install with a file missing did not stop" >&2; exit 1; }
+    PREFIX=$prefix "$src/packaging/install.sh" --uninstall
+    left=$(cd "$prefix" && find . -mindepth 1 | sort)
+    [ -z "$left" ] || {
+        echo "FAIL: --uninstall left files of an install a failed one went over:" >&2; echo "$left" >&2; exit 1; }
     echo "a failed install left nothing behind its --uninstall"
 }
 
@@ -7932,13 +7951,17 @@ chain_hook_checks() {
     out=$(cd "$repo" && GIT_DIR=$at/elsewhere/.git ./ci.sh --docs-mode-between HEAD~1 HEAD)
     [ "$out" = --docs ] || { echo "FAIL: GIT_DIR sent ci.sh to another repository: \"$out\"" >&2; exit 1; }
     # What ci.yml's two jobs ask, from the event GitHub describes. HEAD~1 to HEAD
-    # is documentation alone, so any other answer comes from the event.
-    chain_github_mode() {  # event, base, head
-        (cd "$repo" && EVENT_NAME=$1 PR_BASE_SHA=$2 PUSH_BEFORE_SHA=$2 HEAD_SHA=$3 \
-            ./ci.sh --github-mode 2>/dev/null)
-    }
+    # is documentation alone, so any other answer comes from the event. The base
+    # that belongs to the other event is one that would give the other answer.
     local event notes start
     notes=$(git -C "$repo" rev-parse HEAD) start=$(git -C "$repo" rev-parse HEAD~2)
+    chain_github_mode() {  # event, base, head
+        local pr=$2 before=$2 other=$start
+        [ "$2" = "$notes~1" ] || other="$notes~1"
+        if [ "$1" = pull_request ]; then before=$other; else pr=$other; fi
+        (cd "$repo" && EVENT_NAME=$1 PR_BASE_SHA=$pr PUSH_BEFORE_SHA=$before HEAD_SHA=$3 \
+            ./ci.sh --github-mode 2>/dev/null)
+    }
     for event in push pull_request; do
         out=$(chain_github_mode "$event" "$notes~1" "$notes")
         [ "$out" = --docs ] || { echo "FAIL: a $event of documentation chose \"$out\"" >&2; exit 1; }
@@ -8000,8 +8023,10 @@ printf '%s\n' "$*" >> "$GATE_LOG.scan"
 exit "${SCAN_RC:-0}"
 FAKESCAN
     chmod +x "$at/gitleaks"
+    chain_scans() { { cat "$gate_log.scan" 2>/dev/null || true; } | wc -l; }
     chain_push() {  # git push's arguments after origin; sets out and rc
         rc=0
+        scans=$(chain_scans)
         out=$(cd "$repo" && PATH="$at:$PATH" GATE_LOG=$gate_log git push origin "$@" 2>&1) || rc=$?
     }
     chain_gate_ran() {  # what, the mode expected: the push passed, gated at the tip
@@ -8077,6 +8102,9 @@ FAKESCAN
         [ "$rc" = 0 ] && [ "$(($(wc -l < "$gate_log") - base))" = "$2" ] || {
             echo "FAIL: $1: wanted exit 0 and $2 gate runs, got exit $rc and $(($(wc -l < "$gate_log") - base)):" >&2
             echo "$out" >&2; exit 1; }
+        # A push spared the gate may go to another remote, so it is still scanned.
+        [ "$(chain_scans)" -gt "$scans" ] || {
+            echo "FAIL: $1: the push was not scanned for secrets" >&2; exit 1; }
         echo "gate runs, $2: $1"
     }
     chain_commit code.sh
@@ -8107,6 +8135,32 @@ FAKESCAN
     base=$(wc -l < "$gate_log")
     chain_push words-over-unproven
     chain_gated "a tag alone on documentation over code pushed with no gate" 1
+    # Code on one branch gives each branch of the push the full gate, and so
+    # does a branch whose commit on the remote is not here.
+    chain_both_full() {  # what: the last push gated two tips, both in full
+        chain_gated "$1" 2
+        [ "$(tail -2 "$gate_log" | grep -c '^full ')" = 2 ] || {
+            echo "FAIL: $1: not both in full: $(tail -2 "$gate_log")" >&2; exit 1; }
+    }
+    (cd "$repo" && git checkout -q -b two-code)
+    chain_commit code.sh
+    (cd "$repo" && git checkout -q -b two-words main)
+    chain_commit notes.md
+    base=$(wc -l < "$gate_log")
+    chain_push two-code two-words
+    chain_both_full "code on one branch and documentation on another, pushed together"
+    local unknown
+    unknown=$(git -C "$at/origin.git" -c user.name=x -c user.email=x@example.invalid \
+        commit-tree -m unknown "main^{tree}")
+    git -C "$at/origin.git" update-ref refs/heads/unknown "$unknown"
+    (cd "$repo" && git checkout -q -b unknown)
+    chain_commit notes.md
+    (cd "$repo" && git checkout -q -b words-too)
+    chain_commit notes.md
+    base=$(wc -l < "$gate_log")
+    chain_push +unknown words-too
+    chain_both_full "a branch over a commit that is not here, with documentation beside it"
+    (cd "$repo" && git checkout -q main)
     chain_commit code.sh
     (cd "$repo" && git push -q --no-verify origin main)
     chain_commit notes.md
@@ -8127,6 +8181,11 @@ FAKESCAN
     chain_push main
     [ "$rc" != 0 ] && grep -q 'gate FAILED' <<<"$out" || {
         echo "FAIL: a gate that failed at the tip let the push through: $out" >&2; exit 1; }
+    # The same commit again: a failure must not be written down as a pass.
+    base=$(wc -l < "$gate_log")
+    chain_push main
+    [ "$rc" != 0 ] && [ "$(wc -l < "$gate_log")" = "$((base + 1))" ] || {
+        echo "FAIL: a commit whose gate failed was let through the second time: exit $rc: $out" >&2; exit 1; }
     (cd "$repo" && git rm -q fail-the-gate && git update-index --chmod=-x ci.sh && git commit -qm noexec)
     chain_push main
     [ "$rc" != 0 ] && grep -q 'gate FAILED' <<<"$out" || {
@@ -8278,7 +8337,12 @@ ZYPPERSTUB
 printf '%b' "$ZR_LIST"
 CURLSTUB
     chmod +x "$zr/zypper" "$zr/curl"
-    eval "$(pkg_container_script | sed -n '/^zypper_[a-z]* ()/,/^}/p')"
+    # This shell has both functions already, so they go first: what is run below
+    # is only what the container's script holds.
+    local held
+    held=$(pkg_container_script | sed -n '/^zypper_[a-z]* ()/,/^}/p')
+    unset -f zypper_refresh zypper_snapshot
+    eval "$held"
     local case fails list want_rc want_url base=http://download.opensuse.org
     for case in "1|20261221\n20261220\n|0|$base/tumbleweed/repo/oss/" \
                 "2|20261221\n20261220\n|0|$base/history/20261221/tumbleweed/repo/oss/" \
@@ -8331,6 +8395,14 @@ need(ci.count("$(./ci.sh --github-mode)") == 2 and "git diff" not in ci,
      "both jobs of ci.yml should leave the mode decision to ./ci.sh --github-mode")
 need(not re.search(r"^    needs:", ci, flags=re.M),
      "ci.yml's jobs should run beside each other (DEMO-0485)")
+need("continue-on-error" not in ci, "no step of ci.yml may continue on error")
+gate_step = ci.partition("- name: Run the gate\n")[2].partition("\n\n")[0]
+need(re.search(r'^        run: \./ci\.sh "\$MODE"$', gate_step, flags=re.M)
+     and re.search(r"^          MODE: \$\{\{ steps\.mode\.outputs\.mode \}\}$", gate_step, flags=re.M)
+     and not re.search(r"^ *(?:- )?if:", gate_step, flags=re.M),
+     "ci.yml's gate step should always run ./ci.sh in the mode that was decided")
+need(re.search(r"^        run: \./ci\.sh --packages$", ci, flags=re.M),
+     "ci.yml's packages job should run ./ci.sh --packages")
 need(ci.count("if: steps.mode.outputs.mode != '--docs'") == 2,
      "the packages job should build nothing on a documentation-only change")
 for path in pathlib.Path(".github/workflows").glob("*.yml"):
@@ -9840,6 +9912,7 @@ def write_state(statefile, entry):
     real_write(statefile, entry)
 def replace(src, dst, *args, **kwargs):
     if str(dst).endswith("placed.png"):
+        open(f"{dst}.stopped", "w").close()
         os.kill(os.getpid(), signal.SIGINT)
     real_replace(src, dst, *args, **kwargs)
 d.write_state, d.os.replace = write_state, replace
@@ -9862,6 +9935,8 @@ grep -q "No space left" "$tmp/placed.err" || {
 rc=0
 out=$(XDG_RUNTIME_DIR="$aside_xdg" python3 "$tmp/placed.py" shot -o "$tmp/placed.png" \
           -s 640x480 -- xterm 2>"$tmp/placed-shot.err") || rc=$?
+[ -e "$tmp/placed.png.stopped" ] || {
+    echo "shot moved its picture some other way, so no stop was sent during the move" >&2; exit 1; }
 [ "$rc" -eq 0 ] && [ "$out" = "$tmp/placed.png" ] && [ -s "$tmp/placed.png" ] || {
     echo "a shot stopped as its picture was moved exited $rc and printed '$out'," >&2
     echo "with the picture $( [ -e "$tmp/placed.png" ] && echo at || echo not at ) -o:" >&2
@@ -10158,7 +10233,7 @@ d.subprocess.run = spy
 d.stream_length(part, "v:0")
 d.video_error(part)
 d.subprocess.run = real
-assert groups and all(own for _, own in groups), groups
+assert len(groups) >= 2 and all(own for _, own in groups), groups
 # Python 3.14 colours help on a terminal, and demoreel shows the codes as text.
 assert d.build_parser().color is False
 print("a full disk, a big take and Ctrl+C each leave the run's end whole")
@@ -10358,10 +10433,14 @@ done <<TRIES
 7 after 1|99|2|demoreel: the app exited with status 3|--gpu
 7 after 1|99|2|$gpu_hung|
 TRIES
-# The words gpu_stalled looks for are demoreel's own.
+# The words gpu_stalled looks for are in a message a run ends on, and it finds them.
 for words in 'stopped answering' 'GPU display did not start' 'GPU display did not lock' 'wf-recorder could not start'; do
-    grep -qF "$words" demoreel || {
-        echo "demoreel no longer says '$words', which gpu_stalled looks for" >&2; exit 1; }
+    grep -qE "die\\(tr\\(\"[^\"]*$words" demoreel || {
+        echo "demoreel no longer ends on '$words', which gpu_stalled looks for" >&2; exit 1; }
+    echo "demoreel: $words" >"$tmp/gpustalled.err"
+    # shellcheck disable=SC2317,SC2329  # gpu_stalled calls it by name
+    (gpu_card_busy() { :; }; gpu_stalled "$tmp/gpustalled.err") || {
+        echo "gpu_stalled does not know '$words'" >&2; exit 1; }
 done
 echo "again on a busy card, at most 3 times; once on a free card, on another failure and without --gpu"
 
@@ -10394,6 +10473,9 @@ elif ./demoreel check >/dev/null 2>"$tmp/gpu-check.err"
     cat "$tmp/gpu-check.err"
 else
     gpu_ready=1
+    # The words looked for below are the note's own.
+    grep -qE 'note\(tr\("[^"]*frames in the middle' demoreel || {
+        echo "demoreel's stutter note no longer says 'frames in the middle'" >&2; exit 1; }
     # vkcube moves every frame and is light, so its video must not draw the
     # stutter note (DEMO-0109). A note here means the measure calls a smooth
     # video stuttering, and would cry wolf on every --gpu run. Another program's
@@ -11298,7 +11380,7 @@ def check_clicks(window):
         clicks.clear()
 
     opened = []
-    window.open_path = opened.append
+    QtGui.QDesktopServices.openUrl = lambda url: opened.append(url.toLocalFile())
     window.script = os.environ["STANDIN_STOPS"]
     window.activateWindow()
     settle(window.isActiveWindow, 5)
@@ -11523,7 +11605,7 @@ def check_report(window):
     not named."""
     import urllib.parse
     opened = []
-    window.open_link = opened.append
+    QtGui.QDesktopServices.openUrl = lambda url: opened.append(url.toEncoded().data().decode())
 
     def dialog():
         settle(lambda: window.findChild(QtWidgets.QDialog) is not None, 5)
@@ -11653,16 +11735,41 @@ def check_stop_fails(window):
     if window.stop_child is None:
         bad.append("after a stop that could not start, Stop does nothing")
     settle(lambda: window.stop_child is None, 5)
+    open(window.script + ".refuses", "w").close()
+    d.WINDOW_STOP_RETRY_MS = 60000
     window.close()
     if "before the window closes" not in window.status.text():
         bad.append(f"closing during a run says {window.status.text()!r}")
+    # Whichever ends last closes the window: the run, where a stop has failed and
+    # waits to be sent again, or the stop.
+    settle(lambda: window.stop_child is None, 10)
+    window.record_child.kill()
+    settle(lambda: window.record_child is None, 10)
+    if window.isVisible():
+        bad.append("a window closed during its run stayed open once the run had ended")
+    os.remove(window.script + ".refuses")
+    window.closing = False
+    window.show()
+    window.start_run()
+    settle(lambda: window.record_child is not None
+           and window.record_child.state() == QtCore.QProcess.ProcessState.Running, 5)
+    window.close()
     window.record_child.kill()
     settle(lambda: window.record_child is None and window.stop_child is None, 10)
+    if window.isVisible():
+        bad.append("a window closed during its run stayed open once the stop had returned")
 
 
 def check_crash(window):
     """DEMO-0414: a record child that crashed is said to have, with no exit
     status, which means nothing after a crash."""
+    # What a run says as it goes, each in its own words.
+    for event, text in (({"event": "time", "left": 3}, "recording, 3s left"),
+                        ({"event": "time", "elapsed": 65}, "recording for 1:05"),
+                        ({"event": "finishing"}, "Finishing the video…")):
+        window.on_event(event["event"], event)
+        if window.status.text() != text:
+            bad.append(f"on {event} the window says {window.status.text()!r}")
     window.command.setText("xclock")
     run_with(window, os.environ["STANDIN_CRASH"])
     text = window.error.toPlainText()
@@ -11828,6 +11935,9 @@ def check(*_):
         check_apps(window)
     elif mode == "argv":
         check_argv(window)
+    elif mode != "rtl":
+        raise SystemExit(f"no check of the window is named {mode}")
+    ran.append(mode)
     window.close()
     return 0
 
@@ -11843,8 +11953,24 @@ if mode == "folder":  # DEMO-0501: on a sleeping drive, a look here delays the w
         return real_isdir(path)
 
     os.path.isdir = isdir_spied
+ran = []
+
+
+def slot_raised(*error):
+    """Qt prints an exception raised in a slot and carries on."""
+    sys.__excepthook__(*error)
+    bad.append(f"an exception: {error[1]!r}")
+
+
+sys.excepthook = slot_raised
 QtWidgets.QApplication.exec = check
-d.cmd_window(None)
+try:
+    d.cmd_window(None)
+except SystemExit as exc:  # cmd_window may end on one, and that is no verdict
+    if exc.code not in (None, 0):
+        bad.append(exc.code)
+if not ran:
+    bad.append(f"the {mode} check did not run to its end")
 for line in bad:
     print(line, file=sys.stderr)
 sys.exit(1 if bad else 0)
@@ -12053,9 +12179,11 @@ step "the window: a run or a stop that goes wrong"
 # at off the window's thread; the app list is in the language's order.
 if [ -n "$have_pyside" ]; then
     cat >"$tmp/standin-long.py" <<'EOF'
-import sys, time
+import os, sys, time
 if sys.argv[1:2] != ["stop"]:
     time.sleep(30)
+elif os.path.exists(sys.argv[0] + ".refuses"):
+    sys.exit(1)
 EOF
     cat >"$tmp/standin-crash.py" <<'EOF'
 import os, signal, sys
@@ -12153,20 +12281,25 @@ step "stop finds a run whose ffmpeg is slow to answer"
 # DEMO-0165. A run asked ffmpeg for its encoders before it could be stopped,
 # and on a loaded machine a stop sent then gave up after STOP_GRACE. An
 # ffmpeg 3s slow to list them, against STOP_GRACE's 1s, makes that certain.
+# Its marker says the run has asked. Waiting for the run's state file instead
+# would hide the fault: with it, that file came once ffmpeg had answered.
 mkdir -p "$tmp/slowstop"
-printf '#!/bin/sh\ncase "$*" in *-encoders*) sleep 3 ;; esac\nexec %s "$@"\n' \
-    "$(command -v ffmpeg)" >"$tmp/slowstop/ffmpeg"
+printf '#!/bin/sh\ncase "$*" in *-encoders*) : >"%s"; sleep 3 ;; esac\nexec %s "$@"\n' \
+    "$tmp/slowstop/asked" "$(command -v ffmpeg)" >"$tmp/slowstop/ffmpeg"
 chmod +x "$tmp/slowstop/ffmpeg"
 PATH="$tmp/slowstop:$PATH" ./demoreel record -o "$tmp/slowstop.mp4" -d 0 \
     -n "${GATE_RUN}slow" -s 640x480 -- xclock >/dev/null 2>"$tmp/slowstop.err" &
 recorder=$!
-# stop looks for a run for STOP_GRACE only, and a busy machine can start
-# Python slower than that. It is the slow ffmpeg after this that is tested.
-wait_registered "${GATE_RUN}slow" "$recorder" || {
-    kill "$recorder"; wait "$recorder"; cat "$tmp/slowstop.err" >&2; exit 1; }
+for _ in $(seq 1 600); do
+    [ ! -e "$tmp/slowstop/asked" ] || break
+    sleep 0.05
+done
+[ -e "$tmp/slowstop/asked" ] || {
+    echo "the run never asked ffmpeg for its encoders" >&2
+    kill "$recorder"; wait "$recorder" || true; cat "$tmp/slowstop.err" >&2; exit 1; }
 stopped=$(./demoreel stop "${GATE_RUN}slow") || {
     echo "stop missed a run still asking ffmpeg for its encoders" >&2
-    kill "$recorder"; wait "$recorder"; exit 1; }
+    kill "$recorder"; wait "$recorder" || true; exit 1; }
 wait "$recorder" || {
     echo "the run stopped while ffmpeg was slow exited non-zero:" >&2
     cat "$tmp/slowstop.err" >&2; exit 1; }
@@ -12413,6 +12546,8 @@ for settle in ("0", "1"):
         said = ""
     if settle == "0" and asked:
         failed.append(f"shot --settle 0 sampled the display: {said}")
+    if settle == "0" and (said or not Path(tmp, "settle0.png").stat().st_size):
+        failed.append(f"shot --settle 0 took no picture: {said!r}")
     if settle == "1" and (not asked or "could not sample" not in said):
         failed.append(f"shot --settle 1 with a broken sampler did not fail on it: {said!r}")
 
@@ -12605,7 +12740,9 @@ try:
         return real(env, *args, **kwargs)
 
     demoreel.xdotool = spy
-    demoreel.run_action("move 420 110 0.5", env)
+    began = time.monotonic()
+    demoreel.run_action("move 420 110 2", env)
+    glide_took = time.monotonic() - began
     demoreel.xdotool = real
     glided = where()
 
@@ -12640,14 +12777,18 @@ if columns != sorted(columns) or columns[-1] - columns[0] < 30:
     raise SystemExit(f"the moves did not slide right across the xterm: {columns}")
 hops = [b - a for a, b in zip([20] + told, told)]
 if len(told) < 10 or min(hops) < 0 or glided != ["X=420", "Y=110"]:
-    raise SystemExit(f"a move over half a second did not glide to 420,110: {told}, "
+    raise SystemExit(f"a move over two seconds did not glide to 420,110: {told}, "
                      f"ending at {glided}")
+if glide_took < 1.6:
+    raise SystemExit(f"a move over two seconds took {glide_took:.2f} s")
 if not hops[0] < max(hops) / 2 > hops[-1]:
     raise SystemExit(f"a glide does not start and end gently: it moved by {hops}")
 if glide_stopped > 10:
     raise SystemExit(f"a stop did not cut a 30 s glide short: it took {glide_stopped:.1f} s")
 if dragged > 10:
     raise SystemExit(f"the stop did not cut the 30 s drag short: it took {dragged:.1f} s")
+if max(c for _, c, _ in cut) > 40:  # its target is near column 66
+    raise SystemExit(f"a 30 s drag got as far as {cut[-1]} before the stop cut it short")
 if [k for k, _, _ in cut][-1:] != ["release"]:
     raise SystemExit(f"a stop left the button down: {[k for k, _, _ in cut]}")
 presses = [b for k, _, b in right if k == "press"]
@@ -13025,7 +13166,8 @@ started=$SECONDS
 [ $((SECONDS - started)) -lt 60 ] || {
     echo "steps were played for $((SECONDS - started)) s after the app had gone" >&2; exit 1; }
 # A pipe that nothing reads ends the run, saying so; one read late is used.
-python3 - "$tmp" <<'PIPEPY'
+# A pipe opened without O_NONBLOCK waits for ever, so the whole block is bounded.
+timeout -s KILL 300 python3 - "$tmp" <<'PIPEPY'
 import os, signal, subprocess, sys, threading, time
 import importlib.machinery, importlib.util
 loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
@@ -13037,10 +13179,11 @@ os.mkfifo(pipe)
 try:
     d.open_app_log(pipe)
     raise AssertionError("a pipe nothing reads was opened")
-except SystemExit:
-    pass
+except SystemExit as exc:
+    assert pipe in str(exc.code), exc.code
+d.DISPLAY_READY_TIMEOUT = 20
 got = []
-late = threading.Thread(target=lambda: (time.sleep(0.4), got.append(open(pipe, "rb").read())))
+late = threading.Thread(target=lambda: (time.sleep(0.4), got.append(open(pipe, "rb").read())), daemon=True)
 late.start()
 with d.open_app_log(pipe) as log:
     assert os.get_blocking(log.fileno())
@@ -15420,6 +15563,8 @@ loader.exec_module(d)
 bad = 0
 # A menu entry may be named in English too, for one country or for all.
 assert d.chosen_languages({"LANG": "en_GB.UTF-8", "LANGUAGE": "en_GB:de"}, desktop=True) == ["en_GB", "en"]
+# There the country comes before the modifier (DEMO-0404).
+assert d.chosen_languages({"LANG": "sr_RS.UTF-8@latin"}, desktop=True) == ["sr_RS@latin", "sr_RS", "sr@latin", "sr"]
 for env, want in (
         ({"LANGUAGE": "de:fr", "LANG": "es_ES.UTF-8"}, ["de", "fr"]),
         ({"LC_ALL": "C", "LANGUAGE": "de"}, []),
@@ -16064,6 +16209,16 @@ chmod +x "$tmp/keyscan/bin/grep"
 if (cd "$tmp/keyscan" && PATH="$tmp/keyscan/bin:$PATH" GIT_DIR=/nonexistent key_scan) 2>/dev/null; then
     echo "FAIL: the key search passed when grep could not search" >&2; exit 1
 fi
+# And a key that is there must be found, in a repository and outside one.
+for where in outside inside; do
+    mkdir -p "$tmp/keyscan/$where"
+    printf '%s RSA %s-----\n' '-----BEGIN' 'PRIVATE KEY' > "$tmp/keyscan/$where/planted"
+done
+git init -q "$tmp/keyscan/inside"
+git -C "$tmp/keyscan/inside" add planted
+(cd "$tmp/keyscan/outside" && GIT_DIR=/nonexistent key_scan && [ -n "$found" ]) \
+    && (cd "$tmp/keyscan/inside" && key_scan && [ -n "$found" ]) || {
+    echo "FAIL: the key search missed a key that is there" >&2; exit 1; }
 key_scan || exit 1
 [ -z "$found" ] || { echo "a private key is in the repository:" >&2; echo "$found" >&2; exit 1; }
 echo "no file holds a private key"
