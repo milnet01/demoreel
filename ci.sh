@@ -7298,10 +7298,11 @@ PAUSES
                 | awk '{ printf "%s%d", sep, ($1 > $3); sep = " " }')"
     done
     # DEMO-0542. A picture that starts after its file does: before then its first
-    # frame stands in, and the time under it is that frame's own.
+    # frame stands in, and the time under it is that frame's own. Passed through,
+    # or an older ffmpeg fills an .mp4's empty start with copies of that frame.
     for file in late.mp4 late.mkv; do
         ff -itsoffset 1 -f lavfi -i testsrc2=s=320x240:r=10:d=2 -f lavfi -i sine=d=3 \
-            -pix_fmt yuv420p "$ft/$file"
+            -fps_mode passthrough -pix_fmt yuv420p "$ft/$file"
         run sheet "$file" --at 1.02 -o "$ft/out/late-1.png"; expect_ok "a sheet of $file's first frame"
         run sheet "$file" --at 0.4 -o "$ft/out/late-0.png"; expect_ok "a sheet before $file's first frame"
         assert_eq "a sheet before $file's first frame shows that frame and its time" 0.00 \
