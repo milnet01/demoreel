@@ -33,10 +33,20 @@ sys.stdout.write("".join(e["name"] + "\n" for e in d.live_runs()))' \
         $exe 2>/dev/null
 end
 
+# True when the command typed is one of $argv: the first word after demoreel
+# that is not an option. A later word of the same spelling, such as a run's
+# name, is not the command.
+function __demoreel_command
+    set -l tokens (commandline -opc)
+    set -e tokens[1]
+    set -l words (string match -v -- '-*' $tokens)
+    contains -- "$words[1]" $argv
+end
+
 # True once `--` follows record or shot: everything after it is the app's own
 # command. The other commands start no app.
 function __demoreel_in_app
-    contains -- -- (commandline -opc); and __fish_seen_subcommand_from record shot
+    contains -- -- (commandline -opc); and __demoreel_command record shot
 end
 
 # Complete the app's command line as fish would on its own. Not
@@ -51,7 +61,7 @@ function __demoreel_app
 end
 
 function __demoreel_on
-    not __demoreel_in_app; and __fish_seen_subcommand_from $argv
+    not __demoreel_in_app; and __demoreel_command $argv
 end
 
 complete -c demoreel -f

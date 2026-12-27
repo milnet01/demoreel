@@ -8585,6 +8585,11 @@ CHAINPY
         [ ! -e "$at/bin/__pycache__" ] || {
             echo "$shell's Tab on stop wrote bytecode beside the script" >&2
             rm -rf "$at/bin/__pycache__"; bad=1; }
+        # DEMO-0543: stop as another command's value is not the stop command.
+        ! XDG_RUNTIME_DIR="$at/xdg" PATH="$at/bin:$PATH" \
+            offered "$shell" "demoreel record -n stop " </dev/null | grep -q chainlive || {
+            echo "$shell offered running names after \"record -n stop\"" >&2; bad=1; }
+        rm -rf "$at/bin/__pycache__"
         # bash inserts a reply as typed text, so each name must come back quoted.
         if [ "$shell" = bash ]; then
             grep -qxF -- "$(printf '%q' "a;echo name >> $canary")" <<<"$offered_names" || {
