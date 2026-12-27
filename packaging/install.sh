@@ -83,6 +83,8 @@ old_files=$(listed file) made=$(listed dir) placed=''
 keep_old=$old_files
 write_manifest() {
     [ -z "${DESTDIR:-}" ] || return 0
+    # Silent: the first file goes into this folder, so where it cannot be made
+    # no file was placed, and install has already said why.
     mkdir -p "$(dirname "$manifest")" 2>/dev/null || return 0
     # Beside the old list, then in its place: a full disk must not empty it.
     if ! {

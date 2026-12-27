@@ -12,6 +12,8 @@ license=(MIT)
 options=(!strip !debug)
 # The .deb and the .rpm list their own, which differ on purpose: the table in
 # docs/specs/DEMO-0068-linux-packages.md § 4.2 holds all three side by side.
+# Keep on one line: ./ci.sh --packages reads this line alone, to check that
+# nothing --gpu needs is required.
 depends=(python xorg-server-xvfb xorg-xauth xdotool ffmpeg dbus fontconfig ttf-font)
 optdepends=('cage: --gpu, for apps that need the graphics card'
             'xorg-xwayland: --gpu'
@@ -19,6 +21,8 @@ optdepends=('cage: --gpu, for apps that need the graphics card'
             'wf-recorder: record --gpu'
             'pyside6: demoreel window')
 source=("https://github.com/milnet01/demoreel/releases/download/v$pkgver/demoreel-$pkgver.tar.gz")
+# One entry, on one line: packaging/obs/obs-submit.sh looks for exactly this
+# form to check the tarball against.
 sha256sums=('@SHA256@')
 
 package() {
