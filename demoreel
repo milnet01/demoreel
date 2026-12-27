@@ -184,6 +184,24 @@ def signals_held():
         _exit_on_signal(_pending_signal, None)
 
 
+@contextlib.contextmanager
+def held_until_delivered():
+    """signals_held, for putting a finished file in place, so a stop part way
+    cannot leave it half there. Gives a function to call once it is in place: a
+    stop that came meanwhile is then dropped, since the file is the caller's and
+    the run goes on to say where it is (DEMO-0395). Not called, or inside a hold
+    already, the stop is acted on as that hold ends."""
+    outermost = not _holding_signals
+
+    def delivered():
+        global _pending_signal  # noqa: PLW0603 - a signal handler sets it
+        if outermost:
+            _pending_signal = None
+
+    with signals_held():
+        yield delivered
+
+
 _progress_line = ""
 
 
@@ -2894,14 +2912,11 @@ def move_into_place(part, output):
     over, and the empty file claiming it goes if the move fails.
 
     A stop that comes during the move waits for it, and is dropped once the
-    file is in place: the file is the caller's then, so the run goes on to say
-    where it is (DEMO-0395).
+    file is in place.
     """
-    global _pending_signal  # noqa: PLW0603 - dropped once the file is delivered
-    outermost = not _holding_signals
     # Held, so a stop between the claim and the move cannot leave the empty
     # file claiming the name: a failed run writes nothing at -o.
-    with signals_held():
+    with held_until_delivered() as delivered:
         claimed = mode = None
         try:
             if output in made_up_outputs:
@@ -2916,25 +2931,30 @@ def move_into_place(part, output):
                     if stat.S_ISREG(old.st_mode) and old.st_uid == os.getuid():
                         mode = stat.S_IMODE(old.st_mode)
             # On disk before it replaces the last good take, and the rename on
-            # disk after: a power cut otherwise can leave that take empty. The
-            # mode is set through the open file, since one its owner cannot
-            # read would stop the open (DEMO-0394).
-            fd = os.open(part, os.O_RDONLY | os.O_CLOEXEC)
-            try:
-                if mode is not None:
-                    os.fchmod(fd, mode)
-                os.fsync(fd)
-            finally:
-                os.close(fd)
+            # disk after: a power cut otherwise can leave that take empty. So a
+            # part that cannot be synced replaces nothing, and the move fails.
+            sync_part(part, mode)
             os.replace(part, output)
             sync_folder(output)
         except OSError as exc:
             if claimed is not None:
                 claimed.unlink(missing_ok=True)
             die(tr("could not write to {path}: {reason}.", path=output, reason=exc.strerror))
-        if outermost:
-            _pending_signal = None
+        delivered()
     return output
+
+
+def sync_part(part, mode=None):
+    """Put a finished part on disk, given `mode` first if there is one. That goes
+    through the open file, since a part its owner cannot read would stop the open
+    (DEMO-0394)."""
+    fd = os.open(part, os.O_RDONLY | os.O_CLOEXEC)
+    try:
+        if mode is not None:
+            os.fchmod(fd, mode)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 def sync_folder(path):
@@ -2977,15 +2997,11 @@ def link_into_place(part, output):
     move_into_place's rename. As there, a stop during it is dropped once the
     file is in place.
     """
-    global _pending_signal  # noqa: PLW0603 - dropped once the file is delivered
-    outermost = not _holding_signals
-    with signals_held():
-        with contextlib.suppress(OSError):  # a part it cannot open fails the link too
-            fd = os.open(part, os.O_RDONLY | os.O_CLOEXEC)
-            try:
-                os.fsync(fd)
-            finally:
-                os.close(fd)
+    with held_until_delivered() as delivered:
+        # Unlike move_into_place, a failed sync does not stop it: a link replaces
+        # nothing, so no good take is at risk, and this one is better at output.
+        with contextlib.suppress(OSError):
+            sync_part(part)
         try:
             os.link(part, output)
         except FileExistsError:
@@ -2998,8 +3014,7 @@ def link_into_place(part, output):
             with contextlib.suppress(OSError):  # the take is at output either way
                 part.unlink()
             sync_folder(output)
-        if outermost:
-            _pending_signal = None
+        delivered()
     return True
 
 
