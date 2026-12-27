@@ -10500,11 +10500,12 @@ if not stutter < demoreel.CHANGED_NOTE_BELOW <= smooth:
 CHANGEDPY
 echo "the stutter measure separates the two"
 # DEMO-0541. A terminal's Ctrl+C goes to the whole group, and must not cost the
-# note: each stand-in sends one there before it does its work.
+# note: each stand-in sends one there before it does its work. dash takes no
+# `--` after `kill -INT`, only after `-s INT`.
 mkdir -p "$tmp/changedint"
 for t in ffmpeg ffprobe; do
     # shellcheck disable=SC2016  # written into a script, which expands it
-    printf '#!/bin/sh\nkill -INT -- "-$GROUP"\nsleep 0.2\nexec %s "$@"\n' "$(command -v "$t")" \
+    printf '#!/bin/sh\nkill -s INT -- "-$GROUP"\nsleep 0.2\nexec %s "$@"\n' "$(command -v "$t")" \
         >"$tmp/changedint/$t"
     chmod +x "$tmp/changedint/$t"
 done
