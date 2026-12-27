@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=534 -->
+<!-- ants-roadmap-id-high-water: DEMO=537 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -9301,6 +9301,32 @@ Claude Code can use them before the editor's window exists.
   holds. OBS went from 0.9.0 to 1.1.0 that day: 1.0.0 was never sent.
   **Layman:** Sending a release to the Linux package repository no longer fails by chance.
   Kind: fix.
+  Source: in-session-2026-12-27.
+
+- 📋 [DEMO-0535] **Text in a film that its font cannot draw is drawn in another font, or refused.**
+  Found filming the website clips with 1.1.0: a card's text in Japanese,
+  Korean or Arabic, and a split's label in Japanese, draws a row of empty
+  boxes, and the run succeeds. The default font is the file fc-match gives for
+  bold Sans, and drawtext does not fall back to another. fc-match can be asked
+  for a font that has the text's characters. Where none has, or the named font
+  lacks them, refuse, as a missing font is refused.
+  **Layman:** Japanese, Korean, Arabic and similar text in a film comes out as empty boxes, with no warning.
+  Kind: fix.
+  Source: in-session-2026-12-27.
+
+- 📋 [DEMO-0536] **The label boxes of a split are all one height.**
+  Found filming the website clips with 1.1.0: "English", "German" and
+  "Japanese" side by side got boxes of different heights, because each box
+  follows its own letters. Measure them together.
+  **Layman:** The dark boxes behind the names of side-by-side videos differ a little in height.
+  Kind: fix.
+  Source: in-session-2026-12-27.
+
+- 📋 [DEMO-0537] **./ci.sh --obs-check tells the machine's job queue how far it is.**
+  quiet-machine printed NO TASK COUNT after the check on 2026-12-27. Report
+  one task per target in packaging/obs/targets.
+  **Layman:** The check of the published packages shows its progress.
+  Kind: chore.
   Source: in-session-2026-12-27.
 
 ## 1.3.0 — Sound that sits right
