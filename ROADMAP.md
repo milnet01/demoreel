@@ -8817,7 +8817,7 @@ is a front-end to the same recording engine, not a second one.
   Kind: test.
   Source: found-2026-12-23.
 
-- 📋 [DEMO-0497] **After 1.1.0 is published, record clips for the website's "What's new" video.**
+- ✅ [DEMO-0497] **After 1.1.0 is published, record clips for the website's "What's new" video.**
   Three to six clips of 4 to 10 seconds from the published 1.1.0: the window,
   and edit's zoom, placed text, click rings, drawn backgrounds and split. They
   go in /mnt/Games/Trailers/incoming/demoreel-whats-new/ with a notes.md. The
