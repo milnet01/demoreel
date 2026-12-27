@@ -145,7 +145,7 @@ picture where its sound lands, and the sound takes the same length.
 
 - **A clip with sound, `sound on`**: its first sound stream, the same span
   the picture keeps. The input's `-ss` seeks half a frame before `from`
-  (`check_scene`), so the sound is trimmed by `start - seek` to begin at
+  (`cut_to_frames`), so the sound is trimmed by `start - seek` to begin at
   `from` itself. The input's `-t` limits the sound as well as the picture,
   and `scene.read` stops half a frame before the last kept frame ends; so
   for a clip with a `to` it reads to that frame's end, `(last + 1) * step -

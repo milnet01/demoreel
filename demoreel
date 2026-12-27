@@ -5394,9 +5394,10 @@ def box_can_be_sized():
     return _box_can_be_sized
 
 
-# A caption's band is this many times its text's height, and a card keeps this
-# share of the frame clear at each edge.
+# A caption's band is this many times its text's height.
 CAPTION_BAND = 2.0
+# The share of the frame kept clear at each edge: by every text, on a card, a clip
+# or a thumbnail, by a card's picture and by a clip's window.
 CARD_MARGIN = 0.05
 # Texts on screen together at one place are stacked (DEMO-0153): two lines off
 # a band are this share of the taller one's size apart, and a sliding text
@@ -5529,12 +5530,12 @@ class Scene:
         self.crop = None        # a slice: (width, x) of the part of its file shown
         self.rings = []         # a clip: its ring lines, each x, y, at, where
         self.drawn = None       # a `log` background: its two columns' files and size
-        # Set by check_scene, for the ffmpeg that reads the file.
+        # Set by cut_to_frames, for the ffmpeg that reads the file.
         self.seek = 0.0         # a clip, split or slice: its input's -ss
         self.read = None        # the same: its input's -t, or None to its end
         self.read_sound = None  # a clip: `read` where the film keeps its sound
-        self.held_seek = None   # a clip cut in a pause: `seek` for its picture
-        self.held = 0           # a slice: frames it runs on after its picture's last
+        self.seek_in_pause = None  # a clip cut in a pause: `seek` for its picture
+        self.extra_frames = 0   # a slice: how many times its last frame is repeated
         # Set by check_label.
         self.fontsize = 0       # a slice: its label's height in pixels
         self.textfile = None    # a slice: the file holding its label
@@ -5570,12 +5571,19 @@ class Music:
         self.levels = []        # each: level, start, end, ramp, where
 
 
-def script_number(word, where, what):
+def finite_number(word):
+    """The number a user wrote, or None where it is not one; inf and nan are not."""
     try:
         value = float(word)
     except ValueError:
-        value = -1.0
-    if value < 0 or not math.isfinite(value):
+        return None
+    return value if math.isfinite(value) else None
+
+
+def script_number(word, where, what):
+    """A number of seconds, zero or more."""
+    value = finite_number(word)
+    if value is None or value < 0:
         # translators: {word} is an edit-script word, such as from or fade-in, and stays
         # in English; {value} is what was written after it, in quotes.
         die(tr("{where}: {word} takes a number of seconds, not {value}.",
@@ -5586,11 +5594,8 @@ def script_number(word, where, what):
 def script_amount(word, where, what):
     """A percentage or a factor, of either sign: the check that knows its range
     refuses it there, naming it as what it is rather than as seconds."""
-    try:
-        value = float(word)
-    except ValueError:
-        value = math.nan
-    if not math.isfinite(value):
+    value = finite_number(word)
+    if value is None:
         # translators: {word} is x, y, size, speed or push, an edit-script word that
         # stays in English; {value} is what was written after it, in quotes.
         die(tr("{where}: {word} takes a number, not {value}.",
@@ -5600,11 +5605,8 @@ def script_amount(word, where, what):
 
 def script_decibels(word, where, what):
     """A level or a volume: a number of dB, which may be below zero."""
-    try:
-        value = float(word)
-    except ValueError:
-        value = math.nan
-    if not math.isfinite(value):
+    value = finite_number(word)
+    if value is None:
         # translators: {word} is level or volume, an edit-script word, and stays in
         # English; {value} is what was written after it, in quotes.
         die(tr("{where}: {word} takes a number of decibels, like -6, not {value}.",
@@ -5630,11 +5632,8 @@ def script_value(word, value, kind, where):
             or (kind == "text" and word in TEXT_NAMES):
         return value
     if word == "window":
-        try:
-            share = float(value)
-        except ValueError:
-            share = math.nan
-        if not math.isfinite(share):
+        share = finite_number(value)
+        if share is None:
             refuse_window(where, repr(value))
         return share
     if word in ("sound", "normalise"):
@@ -5662,8 +5661,9 @@ def script_words(target, words, kind, where):
                    "takes: {names}.", where=where, name=repr(word),
                    names=", ".join(TRANSITIONS)))
         if word not in SCENE_WORDS[kind]:
-            # translators: {word} is the word written, in quotes; {kind} is clip, card or
-            # text; {words} lists the words that line takes. All stay in English.
+            # translators: {word} is the word written, in quotes; {kind} is the first word
+            # of its line: clip, card, text, split, slice, slide, zoom, ring, sound, music or
+            # level; {words} lists the words that line takes. All stay in English.
             die(tr("{where}: {word} is not something a {kind} line takes. "
                    "It takes: {words}.", where=where, word=repr(word), kind=kind,
                    words=", ".join(SCENE_WORDS[kind])))
@@ -5712,10 +5712,6 @@ def parse_script(text):
             die(tr("{where} cannot be read: {reason}.", where=where, reason=exc)
                 + f"\n  {as_value(line)}")
         verb, rest = words[0], words[1:]
-        # A zoom has its own check below, which names a zoom.
-        if verb == "text" and above in ("music", "level"):
-            die(tr("{where}: a text belongs to the scene above it, and the line "
-                   "above is a music or level line.", where=where))
         if verb == "music":
             if music is not None:
                 die(tr("{where}: a film has one music line, and {first} is already "
@@ -5736,6 +5732,9 @@ def parse_script(text):
             script_words(entry, rest[1:], "level", where)
             music.levels.append(entry)
         elif verb == "text":
+            if above in ("music", "level"):
+                die(tr("{where}: a text belongs to the scene above it, and the line "
+                       "above is a music or level line.", where=where))
             if not scenes:
                 die(tr("{where}: a text belongs to the scene above it, and no "
                        "scene comes before this one.", where=where))
@@ -5766,11 +5765,8 @@ def parse_script(text):
             if scenes[-1].zoom is not None:
                 die(tr("{where}: a clip takes one zoom line, and {first} is already "
                        "one.", where=where, first=scenes[-1].zoom["where"]))
-            try:
-                factor = float(rest[0]) if rest else math.nan
-            except ValueError:
-                factor = math.nan
-            if not ZOOM_LOW < factor <= ZOOM_HIGH:
+            factor = finite_number(rest[0]) if rest else None
+            if factor is None or not ZOOM_LOW < factor <= ZOOM_HIGH:
                 refuse_zoom(where, repr(rest[0]) if rest else "''")
             entry = {"factor": factor, "where": where}
             script_words(entry, rest[1:], "zoom", where)
@@ -5780,11 +5776,8 @@ def parse_script(text):
                 # translators: ring is an edit-script word and stays in English.
                 die(tr("{where}: a ring line belongs to the clip above it, and the "
                        "line above is not part of a clip.", where=where))
-            try:
-                point = [float(word) for word in rest[:2]]
-            except ValueError:
-                point = []
-            if len(point) < 2 or not all(math.isfinite(v) for v in point):
+            point = [finite_number(word) for word in rest[:2]]
+            if len(point) < 2 or None in point:
                 # translators: ring and at are edit-script words and stay in English.
                 die(tr("{where}: ring takes the point clicked, in the pixels of the "
                        "clip's own file, then its moment: ring 640 400 at 5.4",
@@ -5885,7 +5878,8 @@ def stream_lasts(stream):
 def picture_end(stream, picture_at, whole):
     """How many seconds into a file its picture ends, as far as the file says:
     its sound may run on after it. Some programs count a .mkv's tag from the
-    picture's start."""
+    picture's start, so that is added. Others count from the file's, and the sum is
+    then too late: one past the file's end is taken as that end."""
     lasts = stream_lasts(stream)
     ends = whole if lasts is None else picture_at + lasts
     return ends if 0 < ends < whole else whole
@@ -5897,7 +5891,7 @@ def probe(path, where):
     if not expanded(path).is_file():
         die(tr("{where}: there is no file {path}", where=where, path=path))
     try:
-        out = read_file_capped(
+        out = run_on_file_capped(
             ["ffprobe", "-v", "error", "-select_streams", "v:0",
              "-show_entries",
              "stream=width,height,avg_frame_rate,r_frame_rate,time_base,start_time,nb_frames,"
@@ -5970,7 +5964,7 @@ def pause_seek(path, info, start, step, exact=False):
         # the keyframe that ends it. Then ask again from further back.
         since = max(0.0, start - back)
         try:
-            out = read_file_capped(
+            out = run_on_file_capped(
                 ["ffprobe", "-v", "error", "-select_streams", "v:0",
                  # Some frames past it: a file may store a frame after a later one.
                  "-read_intervals", f"{begins + since:.6f}%{begins + near + 10 * step:.6f}",
@@ -6011,7 +6005,7 @@ def picture_frames(scene, where):
     if scene.info["format"] not in ("apng", "gif"):
         return 1
     try:
-        counted = read_file_capped(
+        counted = run_on_file_capped(
             ["ffprobe", "-v", "error", "-count_frames", "-select_streams",
              "v:0", "-show_entries", "stream=nb_read_frames", "-of",
              "csv=p=0", *probe_input(scene.path)], 6 * CALL_TIMEOUT, scene.path)
@@ -6031,8 +6025,9 @@ def picture_frames(scene, where):
 
 
 def memory_cap():
-    """The most memory the ffmpeg that makes a film may hold: half this
-    machine's.
+    """The most memory an ffmpeg or ffprobe may hold as it makes a film, reads a
+    file or measures a text or a sound: half this machine's. A film's repeated
+    music is held to a share of it too (music_loop_most).
 
     A filter graph whose input never ends buffers frames without limit. One
     did, while this was being built: ffmpeg reached 14 GB in six minutes on a
@@ -6123,7 +6118,7 @@ def run_capped(cmd, timeout, cap, on_line=None, watch=None):
     return subprocess.CompletedProcess(cmd, proc.returncode, out, err), stopped
 
 
-def read_file_capped(cmd, timeout, path, on_line=None):
+def run_on_file_capped(cmd, timeout, path, on_line=None):
     """run_capped for a program reading a file someone else may have made: under
     memory_cap, and the run stops saying so if it passes it."""
     cap = memory_cap()
@@ -6188,8 +6183,9 @@ def media_input(path):
     full = absolute_input(path)
     pattern = []
     if "%" in full:
-        said = read_file_capped(["ffprobe", "-v", "error", "-show_entries", "format=format_name",
-                                 "-of", "csv=p=0", *probe_input(path)], CALL_TIMEOUT, path)
+        said = run_on_file_capped(
+            ["ffprobe", "-v", "error", "-show_entries", "format=format_name",
+             "-of", "csv=p=0", *probe_input(path)], CALL_TIMEOUT, path)
         if said.stdout.strip().strip('"') == "image2":
             pattern = ["-pattern_type", "none"]
     return ["-protocol_whitelist", "file", "-format_whitelist", readable_formats(),
@@ -6218,19 +6214,19 @@ def frames_seconds(count, rate):
 
 
 class TextUnavailable(Exception):
-    """This machine cannot draw text. `reason` says why, and `checked` whether
-    `demoreel check` tests the cause on its own. A structure rather than a
+    """This machine cannot draw text. `reason` says why, and `check_tests_it`
+    whether `demoreel check` tests the cause on its own. A structure rather than a
     message to take apart: the message is translated (DEMO-0060 § 4.5)."""
 
-    def __init__(self, reason, checked):
+    def __init__(self, reason, check_tests_it):
         super().__init__(reason)
-        self.reason, self.checked = reason, checked
+        self.reason, self.check_tests_it = reason, check_tests_it
 
 
 def die_text_unavailable(exc):
     """Die with why this machine cannot draw text, and where `check` tests it."""
     die(exc.reason + ("\n  " + tr("`demoreel check` tests this on its own.")
-                      if exc.checked else ""))
+                      if exc.check_tests_it else ""))
 
 
 def text_size(textfile, fontsize, font=None, border=0, room=0):
@@ -6248,7 +6244,7 @@ def text_size(textfile, fontsize, font=None, border=0, room=0):
         raise TextUnavailable(tr("demoreel keeps its files in {path}, and ffmpeg's filters "
                                  "cannot carry a character in that path.\n  Point "
                                  "XDG_RUNTIME_DIR at a plainer one.",
-                                 path=textfile.parent.parent), checked=True)
+                                 path=textfile.parent.parent), check_tests_it=True)
     strip = min(max(fontsize * 80, room * 2), TEXT_STRIP_MOST)
     while True:
         wide, tall = _drawn_size(textfile, fontsize, font, border, strip)
@@ -6281,7 +6277,7 @@ def _drawn_size(textfile, fontsize, font, border, strip):
              "-frames:v", "1", "-f", "null", "-"], CALL_TIMEOUT, cap)
     except subprocess.TimeoutExpired:
         raise TextUnavailable(tr("drawing a line of text took over {seconds}s.",
-                                 seconds=CALL_TIMEOUT), checked=False) from None
+                                 seconds=CALL_TIMEOUT), check_tests_it=False) from None
     if stopped:
         die(tr("drawing a line of text to measure it used more than {size} GB of "
                "memory, half this machine's, so it was stopped.",
@@ -6289,7 +6285,7 @@ def _drawn_size(textfile, fontsize, font, border, strip):
     if drawn.returncode != 0:
         raise TextUnavailable(tr("this machine cannot draw text on a video: ffmpeg "
                                  "needs its drawtext filter and a font.")
-                              + "\n  " + last_said(drawn.stderr, lines=2), checked=True)
+                              + "\n  " + last_said(drawn.stderr, lines=2), check_tests_it=True)
     boxes = re.findall(r" w:(\d+) h:(\d+) ", drawn.stderr)
     return (int(boxes[-1][0]), int(boxes[-1][1])) if boxes else (0, 0)
 
@@ -6771,11 +6767,8 @@ def check_split(scene, length, width, height, workdir):
     white, dark = split_border(width)
     room = scene.slice_w - 2 * (white + 2 * dark)
     for part in scene.slices:
-        try:
-            centre = float(part.centre)
-        except ValueError:
-            centre = math.nan
-        if not 0 <= centre <= 100:
+        centre = finite_number(part.centre)
+        if centre is None or not 0 <= centre <= 100:
             # translators: centre is an edit-script word and stays in English.
             die(tr("{where}: a slice's centre is a percentage of the picture across, "
                    "from 0 to 100, not {value}.", where=part.where,
@@ -6789,14 +6782,73 @@ def check_split(scene, length, width, height, workdir):
     check_slides(scene, length)
 
 
-def check_scene(scene, width, height, rate, workdir):
-    """Check one scene against the film's size and return its length. Sets what
-    the graph reads too: the cut, moved to whole frames, and each input's `seek`,
-    `read` and `read_sound`.
+def cut_to_frames(scene, step, rate):
+    """Move a clip's or a split's cut to whole frames of its file, `step` seconds
+    apart, and return how long the cut is in the file's time. Sets `start`, and
+    for the inputs `seek`, `read`, `read_sound` and `seek_in_pause`, or each
+    slice's `seek`, `read` and `extra_frames`.
 
-    A clip's cut is snapped to its file's frames: the frame on screen at
-    `from` is the first one kept and the frame on screen at `to` the last
-    (README), so the numbers `motion` prints can be used as they are.
+    The frame on screen at `from` is the first one kept and the frame on screen
+    at `to` the last (README), so the numbers `motion` prints can be used as
+    they are.
+    """
+    where, info = scene.where, scene.info
+    whole = info["duration"]
+    for what, value in (("from", scene.start), ("to", scene.end)):
+        if value is not None and value > whole + TIME_SLACK:
+            # translators: `{word} {value}` is what was written, such as `to 12`; {word} is
+            # from or to and stays in English.
+            die(tr("{where}: `{word} {value}` is past the end of "
+                   "{path}, which is {seconds} seconds long.", where=where,
+                   word=what, value=f"{value:g}", path=scene.path,
+                   seconds=f"{whole:.3f}"))
+    first = frame_at(scene.start, step)
+    scene.start = first * step
+    if scene.end is None or scene.end + TIME_SLACK >= whole - step:
+        last = None
+        length = whole - scene.start
+    else:
+        last = frame_at(scene.end, step)
+        length = (last + 1) * step - scene.start
+    if length <= TIME_SLACK:  # `from` at the end leaves what rounding does
+        die(tr("{where}: `from` must come before `to`, and both inside "
+               "{path} ({seconds} seconds long).", where=where, path=scene.path,
+               seconds=f"{whole:.3f}"))
+    # Seek half a frame early, and read half a frame past the last one
+    # kept, so neither edge turns on how a float rounds.
+    scene.seek = max(0.0, scene.start - step / 2)
+    # A clip with pauses is read to its last frame's end: its own frames come
+    # closer together than `step`, and half of it left the film a frame short.
+    past = 1 if scene.kind == "clip" and not info["steady"] else 0.5
+    scene.read = None if last is None else (last + past) * step - scene.seek
+    # The sound is read to the last kept frame's end, or the film is
+    # silent for the half frame before each cut (DEMO-0177 § 4.3); trim
+    # still bounds the picture.
+    scene.read_sound = None if last is None else (last + 1) * step - scene.seek
+    if scene.kind == "clip":
+        scene.seek_in_pause, _ = pause_seek(scene.path, info, scene.start, step)
+    # The first slice's frame numbers, over each slice's own rate: rates may
+    # differ a little, and one seek time would land them frames apart.
+    for part in scene.slices:
+        own = 1 / (part.info["rate"] or rate)
+        part.seek = max(0.0, first * own - own / 2)
+        # Cut past its picture's end, where only its sound runs on: its last frame.
+        if first * own > part.info["picture_end"] - own / 2:
+            seek, _ = pause_seek(part.path, part.info, first * own, own)
+            part.seek = seek or part.seek
+        part.read = None if last is None else (last + 0.5) * own - part.seek
+        shown = max(first, round(part.info["picture_end"] / own))
+        part.extra_frames = max(0, round((scene.start + length) / own) - shown)
+    return length
+
+
+def check_scene(scene, width, height, rate, workdir):
+    """Check one scene against the film's size and return its length.
+
+    Sets what the graph reads too: `info`, a card's `frames`, a windowed clip's
+    `box` and default `background`, and a `log` background's `drawn`. The cut
+    and what each input reads are set by cut_to_frames, and the texts, rings,
+    zoom and slices by their own checks.
     """
     where = scene.where
     if scene.kind == "card":
@@ -6851,50 +6903,7 @@ def check_scene(scene, width, height, rate, workdir):
                    "{film}, and demoreel will not stretch it.", where=where,
                    path=scene.path, size=f"{info['width']}x{info['height']}",
                    film=f"{width}x{height}"))
-        for what, value in (("from", scene.start), ("to", scene.end)):
-            if value is not None and value > whole + TIME_SLACK:
-                # translators: `{word} {value}` is what was written, such as `to 12`; {word} is
-                # from or to and stays in English.
-                die(tr("{where}: `{word} {value}` is past the end of "
-                       "{path}, which is {seconds} seconds long.", where=where,
-                       word=what, value=f"{value:g}", path=scene.path,
-                       seconds=f"{whole:.3f}"))
-        first = frame_at(scene.start, step)
-        scene.start = first * step
-        if scene.end is None or scene.end + TIME_SLACK >= whole - step:
-            last = None
-            length = whole - scene.start
-        else:
-            last = frame_at(scene.end, step)
-            length = (last + 1) * step - scene.start
-        if length <= TIME_SLACK:  # `from` at the end leaves what rounding does
-            die(tr("{where}: `from` must come before `to`, and both inside "
-                   "{path} ({seconds} seconds long).", where=where, path=scene.path,
-                   seconds=f"{whole:.3f}"))
-        # Seek half a frame early, and read half a frame past the last one
-        # kept, so neither edge turns on how a float rounds.
-        scene.seek = max(0.0, scene.start - step / 2)
-        # A clip with pauses is read to its last frame's end: its own frames come
-        # closer together than `step`, and half of it left the film a frame short.
-        past = 1 if scene.kind == "clip" and not info["steady"] else 0.5
-        scene.read = None if last is None else (last + past) * step - scene.seek
-        # The sound is read to the last kept frame's end, or the film is
-        # silent for the half frame before each cut (DEMO-0177 § 4.3); trim
-        # still bounds the picture.
-        scene.read_sound = None if last is None else (last + 1) * step - scene.seek
-        if scene.kind == "clip":
-            scene.held_seek, _ = pause_seek(scene.path, info, scene.start, step)
-        # The first slice's frame numbers, over each slice's own rate: rates may
-        # differ a little, and one seek time would land them frames apart.
-        for part in scene.slices:
-            own = 1 / (part.info["rate"] or rate)
-            part.seek = max(0.0, first * own - own / 2)
-            if first * own > part.info["picture_end"] - own / 2:
-                seek, _ = pause_seek(part.path, part.info, first * own, own)
-                part.seek = seek or part.seek
-            part.read = None if last is None else (last + 0.5) * own - part.seek
-            part.held = max(0, round((scene.start + length) / own)
-                            - max(first, round(part.info["picture_end"] / own)))
+        length = cut_to_frames(scene, step, rate)
         if not SPEED_LOW <= scene.speed <= SPEED_HIGH:
             # translators: speed is an edit-script word and stays in English.
             die(tr("{where}: speed is between {low} and {high}, not {value}: 2 plays "
@@ -7091,7 +7100,7 @@ def scene_sound(scene, length, number, first_input):
     if not keeps_sound(scene):
         return (f"anullsrc=r={SOUND_RATE}:cl=stereo:d={length:.6f},{SOUND_FORMAT},"
                 f"atrim=duration={length:.6f}[a{number}]")
-    # The input seeks half a frame early (check_scene), so the sound is
+    # The input seeks half a frame early (cut_to_frames), so the sound is
     # trimmed to begin at `from` itself. It is moved back by that much and
     # no more: a sound stream that starts after its picture keeps the gap,
     # which aresample fills with silence, where PTS-STARTPTS would pull it
@@ -7118,7 +7127,7 @@ def sound_info(path, where):
     if not expanded(path).is_file():
         die(tr("{where}: there is no file {path}", where=where, path=path))
     try:
-        out = read_file_capped(
+        out = run_on_file_capped(
             ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
              "stream=index,duration:stream_tags=DURATION:format=duration", "-of", "json",
              *probe_input(path)], CALL_TIMEOUT, path)
@@ -7127,7 +7136,9 @@ def sound_info(path, where):
                path=path, seconds=CALL_TIMEOUT))
     refuse_a_list(out.stderr, path, where)
     try:
-        info = json.loads(out.stdout) if out.returncode == 0 else None
+        if out.returncode != 0:
+            raise ValueError
+        info = json.loads(out.stdout)
         streams = info.get("streams") or []
         own = stream_lasts(streams[0]) if streams else None
         return bool(streams), float(
@@ -7163,7 +7174,7 @@ def music_loudness(music):
     """(mean, peak) of the music in dB, measured as the film will hear it:
     made stereo first, since a mono file reads 3 dB quieter once it is."""
     try:
-        done = read_file_capped(
+        done = run_on_file_capped(
             ["ffmpeg", "-nostdin", "-hide_banner", *media_input(music.path), "-map",
              "0:a:0", "-af", f"{SOUND_FORMAT},volumedetect", "-f", "null", "-"],
             60 + music.length / 5, music.path)
@@ -7341,7 +7352,7 @@ def sound_graph(entry, input_number, number, total):
     return f"[{input_number}:a:0]{','.join(chain)}[e{number}]"
 
 
-def plan_music(music):
+def note_music_plan(music):
     """The music's lines of the plan on stderr."""
     if music.normalise == "on":
         note(tr("music {name}: averages {level} dB; its own average is {mean} dB, "
@@ -7357,13 +7368,13 @@ def plan_music(music):
                 end=f"{entry['end']:.3f}"))
 
 
-def clip_input(scene, late=0.0, held=False):
+def clip_input(scene, late=0.0, in_pause=False):
     """The ffmpeg input that reads a clip scene's part of its file, from the
-    frame `late` seconds into it, or `held`, from the one a pause holds there.
+    frame `late` seconds into it, or `in_pause`, from the one a pause holds there.
     The sound reads it with neither, and the graph lines the picture up with it."""
-    # Half a frame early, as check_scene's seek is, so rounding loses no frame.
+    # Half a frame early, as cut_to_frames's seek is, so rounding loses no frame.
     seek = scene.start + late - 0.5 / scene.info["rate"] if late else scene.seek
-    seek = scene.held_seek if held else seek
+    seek = scene.seek_in_pause if in_pause else seek
     inputs = ["-ss", f"{seek:.6f}"]
     read = scene.read_sound if keeps_sound(scene) else scene.read
     if read is not None:
@@ -7397,7 +7408,7 @@ def scene_graph(scene, length, number, first_input, width, height, rate, skip=0)
     # trim bounds every scene to its own frames, whatever its input does: a
     # stream that never ends is buffered without limit by whatever waits for
     # it (see memory_cap).
-    # A held clip is cut to its own frames before its last is cloned: a clip
+    # A clip with a hold is cut to its own frames before its last is cloned: a clip
     # keeping its sound reads one frame past `to`, which tpad would hold.
     hold = (f"trim=end_frame={max(1, round((length - scene.hold) * rate))},"
             f"tpad=stop_mode=clone:stop_duration={scene.hold:.6f},"
@@ -7413,8 +7424,8 @@ def scene_graph(scene, length, number, first_input, width, height, rate, skip=0)
                            f"{shape}{tail}{out}")
     if scene.kind == "clip":
         late = late_start(scene, skip, rate) if skip else 0.0
-        held = scene.held_seek is not None
-        inputs = clip_input(scene, late, held)
+        in_pause = scene.seek_in_pause is not None
+        inputs = clip_input(scene, late, in_pause)
         # Whole ticks, as the scene drawn whole has: one tick out, and fps takes
         # the frame beside where two of the clip's fall on one of the film's.
         since = "PTS-STARTPTS" + (f"+round({late:.9f}/TB)" if skip else "")
@@ -7422,17 +7433,20 @@ def scene_graph(scene, length, number, first_input, width, height, rate, skip=0)
         # before the scene, and fps holds it from the scene's start on. Counted
         # from its first frame, the film came out short, its picture early.
         # Past its picture's end there is only the last frame, held from the start.
-        if held and scene.start < scene.info["picture_end"] - 0.5 / (scene.info["rate"] or rate):
-            since = f"PTS-{scene.start - scene.held_seek:.6f}/TB"
+        if in_pause and (scene.start < scene.info["picture_end"]
+                         - 0.5 / (scene.info["rate"] or rate)):
+            since = f"PTS-{scene.start - scene.seek_in_pause:.6f}/TB"
         pts = since if scene.speed == 1 else f"({since})/{scene.speed:.9g}"
-        begin = f",fps={fps}:start_time=0" if held else ""
+        start_filters = f",fps={fps}:start_time=0" if in_pause else ""
         # Where its sound runs on, a player shows the last frame. Only then, so a
         # file short of the frames it states still leaves the film short.
         own = round((scene.info["picture_end"] - scene.start) / scene.speed * rate)
         extra = round((length - scene.hold) * rate) - max(0, own)
         if extra > 0:
-            begin = f"{begin or f',fps={fps}'},tpad=stop_mode=clone:stop={extra + 1}"
-        rings, head = ring_graph(scene, number, f"[{first_input}:v]setpts={pts}{begin}", rate)
+            start_filters = (f"{start_filters or f',fps={fps}'},"
+                             f"tpad=stop_mode=clone:stop={extra + 1}")
+        rings, head = ring_graph(scene, number,
+                                 f"[{first_input}:v]setpts={pts}{start_filters}", rate)
         if skip:
             head += f",fps={fps},trim=start={(skip - 0.25) / rate:.6f}"
         if scene.window is None:
@@ -7536,11 +7550,12 @@ def split_graph(scene, number, first_input, width, height, rate, ending):
                      f"y={round(SPLIT_LABEL_TOP * height)}")
         # The last frame, held while the file's sound runs on. Numbered again: tpad
         # spaces its frames by the file's own rate, not by `tb`.
-        held = f",tpad=stop_mode=clone:stop={part.held},setpts=N" if part.held else ""
+        repeat_last = (f",tpad=stop_mode=clone:stop={part.extra_frames},setpts=N"
+                       if part.extra_frames else "")
         chains.append(f"[{first_input + i}:v]settb={tb},setpts=N,"
                       f"crop={crop_w}:{part.info['height']}:{crop_x}:0,"
                       f"scale={scene.slice_w}:{height},setsar=1,format=yuv420p{label},"
-                      f"tpad=stop_mode=clone:stop=1{held}[s{number}_{i}]")
+                      f"tpad=stop_mode=clone:stop=1{repeat_last}[s{number}_{i}]")
     row = "".join(f"[s{number}_{i}]" for i in range(len(scene.slices)))
     pan = f"trunc({scene.slice_w}*({split_position(scene.slides)})/2)*2"
     steps = [f"hstack=inputs={len(scene.slices)}:shortest=1", "tpad=stop_mode=clone:stop=1",
@@ -7620,10 +7635,10 @@ def drawn_background(scene, width, height, rate, length, number, shape):
     frame and still ends; what moves is a filter on every frame."""
     name, fps = scene.background, rate_text(rate)
     one = f"r={fps}:d={1 / rate:.6f}"
-    held = f"loop=loop=-1:size=1,trim=end_frame={max(1, math.ceil(length * rate - 1e-6))}"
+    looped = f"loop=loop=-1:size=1,trim=end_frame={max(1, math.ceil(length * rate - 1e-6))}"
     period = max(2, round(4 * height / 1080))
     scanlines = (f"color=c=black@0:s={width}x{height}:{one},format=rgba,"
-                 f"geq=r=0:g=0:b=0:a='if(lt(mod(Y,{period}),{period // 2}),89,0)',{held}")
+                 f"geq=r=0:g=0:b=0:a='if(lt(mod(Y,{period}),{period // 2}),89,0)',{looped}")
     if name == "paper":
         tint = [f"{a}+{b - a}*Y/{height}"
                 for a, b in zip(rgb("#fbf8f0"), rgb("#efe9da"), strict=True)]
@@ -7632,13 +7647,13 @@ def drawn_background(scene, width, height, rate, length, number, shape):
         ruled = f"gte(Y,{top:.2f})*lt(mod(Y-{top:.2f},{step:.3f}),{lw})"
         cases = [(f"between(X,{margin},{margin + lw - 1})", "#ecb4b4"), (ruled, "#c9d8ee")]
         return (f"color=c=black:s={width}x{height}:{one},format=gbrp,"
-                f"geq={paint(cases, tint)},noise=alls=6,{held}")
+                f"geq={paint(cases, tint)},noise=alls=6,{looped}")
     if name == "felt":
         far = f"(hypot(X-{width / 2},Y-{height / 2})/{math.hypot(width / 2, height / 2):.3f})"
         lit = [f"({a}+{b - a}*{far})" for a, b in zip(rgb("#166534"), rgb("#052e16"), strict=True)]
         edge = [f"{m}+({d}-{m})*pow({far},4)" for m, d in zip(lit, rgb("#03140a"), strict=True)]
         return (f"color=c=black:s={width}x{height}:{one},format=gbrp,"
-                f"geq={paint([], edge)},noise=alls=10,{held}")
+                f"geq={paint([], edge)},noise=alls=10,{looped}")
     if name == "record":
         # A vinyl disc low on the right: grooves of two greys, a label of two
         # colours, which is what shows it turning, and a spindle hole.
@@ -7657,7 +7672,7 @@ def drawn_background(scene, width, height, rate, length, number, shape):
         disc = f"{paint(cases, '#0b0b0d')}:a='255*clip({0.648 * height:.3f}+0.5-{far},0,1)'"
         x, y = width - round(0.185 * height) - half, height - round(0.0556 * height) - half
         return (f"{gradient_source(RECORD_COLOURS, RECORD_DARK, shape, rate, number)}[g];"
-                f"color=c=black@0:s={2 * half}x{2 * half}:{one},format=rgba,geq={disc},{held},"
+                f"color=c=black@0:s={2 * half}x{2 * half}:{one},format=rgba,geq={disc},{looped},"
                 f"rotate=a=t*{RECORD_TURN}:c=black@0:ow=iw:oh=ih[d];"
                 f"[g][d]overlay=x={x}:y={y},noise=alls=10:allf=t[out0]")
     if name == "log":
@@ -7670,7 +7685,7 @@ def drawn_background(scene, width, height, rate, length, number, shape):
                 for y in (0, height)]
         return (f"{gradient_source(LOG_COLOURS, LOG_DARK, shape, rate, number)}[g];"
                 f"color=c=black@0:s={width}x{2 * height}:{one},format=rgba,{','.join(text)},"
-                f"colorchannelmixer=aa=0.1,{held},crop=w={width}:h={height}:x=0:"
+                f"colorchannelmixer=aa=0.1,{looped},crop=w={width}:h={height}:x=0:"
                 f"y='mod(t*{LOG_SCROLL * height:.3f},{height})'[t];{scanlines}[s];"
                 f"[g][t]overlay[u];[u][s]overlay[out0]")
     if name != "grid":
@@ -7692,8 +7707,8 @@ def drawn_background(scene, width, height, rate, length, number, shape):
     lay = (f"perspective=x0={0.3906 * wide:.1f}:y0=0:x1={0.6094 * wide:.1f}:y1=0:"
            f"x2={-0.677 * wide:.1f}:y2={deep}:x3={1.677 * wide:.1f}:y3={deep}:sense=destination")
     return (f"color=c=0x0b0620:{shape},vignette=PI/4[g];"
-            f"color=c=black@0:s={sun}x{sun}:{one},format=rgba,geq={disc},{held}[s];"
-            f"color=c=black@0:s={wide}x{deep + row}:{one},format=rgba,geq={floor},{held},"
+            f"color=c=black@0:s={sun}x{sun}:{one},format=rgba,geq={disc},{looped}[s];"
+            f"color=c=black@0:s={wide}x{deep + row}:{one},format=rgba,geq={floor},{looped},"
             f"crop=w={wide}:h={deep}:x=0:y='{row}-mod(t*{row},{row})',{lay},"
             f"scale={width}:{height - horizon}[f];{scanlines}[l];"
             f"[g][s]overlay=x={(width - sun) // 2}:y={horizon - sun + round(0.0556 * height)}[a];"
@@ -7773,14 +7788,13 @@ def scene_window_graph(scene, length, number, first_input, head, rest, rate, ski
     pad = math.ceil(3 * sigma) + drop
     n = number
     # A push grows the window and its shadow together, about the window's
-    # middle, from their size to push% more as the clip plays (DEMO-0184).
+    # middle, from their size to push% more as the clip plays (DEMO-0184). scale's
+    # n counts from the first frame it is given, which is the scene's `skip`.
     grow = ""
     if scene.push:
-        k = f"(1+{scene.push / 100:.6g}*min(n,{clip_frames})/{clip_frames})"
+        k = f"(1+{scene.push / 100:.6g}*min(n+{skip},{clip_frames})/{clip_frames})"
         grow = f",scale=w='trunc(iw*{k}/2)*2':h='trunc(ih*{k}/2)*2':eval=frame"
-    # scale's n counts from the first frame it is given.
-    grow = grow.replace("min(n,", f"min(n+{skip},") if skip else grow
-    late = f"trim=start_frame={skip}," if skip else ""
+    late_trim = f"trim=start_frame={skip}," if skip else ""
     cx, cy = x + w // 2, y + h // 2
     centre = f"x='{cx}-w/2':y='{cy}-h/2'"
     return [
@@ -7794,7 +7808,7 @@ def scene_window_graph(scene, length, number, first_input, head, rest, rate, ski
         f"geq=r=0:g=0:b=0:a='{round(255 * WINDOW_SHADOW)}*"
         f"{rounded(pad, pad + drop, w, h, r)}',gblur=sigma={sigma:.3f},"
         f"loop=loop=-1:size=1,trim=start_frame={skip}:end_frame={frames}{grow}[s{n}]",
-        f"[{first_input + 1}:v]{late}null[r{n}]",
+        f"[{first_input + 1}:v]{late_trim}null[r{n}]",
         f"[r{n}][s{n}]overlay={centre}[b{n}]",
         f"[b{n}][w{n}]overlay={centre}:format=auto,{rest}"]
 
@@ -7822,19 +7836,20 @@ def ring_graph(scene, number, head, rate):
                       for name, value in zip("rgb", rgb(RING_COLOUR), strict=True))
     p = f"clip(t/{RING_SECONDS},0,1)"
     k = f"({RING_FROM}+{RING_TO - RING_FROM:.6g}*(1-(1-{p})*(1-{p})))/{RING_TO}"
-    chains, at = [], f"{head}[k{number}_0]"
+    chains, pending_chain = [], f"{head}[k{number}_0]"
     for i, ring in enumerate(scene.rings):
         chains += [
-            at,
+            pending_chain,
             f"color=c=black@0:s={side}x{side}:r={fps}:d={1 / rate:.6f},format=rgba,"
             f"geq={colour}:a='255*{cover}',loop=loop=-1:size=1,"
             f"trim=end_frame={max(1, round(RING_SECONDS * rate))},"
             f"fade=t=out:st=0:d={RING_SECONDS}:alpha=1,"
             f"scale=w='max(1,round(iw*{k}))':h='max(1,round(ih*{k}))':eval=frame,"
             f"setpts=PTS+{ring['begin']:.6f}/TB[g{number}_{i}]"]
-        at = (f"[k{number}_{i}][g{number}_{i}]overlay=x='{ring['x']:g}-w/2':"
-              f"y='{ring['y']:g}-h/2':eval=frame:eof_action=pass[k{number}_{i + 1}]")
-    chains.append(at)
+        pending_chain = (f"[k{number}_{i}][g{number}_{i}]overlay=x='{ring['x']:g}-w/2':"
+                         f"y='{ring['y']:g}-h/2':eval=frame:eof_action=pass"
+                         f"[k{number}_{i + 1}]")
+    chains.append(pending_chain)
     return chains, f"[k{number}_{len(scene.rings)}]tpad=stop_mode=clone:stop=1"
 
 
@@ -8088,7 +8103,8 @@ NO_TAGS = ("-map_metadata", "-1", "-map_chapters", "-1")
 
 
 def scene_lengths(scenes, width, height, rate, workdir):
-    """Check every scene, and return how long each lasts in the film."""
+    """Check every scene, and return how long each lasts in the film. Sets each
+    clip's `has_sound`, which keeps_sound reads."""
     lengths = []
     for number, scene in enumerate(scenes):
         # A scene lasts its picture's whole frames, which trim keeps, so
@@ -8118,7 +8134,7 @@ def scene_lengths(scenes, width, height, rate, workdir):
     return lengths
 
 
-def film_sound(scenes, lengths, music):
+def place_scenes_and_sound(scenes, lengths, music):
     """Place every scene in the film and plan its sound, and say the plan on
     stderr. Returns (the sound's inputs, its filter chains, the options that map
     and encode it, when each scene begins, the film's length). A film with no
@@ -8166,7 +8182,7 @@ def film_sound(scenes, lengths, music):
         check_music(music, total)
         chains.append(music_graph(music, inputs.count("-i") + 1, total))
         inputs += media_input(music.path)
-        plan_music(music)
+        note_music_plan(music)
     for number, entry in enumerate(effects):
         chains.append(sound_graph(entry, inputs.count("-i") + 1, number, total))
         inputs += media_input(entry["path"])
@@ -8184,6 +8200,8 @@ def film_sound(scenes, lengths, music):
                       f"duration=longest,atrim=duration={total:.6f}[s]")
     elif clip_sound:
         chains.append(f"{sound}atrim=duration={total:.6f}[s]")
+    # A lone music or sound line is mapped as it is: its own chain has cut it to
+    # `total`. So a filter for the whole film's sound needs a step here too.
     audio = (["-map", "[s]" if len(mixed) > 1 or clip_sound else mixed[0],
               *AUDIO_ENCODER] if mixed else [])
     return inputs, chains, audio, starts, total
@@ -8204,7 +8222,7 @@ def make_film(scenes, raw_output, size=None, rate=None, also_read=(), music=None
     """Check every scene, then encode the film and print its path: the
     picture in pieces (film_pieces), then the sound over the joined pieces.
 
-    Everything is checked before ffmpeg is started (scene_lengths, film_sound),
+    Everything is checked before ffmpeg is started (scene_lengths, place_scenes_and_sound),
     so a mistake in the last scene costs nothing. The film is written beside its
     output and moved into place only when it is whole, so a failure leaves
     nothing at -o.
@@ -8227,7 +8245,7 @@ def make_film(scenes, raw_output, size=None, rate=None, also_read=(), music=None
         parts.append(part)
         width, height, rate = film_shape(scenes, size, rate)
         lengths = scene_lengths(scenes, width, height, rate, workdir)
-        inputs, chains, audio, starts, total = film_sound(scenes, lengths, music)
+        inputs, chains, audio, starts, total = place_scenes_and_sound(scenes, lengths, music)
         note(tr("making {output}, {seconds} seconds at {size}", output=output,
                 seconds=f"{total:.3f}", size=f"{width}x{height}"))
         cap = memory_cap()
@@ -8457,7 +8475,7 @@ def cmd_motion(a):
             new_frames, last_new = new_frames + 1, moment
 
     try:
-        seen = read_file_capped(
+        seen = run_on_file_capped(
             ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
              "-ss", f"{start:.6f}", "-t", f"{end - start:.6f}",
              *media_input(a.input),
@@ -8524,7 +8542,7 @@ def grab_frame(path, moment, info, picture, look=None, seek=None):
     if seek is None:
         seek, _ = still_at(path, moment, info)
     try:
-        grab = read_file_capped(
+        grab = run_on_file_capped(
             ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
              "-ss", f"{seek:.6f}",
              *media_input(path), "-frames:v", "1",
@@ -8680,11 +8698,8 @@ def sheet_times(a, info):
         return [i * a.every for i in range(min(count, SHEET_FRAMES + 1))]
     times = []
     for word in a.at.split(","):
-        try:
-            moment = float(word)
-        except ValueError:
-            moment = math.nan
-        if not (moment >= 0 and math.isfinite(moment)):
+        moment = finite_number(word)
+        if moment is None or moment < 0:
             die(tr("{option} takes a number of seconds, not {value}.",
                    option="--at", value=repr(word.strip())))
         if moment > whole + TIME_SLACK:
@@ -8706,7 +8721,7 @@ def grab_frames(path, frames, step, look, labels, workdir):
     select = "+".join(f"gte(t,{at:.6f})*(isnan(prev_t)+lt(prev_t,{at:.6f}))" for at in points)
     own = ",".join(f"{label}:enable='eq(n,{i})'" for i, label in enumerate(labels))
     try:
-        took = read_file_capped(
+        took = run_on_file_capped(
             ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", *media_input(path),
              "-vf", f"select='{select}',{look},{own}", "-fps_mode", "passthrough",
              "-frames:v", str(len(frames)), "-start_number", "0",
@@ -8716,6 +8731,15 @@ def grab_frames(path, frames, step, look, labels, workdir):
         return False
     return took.returncode == 0 and all(
         has_data(workdir / f"pass{i:03d}.png") for i in range(len(frames)))
+
+
+def sheet_stills(path, times, info, stamp):
+    """(still_at's answer for each of `times`, a dict from each frame's own start,
+    rising, to the filter that writes it under the frame). `stamp` is that
+    drawtext filter without its text."""
+    stills = [still_at(path, moment, info) for moment in times]
+    return stills, {begins: f"{stamp}:text='{begins:.3f}'"
+                    for begins in sorted({begins for _, begins in stills})}
 
 
 def cmd_sheet(a):
@@ -8763,26 +8787,22 @@ def cmd_sheet(a):
         # frames as a hundred inputs, it failed under a 6 GB address-space
         # cap (measured 2026-10-16, 1920x1080).
         look = f"{crop}scale={tile}:{tall},pad={tile}:{tall + band}:0:0:black"
+        stills, labels = sheet_stills(a.input, times, info,
+                                      f"drawtext={font}:fontsize={size}:fontcolor=white:"
+                                      f"x=(w-text_w)/2:y={tall}+({band}-text_h)/2")
+        # One read picks each frame by its number, which only a steady file's times give.
         step = frame_on_screen(0, info)[1]
-        stills = [] if info["steady"] else [still_at(a.input, moment, info) for moment in times]
-        # Each frame's own start names it: by number, or as it was looked up.
-        frames = ([frame_on_screen(moment, info)[0] for moment in times] if info["steady"]
-                  else [begins / step for _, begins in stills])
-        labels = {frame: f"drawtext={font}:text='{frame * step:.3f}':"
-                         f"fontsize={size}:fontcolor=white:x=(w-text_w)/2:"
-                         f"y={tall}+({band}-text_h)/2" for frame in sorted(set(frames))}
-        wanted = list(labels)
-        # One read picks each by its time, which only a steady file's number gives.
-        in_one = (info["steady"] and wanted[-1] < SHEET_READ_MOST * len(wanted)
-                  and grab_frames(a.input, wanted, step, look, labels.values(), workdir))
-        for i, (moment, frame) in enumerate(zip(times, frames, strict=True)):
+        numbers = [round(begins / step) for begins in labels] if info["steady"] else []
+        in_one = (numbers and numbers[-1] < SHEET_READ_MOST * len(numbers)
+                  and grab_frames(a.input, numbers, step, look, labels.values(), workdir))
+        starts = list(labels)
+        for i, (moment, (seek, begins)) in enumerate(zip(times, stills, strict=True)):
             picture = workdir / f"{i:03d}.png"
             if in_one:
                 # A copy: --at may ask for one frame twice.
-                shutil.copyfile(workdir / f"pass{wanted.index(frame):03d}.png", picture)
+                shutil.copyfile(workdir / f"pass{starts.index(begins):03d}.png", picture)
             else:
-                grab_frame(a.input, moment, info, picture, f"{look},{labels[frame]}",
-                           stills[i][0] if stills else None)
+                grab_frame(a.input, moment, info, picture, f"{look},{labels[begins]}", seek)
         try:
             made = subprocess.run(  # noqa: PLW1510 - a failure is handled below
                 ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",

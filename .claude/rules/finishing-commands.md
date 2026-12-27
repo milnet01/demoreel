@@ -131,7 +131,7 @@ stop agreeing.
   closes. Do not go back to reading `showinfo`, or a first match.
 - **A run of a file someone else made goes through `run_capped`.** It reads both
   pipes as they fill and keeps the last `OUTPUT_KEPT` bytes of each, and
-  `read_file_capped` adds `memory_cap`. ffmpeg's log reached 300 MB in Python's
+  `run_on_file_capped` adds `memory_cap`. ffmpeg's log reached 300 MB in Python's
   memory on the old read, and a file can make it say more.
 - **A file someone else made is read through `media_input` or `probe_input`.**
   They give its absolute path, so its name is no protocol or option, under a
