@@ -1375,6 +1375,8 @@ Four requirements follow, and they are requirements rather than preferences:
 - **Never asks you anything.** No prompts, no dialogs, no "pick a window" step.
   A session runs it, waits, and gets a file. Anything needing a human click is a
   design error here — that is exactly what made the existing tools unusable.
+  Filming your real screen, once that is built, is the one exception: the
+  desktop may ask your permission first.
 
 It also cleans up after every run, including failures. A leftover private screen
 holds its slot and slowly spoils the pool for later sessions.
@@ -1387,14 +1389,14 @@ any video and not only its own recordings, and 2.0.0 is that editor.
 [Finishing a recording](#finishing-a-recording).
 
 A feature is built only when it is on the roadmap. Every editing feature works
-from a command or a script as well as in the window, so an AI can do whatever a
-person can.
+from a command or a script, so an AI can do whatever a person can. By 2.0.0
+each works in the window too.
 
 These limits stay, whatever is added:
 
-- **It never films your real screen, your webcam or your microphone unless you
-  ask for that one by name, in that run.** A recording is of one app on a
-  private display, and that stays the default. The window will say plainly that
+- **It never films your real screen or a window on it, your webcam or your
+  microphone unless you ask for that one by name, in that run.** A recording is
+  of one app on a private display, and that stays the default. The window will say plainly that
   the real screen is about to be filmed. None of the three is built yet.
 - **It never cuts anything out of a film on its own.** It may look for cuts and
   suggest them. A cut is made only when you accept it, or when your command or
@@ -1405,8 +1407,9 @@ These limits stay, whatever is added:
 - **No settings file changes what a command does.** Options go on the command
   line. An `edit` script describes one film, and a `--steps` file lists scripted
   steps. A saved project will describe one film too. None of them holds settings
-  for demoreel, and none is read unless you name it. The window may come to
-  remember what you choose in it, such as a keyboard shortcut, and no command
+  for demoreel, and none is read unless you name it. The window may offer back a
+  project's unsaved work after a crash, and opens it only if you say yes. It may
+  also come to remember what you choose in it, such as a keyboard shortcut, and no command
   will read that. The one planned exception is your yes to a usage log, which is
   off until you turn it on.
 - **No per-app profiles.** demoreel knows nothing about any one app; you pass

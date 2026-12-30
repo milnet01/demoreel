@@ -71,17 +71,16 @@ Any change that breaks one of these is wrong, even if it makes the tool simpler:
   through its own `-displayfd`, and `cage` picks its own Wayland socket name,
   which demoreel reads back from the environment `cage` gives its child. Never
   pass either one a name or number chosen in advance. The display number is
-  only half of it: every
-  file a run writes under the state directory is keyed off `--name`, which
-  defaults to `default`. A run holds an `flock` on `<name>.lock` for its whole
-  life (`claim_name`), and that lock — not the state file — is the duplicate
-  check. Checking the state file and writing it later let two runs started
+  only half of it: every file a recording writes under the state directory is
+  keyed off `--name`, which defaults to `default`. A `shot` and the finishing
+  commands take no name; what they write there goes in a uniquely named folder.
+  A recording holds an `flock` on `<name>.lock` for its whole life (`claim_name`), and that lock — not the state file — is the duplicate check. Checking the state file and writing it later let two runs started
   together both record, one of them unreachable by `demoreel stop`
   (DEMO-0011). Never replace the lock with a check on the state file, never
   unlink the lock file, and never collapse the per-name paths to a fixed
   filename.
-- **Non-interactive.** No prompts, no portal dialogs, no "pick a window" step.
-  Needing a human click is what made Kooha and OBS unusable here. The one
+- **Non-interactive.** No command prompts, opens a portal dialog or has a "pick a
+  window" step. Only the window may ask the person at it. Needing a human click is what made Kooha and OBS unusable here. The one
   exception is recording the user's own screen, once that is built: the desktop
   may ask for permission first.
 - **Cleanup on every exit path, including failure.** A leaked `Xvfb` holds its
@@ -98,23 +97,23 @@ adding a feature: a change that breaks one of them is out of scope.
 - **Every editing feature works without the window**, from a command or a
   script, so an AI can do all a person can.
 - **The editor waits for its spec.** Nothing of its timeline, project file or
-  plug-in system is built before DEMO-0142's spec is accepted. New effects for
-  an `edit` script do not wait for it.
+  plug-in system is built before DEMO-0142's spec is accepted.
 - **The real screen, a webcam and a microphone are each recorded only when the
-  caller names that one in that run.** Never make one a default, a fallback for
-  a failed recording, or something another option turns on.
+  caller names that one in that run.** A window on the real screen counts
+  as the real screen. Never make one a default, a choice remembered from last
+  time, a fallback for a failed recording, or something another option turns on.
 
 **Do not report or reason about the line count.** Judge a change by the limits
 above, and say nothing about length.
 
 **Sound is in scope, and only ever by the caller's choice.** An app's own
-sound goes into a video only with `--audio`, and no recorded app's sound
-reaches the user's speakers: `docs/specs/DEMO-0106-app-sound.md` is the
-contract. A clip's sound kept through the finishing commands, and music under
-a film, are `docs/specs/DEMO-0177-film-music.md`.
+sound goes into a video only with `--audio`, and a recorded app plays to a
+private output, not the user's speakers, wherever one can be made:
+`docs/specs/DEMO-0106-app-sound.md` is the contract. A clip's sound kept
+through the finishing commands, and music under a film, are `docs/specs/DEMO-0177-film-music.md`.
 
-**There are two display backends and there is not a third.** `Xvfb` has no DRI,
-so a GPU app records black on it, and no flag changes that. That is what `--gpu`
+**There are two private display backends and there is not a third.** `Xvfb` has
+no DRI, so a GPU app records black on it, and no flag changes that. That is what `--gpu`
 exists for, and `Xvfb` remains the default.
 
 
