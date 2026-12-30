@@ -13,12 +13,15 @@
 # ./ci.sh --finishing runs only the checks for the finishing commands (edit,
 # trim, caption, join, card, motion, poster, thumbnail, sheet), which need no display and take
 # seconds. The full gate runs the same checks, from the same function.
+# ./ci.sh --finishing fin_s60 runs only the finishing check named fin_s60.
 #
 # ./ci.sh --release-chain runs only the checks of tab completion and the release
 # chain, against stand-ins and scratch repositories. The full gate runs them too.
 #
 # ./ci.sh --perf measures what each command costs against docs/perf-baseline.tsv,
 # by hand before a release. The gate does not run it.
+#
+# ./ci.sh --obs-check checks each published OBS target and counts it in the queue.
 set -euo pipefail
 cd "$(dirname "$0")"
 # Where this script is, from here: a relative $0 such as demoreel/ci.sh names
@@ -1409,6 +1412,8 @@ fi
 # full gate does not run it.
 if [ "${1:-}" = "--obs-check" ]; then
     command -v podman >/dev/null || { echo "podman is not installed" >&2; exit 1; }
+    targets=$(awk '$1 !~ /^(#|$)/' packaging/obs/targets)
+    tasks "$(grep -c . <<<"$targets" || true)"
     v=$(tool_version)
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
@@ -1424,13 +1429,18 @@ if [ "${1:-}" = "--obs-check" ]; then
     base=https://download.opensuse.org/repositories/${project//:/:/}
     pids=() names=() failed=0
     while read -r name _path image manager rc text; do
-        case $name in ''|'#'*) continue ;; esac
-        podman run --rm --pull=newer -v "$work:/w:z,ro" \
-            -e OBS_TARGET="$name" -e OBS_URL="$base/$name" -e OBS_PROJECT="$project" \
-            -e EXPECT_RC="$rc" -e EXPECT_TEXT="$text" \
-            "$image" bash /w/test.sh "$manager" obs "$v" > "$work/$name.log" 2>&1 &
+        [ -n "$name" ] || continue
+        (
+            status=0
+            podman run --rm --pull=newer -v "$work:/w:z,ro" \
+                -e OBS_TARGET="$name" -e OBS_URL="$base/$name" -e OBS_PROJECT="$project" \
+                -e EXPECT_RC="$rc" -e EXPECT_TEXT="$text" \
+                "$image" bash /w/test.sh "$manager" obs "$v" || status=$?
+            tasks +1
+            exit "$status"
+        ) > "$work/$name.log" 2>&1 &
         pids+=($!) names+=("$name")
-    done < packaging/obs/targets
+    done <<<"$targets"
     for i in "${!pids[@]}"; do
         if wait "${pids[$i]}"; then
             tail -1 "$work/${names[$i]}.log"
@@ -1992,7 +2002,7 @@ stop_children() {
 # line or the words at fault, or at the least it is none of the failures in
 # expect_refused, so "refused" is not a command that fails whatever it is given.
 finishing_checks() {
-    local DR="$PWD/demoreel" ft="$tmp/fin" fo fe rc
+    local selected=${1:-} DR="$PWD/demoreel" ft="$tmp/fin" fo fe rc
     mkdir -p "$ft/log" "$ft/out" "$ft/shim"
     fo="$ft/log/stdout"; fe="$ft/log/stderr"
     local REAL_FFMPEG; REAL_FFMPEG=$(command -v ffmpeg)
@@ -2261,7 +2271,11 @@ finishing_checks() {
     # the rest of the machine keeps its share, and its output is printed in
     # the list's order once all are done.
     fin_names=(); fin_funcs=()
-    fin_step() { fin_names+=("$1"); fin_funcs+=("$2"); }
+    fin_step() {
+        if [ -z "$selected" ] || [ "$2" = "$selected" ]; then
+            fin_names+=("$1"); fin_funcs+=("$2")
+        fi
+    }
     fin_one() {  # index: run one check in a fresh copy of the inputs
         local w="$tmp/fin-steps/$1" t0=${EPOCHREALTIME/./}
         mkdir -p "$w"
@@ -2294,7 +2308,7 @@ finishing_checks() {
         kill -KILL -- "-$1" 2>/dev/null || true
     }
     fin_run() {
-        local i jobs=${FIN_JOBS:-$(( $(nproc) < 4 ? $(nproc) : 4 ))}
+        local i timing_suffix='' jobs=${FIN_JOBS:-$(( $(nproc) < 4 ? $(nproc) : 4 ))}
         case $jobs in
             '' | *[!0-9]* | 0)
                 echo "FIN_JOBS is how many checks run at once, a whole number above 0, not '$jobs'" >&2
@@ -2309,7 +2323,10 @@ finishing_checks() {
         esac
         mkdir -p "$tmp/fin-steps"
         # The checks' own times overlap, so the batch is timed as a step too.
-        step "finishing: the checks below, run side by side"
+        if [ -z "$selected" ]; then
+            step "finishing: the checks below, run side by side"
+            timing_suffix=', beside the others'
+        fi
         for i in "${!fin_funcs[@]}"; do
             while [ "$(jobs -rp | wc -l)" -ge "$jobs" ]; do wait -n || true; done
             # Job control for this launch alone: the worker leads a process group
@@ -2327,8 +2344,8 @@ finishing_checks() {
         for i in "${!fin_funcs[@]}"; do
             printf '\n=== %s ===\n' "${fin_names[$i]}"
             cat "$tmp/fin-steps/$i.log"
-            printf 'took %ss, beside the others: %s\n' \
-                "$(cat "$tmp/fin-steps/$i.time" 2>/dev/null)" "${fin_names[$i]}"
+            printf 'took %ss%s: %s\n' \
+                "$(cat "$tmp/fin-steps/$i.time" 2>/dev/null)" "$timing_suffix" "${fin_names[$i]}"
             # The line ./ci.sh --summary looks for: every step is printed,
             # so the last header is not the step that failed.
             [ "$(cat "$tmp/fin-steps/$i.rc" 2>/dev/null)" = 0 ] \
@@ -2359,7 +2376,11 @@ finishing_checks() {
     echo "an empty or wordy measurement fails its check, and real numbers still compare"
     }
     # ---- the pieces every check works from --------------------------------
-    step "finishing: inputs are generated, not recorded"
+    # -nostdin: ffmpeg 6.1 reads keys from whatever stdin it has, so a q shortens
+    # an input and a list on stdin loses letters (measured). 9.0 does not.
+    ff() { ffmpeg -nostdin -v error -y "$@"; }
+    x264=(-c:v libx264 -pix_fmt yuv420p -movflags +faststart)
+    fin_inputs() {
     # A: 6 s, 320x240, 10/s, a different hue each second, a bar that moves so
     # no two frames match, and a sound track, which a film made from it keeps.
     # C: moving 0-3 s, still 3-5, moving 5-7, still 7-9, so the stills start and
@@ -2549,10 +2570,6 @@ def main(argv):
 
 main(sys.argv[1:])
 FINPY
-    # -nostdin: ffmpeg 6.1 reads keys from whatever stdin it has, so a q shortens
-    # an input and a list on stdin loses letters (measured). 9.0 does not.
-    ff() { ffmpeg -nostdin -v error -y "$@"; }
-    x264=(-c:v libx264 -pix_fmt yuv420p -movflags +faststart)
     ff -f lavfi -i "testsrc2=s=320x240:r=10:d=6" -f lavfi -i "sine=d=6" \
        -f lavfi -i "color=c=white:s=16x240:r=10:d=6" \
        -filter_complex "[0:v]hue=h='floor(t)*60'[b];[b][2:v]overlay=x='mod(n*5,300)':y=0,format=yuv420p[v]" \
@@ -2622,6 +2639,18 @@ exec "$REAL_FFMPEG" "$@"
 SHIM
     chmod +x "$ft/shim/ffmpeg"
     echo "inputs made: A (6 s, sound), C (stills at 3-5 and 7-9), B, W, T, S, pictures"
+    }
+    if [ -z "$selected" ]; then
+        step "finishing: inputs are generated, not recorded"
+        fin_inputs
+    else
+        # Wait on a job group so a signal to the gate alone also ends fixture generation.
+        set -m
+        fin_inputs </dev/null &
+        local inputs_pid=$!
+        set +m
+        wait "$inputs_pid"
+    fi
 
     # ---- trim -------------------------------------------------------------
     fin_s1() {
@@ -8020,7 +8049,14 @@ chain_obs_checks() {
     [ ! -s "$stub/calls" ] || { echo "FAIL: osc was called anyway:" >&2; cat "$stub/calls" >&2; exit 1; }
 
     step "--obs-check tests the project obs-env.sh names"
-    out=$(cd "$repo" && OBS_PROJECT=home:someone:trial ./ci.sh --obs-check 2>&1) || {
+    mkdir "$stub/queue"
+    cat > "$stub/queue/quiet-machine" <<'QUEUE'
+#!/bin/sh
+[ "$1" = tasks ] && printf '%s\n' "$2" >> "$OSC_STUB/tasks"
+QUEUE
+    chmod +x "$stub/queue/quiet-machine"
+    out=$(cd "$repo" && env -u DEMOREEL_GATE_COUNTED PATH="$stub/queue:$PATH" \
+        OBS_PROJECT=home:someone:trial ./ci.sh --obs-check 2>&1) || {
         echo "FAIL: --obs-check did not run against the stand-ins:" >&2; echo "$out" >&2; exit 1; }
     local url=https://download.opensuse.org/repositories/home:/someone:/trial/
     [ "$(grep -cF -- "OBS_URL=$url" "$stub/podman")" = "$(wc -l <<<"$targets_all")" ] \
@@ -8029,6 +8065,13 @@ chain_obs_checks() {
         head -1 "$stub/podman" >&2; exit 1; }
     ! grep -nE 'home[:_]milnet' "$stub/test.sh" >&2 || {
         echo "FAIL: the containers' script names a project of its own" >&2; exit 1; }
+    local total queue expected target
+    total=$(wc -l <<<"$targets_all")
+    queue=$(cat "$stub/tasks" 2>/dev/null || true)
+    expected=$({ echo "$total"; for target in $targets_all; do echo +1; done; })
+    [ "$queue" = "$expected" ] || {
+        echo "FAIL: --obs-check should report $total tasks and $total completions; got: ${queue:-<nothing>}" >&2
+        exit 1; }
     echo "every container was pointed at home:someone:trial"
 }
 
@@ -8678,14 +8721,36 @@ if [ "${1:-}" = "--release-chain" ]; then
 fi
 
 if $FINISHING_ONLY; then
+    if [ "$#" -gt 2 ]; then
+        echo "usage: ./ci.sh --finishing [name]" >&2
+        exit 2
+    fi
+    if [ "$#" = 2 ]; then
+        # Read the same registrations fin_step uses, before making any fixtures.
+        fin_candidates=$(sed -nE 's/^    fin_step ".*" (fin_[a-z0-9_]+)$/\1/p' "$gate_self")
+        if [[ ! $2 =~ ^fin_[a-z0-9_]+$ ]] || ! grep -qxF -- "$2" <<<"$fin_candidates"; then
+            printf 'Unknown finishing check %q. Closest names:\n' "$2" >&2
+            python3 -c 'import difflib, sys
+for name in difflib.get_close_matches(sys.argv[1], sys.stdin.read().splitlines(), cutoff=0):
+    print("  " + name)' "$2" <<<"$fin_candidates" >&2
+            exit 2
+        fi
+    fi
     for prog in ffmpeg ffprobe python3; do
         command -v "$prog" >/dev/null || { echo "missing: $prog" >&2; exit 1; }
     done
     tmp=$(mktemp -d)
     trap 'stop_children; rm -rf "$tmp"' EXIT
-    gate_total=$(sed -n '/^finishing_checks()/,/^}/p' "$gate_self" | tasks_in)
+    if [ "$#" = 2 ]; then
+        trap 'exit 129' HUP
+        trap 'exit 130' INT
+        trap 'exit 143' TERM
+        gate_total=1
+    else
+        gate_total=$(sed -n '/^finishing_checks()/,/^}/p' "$gate_self" | tasks_in)
+    fi
     tasks "$gate_total"
-    finishing_checks
+    finishing_checks "${2:-}"
     gate_finish 'finishing checks passed'
     exit 0
 fi
@@ -15551,6 +15616,23 @@ echo "--option-places found --region in every place, and --not-an-option in none
 finishing_checks
 
 step "a gate stopped by a signal leaves no finishing check running"
+fin_mode_failed=0
+rc=0; out=$("$gate_self" --finishing fin_s60 2>"$tmp/mode.err") || rc=$?
+fin_ran=$(sed -n '/^=== finishing:/d; /^=== finishing checks passed ===$/d; s/^=== \(.*\) ===$/\1/p' <<<"$out")
+if [ "$rc" != 0 ] || [ "$fin_ran" != "edit refuses a bad push or zoom" ] \
+        || ! grep -qF 'bad push and zoom lines were each refused' <<<"$out"; then
+    echo "FAIL: --finishing fin_s60 should run only the push and zoom check; exit $rc, checks: ${fin_ran:-<none>}" >&2
+    cat "$tmp/mode.err" >&2
+    fin_mode_failed=1
+fi
+rc=0; out=$("$gate_self" --finishing fin_s60x 2>"$tmp/mode.err") || rc=$?
+if [ "$rc" != 2 ] || [ -n "$out" ] || ! grep -qxF '  fin_s60' "$tmp/mode.err"; then
+    echo "FAIL: --finishing fin_s60x should exit 2, print no step and suggest fin_s60; exit $rc" >&2
+    cat "$tmp/mode.err" >&2
+    fin_mode_failed=1
+fi
+[ "$fin_mode_failed" = 0 ] || exit 1
+
 # DEMO-0094. Workers, and the demoreel and ffmpeg under them, went on working
 # after a TERM to the gate alone, while its teardown removed their files. Every
 # process of that nested gate has this TMPDIR, so nothing else is counted.

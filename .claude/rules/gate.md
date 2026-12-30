@@ -10,6 +10,13 @@ paths:
 ---
 # The gate: other modes and the packages
 
+`./ci.sh --finishing fin_s60` makes the shared inputs and runs the one
+finishing check named `fin_s60`. Use a function name from the `fin_step`
+registrations in `ci.sh`. An unknown name exits 2 and suggests close names.
+
+`./ci.sh --obs-check` checks the published OBS repositories and reports one
+queue task for each target in `packaging/obs/targets`.
+
 `./ci.sh --option-places OPTION COMMAND...` lists every file that must name an
 option of those commands, each present or missing.
 
