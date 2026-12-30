@@ -10692,6 +10692,21 @@ else
         cat "$tmp/gpucur.err" >&2
         echo "record --gpu --cursor failed without saying why" >&2; exit 1; }
     echo "record --gpu refuses --cursor"
+    # DEMO-0550. Xwayland stopped acting on a Shift or Ctrl that xdotool presses,
+    # so typed capitals came out small and Ctrl+A came out as "a". The terminal
+    # writes down the bytes it is sent. Every character on the keyboard, because
+    # some stand on two keys and only one of them needs Shift.
+    gpu_typed=$(printf '%b' "$(printf '\\%03o' $(seq 33 126))")
+    # shellcheck disable=SC2016  # the app's own shell reads these
+    gpu_run "$tmp/gpukeys.err" ./demoreel shot --gpu -o "$tmp/gpukeys.png" \
+        -a 'wait 1' -a "type $gpu_typed" -a 'key ctrl+a shift+Tab b' -a 'hold shift+c 0.05' \
+        -a 'type d' -a 'wait 1' -- xterm -e sh -c 'stty raw -echo; exec cat >"$1"' sh "$tmp/gpukeys.txt" \
+        >/dev/null || { cat "$tmp/gpukeys.err" >&2; exit 1; }
+    printf '%s\001\033[ZbCd' "$gpu_typed" >"$tmp/gpukeys.want"
+    cmp "$tmp/gpukeys.want" "$tmp/gpukeys.txt" || {
+        echo "keys pressed on --gpu did not arrive as pressed. Wanted, then got:" >&2
+        cat -v "$tmp/gpukeys.want" >&2; echo >&2; cat -v "$tmp/gpukeys.txt" >&2; exit 1; }
+    echo "every character, and Ctrl, Shift and a held Shift, arrive on --gpu as pressed"
     # DEMO-0390. From cron or SSH there is no XDG_RUNTIME_DIR. demoreel finds
     # logind's folder for its own files, and cage and wf-recorder must be told
     # it too: without it wlroots has nowhere to make its socket.

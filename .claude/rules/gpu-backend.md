@@ -45,6 +45,11 @@ are load-bearing and none is obvious:
 - **`record --gpu` refuses `--cursor`.** `wf-recorder` has no pointer option,
   and with the pointer moved over the app none of a recording's 39 frames
   showed it.
+- **A step's modifiers are set on the display, not only pressed.** Xwayland
+  26.1.0 ignores what a modifier key does (`ignoreXkbActionsBehaviors` in its
+  source), so `xdotool type aBc!` arrived as `abc1` and Ctrl+S as `s`
+  (measured 2026-12-31, DEMO-0550). Every key a step presses with `--gpu` goes
+  through `modifiers_set`. An older Xwayland is not harmed by it.
 - **Only the recording moves to the compositor.** `--settle`, the blank check
   and `demoreel shot` still read the X side with `x11grab`. A stale-by-a-moment
   picture answers "is anything drawn?" correctly, and one still frame shows no

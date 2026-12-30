@@ -1609,7 +1609,109 @@ def read_steps(path):
             if line.strip() and not line.lstrip().startswith("#")]
 
 
-def run_action(spec, env):
+# Run in a process of its own, as ARROW_POINTER is. Prints the modifiers (Shift,
+# Ctrl and so on, as one X mask) that each key or each character on stdin needs.
+# It takes the first place a keysym is found in, key by key, as xdotool does.
+KEY_MODIFIERS = """
+import ctypes, sys
+x = ctypes.CDLL("libX11.so.6")
+x.XOpenDisplay.restype = ctypes.c_void_p
+x.XOpenDisplay.argtypes = [ctypes.c_char_p]
+x.XDisplayKeycodes.argtypes = [ctypes.c_void_p] + 2 * [ctypes.POINTER(ctypes.c_int)]
+x.XkbKeycodeToKeysym.restype = ctypes.c_ulong
+x.XkbKeycodeToKeysym.argtypes = [ctypes.c_void_p, ctypes.c_uint8, ctypes.c_int, ctypes.c_int]
+x.XkbKeysymToModifiers.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+x.XStringToKeysym.restype = ctypes.c_ulong
+x.XStringToKeysym.argtypes = [ctypes.c_char_p]
+display = x.XOpenDisplay(None)
+if not display:
+    sys.exit(1)
+first, last = ctypes.c_int(), ctypes.c_int()
+x.XDisplayKeycodes(display, first, last)
+shift = 1
+third = x.XkbKeysymToModifiers(display, x.XStringToKeysym(b"ISO_Level3_Shift"))
+needs = {}
+for code in range(first.value, last.value + 1):
+    for level, mask in enumerate((0, shift, third, shift | third)):
+        needs.setdefault(x.XkbKeycodeToKeysym(display, code, 0, level), mask)
+if sys.argv[1] == "keys":
+    # The short names xdotool gives the modifiers.
+    short = {"alt": "Alt_L", "ctrl": "Control_L", "control": "Control_L",
+             "meta": "Meta_L", "super": "Super_L", "shift": "Shift_L"}
+    held = 0
+    for name in sys.stdin.read().split("+"):
+        keysym = x.XStringToKeysym(short.get(name.lower(), name).encode())
+        held |= x.XkbKeysymToModifiers(display, keysym) or needs.get(keysym, 0)
+    print(held)
+else:
+    text = sys.stdin.buffer.read().decode("utf-8", "surrogateescape")
+    # A keysym is the character's own number in Latin-1, and from 0x1000000 on
+    # past it.
+    print(*(needs.get(ord(c) if ord(c) < 0x100 else 0x1000000 + ord(c), 0) for c in text))
+"""
+# Sets the display's modifiers to the mask it is given.
+SET_MODIFIERS = """
+import ctypes, sys
+x = ctypes.CDLL("libX11.so.6")
+x.XOpenDisplay.restype = ctypes.c_void_p
+x.XOpenDisplay.argtypes = [ctypes.c_char_p]
+x.XkbLockModifiers.argtypes = [ctypes.c_void_p] + 3 * [ctypes.c_uint]
+x.XCloseDisplay.argtypes = [ctypes.c_void_p]
+display = x.XOpenDisplay(None)
+if not display:
+    sys.exit(1)
+x.XkbLockModifiers(display, 0x100, 0xFF, int(sys.argv[1]))  # XkbUseCoreKbd
+x.XCloseDisplay(display)
+"""
+
+
+def x_helper(env, script, argument, stdin_text=""):
+    """What one of the scripts above printed, or None if it failed. A display
+    that has gone is left for the step's own xdotool call to report."""
+    with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+        done = subprocess.run([sys.executable, "-I", "-S", "-c", script, argument],
+                              env=env, input=stdin_text.encode("utf-8", "surrogateescape"),
+                              capture_output=True, timeout=CALL_TIMEOUT, check=False,
+                              start_new_session=True)
+        if done.returncode == 0:
+            return done.stdout.decode()
+    return None
+
+
+@contextlib.contextmanager
+def modifiers_set(env, mask):
+    """Hold the modifiers in `mask` on for the keys pressed inside, as --gpu
+    needs. Xwayland leaves modifiers to its compositor, and a recent one no
+    longer lets a Shift or Ctrl that xdotool presses change the key pressed
+    after it: "aBc!" was typed as "abc1", and Ctrl+S as "s" (DEMO-0550)."""
+    if not mask:
+        yield
+        return
+    x_helper(env, SET_MODIFIERS, str(mask))
+    try:
+        yield
+    finally:
+        if not _display_gone.is_set():
+            x_helper(env, SET_MODIFIERS, "0")
+
+
+def key_modifiers(env, combination):
+    """The modifiers a key step's one combination, such as ctrl+s, needs."""
+    return int(x_helper(env, KEY_MODIFIERS, "keys", combination) or 0)
+
+
+def typed_runs(env, text):
+    """`text` in pieces whose characters all need the same modifiers, each as
+    (modifiers, piece)."""
+    masks = (x_helper(env, KEY_MODIFIERS, "text", text) or "").split()
+    # Bytes that are not UTF-8 may be read as fewer characters: type it whole.
+    if len(masks) != len(text):
+        return [(0, text)]
+    return [(int(mask), "".join(char for _, char in run)) for mask, run in
+            itertools.groupby(zip(masks, text, strict=True), key=lambda pair: pair[0])]
+
+
+def run_action(spec, env, gpu=False):
     """One scripted step: wait / move / click / type / key / hold / drag."""
     step = parse_step(spec)
     if step is None:
@@ -1683,17 +1785,24 @@ def run_action(spec, env):
         # process list, readable by any other local user, for as long as the
         # typing lasts, and at this pace that is seconds. A demo that types
         # into a login form is the obvious thing to script.
-        act("type", "--delay", str(TYPE_DELAY_MS), "--file", "-", stdin_text=v["text"])
+        for mask, text in typed_runs(env, v["text"]) if gpu else [(0, v["text"])]:
+            with modifiers_set(env, mask):
+                act("type", "--delay", str(TYPE_DELAY_MS), "--file", "-", stdin_text=text)
+    elif verb == "key" and gpu:
+        for keys in v["keys"]:
+            with modifiers_set(env, key_modifiers(env, keys)):
+                act("key", keys)
     elif verb == "key":
         act("key", *v["keys"])
     elif verb == "hold":
         # The keyup runs however the hold ends -- time up, a stop, an error --
         # or the key stays down on the display for the rest of the run.
-        act("keydown", v["key"])
-        try:
-            _stop.wait(v["seconds"])
-        finally:
-            release("keyup", v["key"])
+        with modifiers_set(env, key_modifiers(env, v["key"]) if gpu else 0):
+            act("keydown", v["key"])
+            try:
+                _stop.wait(v["seconds"])
+            finally:
+                release("keyup", v["key"])
     elif verb == "drag":
         move_to(*v["from"])
         # The button comes up however the drag ends, as a held key does.
@@ -3583,7 +3692,7 @@ def run_countdown(a, env, app, window, display, recorder, width, height,
         verb = action.split(None, 1)[:1]
         emit("step", number=number, text="type" if verb == ["type"] else action,
              at=round(time.monotonic() - started, 3))
-        run_action(action, env)
+        run_action(action, env, a.gpu)
 
     # Counted from when the steps finish, or with no steps from the first
     # frame, which `started` is (DEMO-0169).
@@ -4054,7 +4163,7 @@ def cmd_shot(a):
         window = place_window(env, app, a, width, height, picture=True)
         settle(a, env, display, width, height, picture=True)
         for action in a.action:
-            run_action(action, env)
+            run_action(action, env, a.gpu)
         if window is not None:
             moved = app_window_off_frame(env, window, width, height)
             if moved:
