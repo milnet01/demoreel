@@ -40,8 +40,8 @@ makes exactly the film it makes today.
 
 - **A window, rounded corners and a soft shadow, over a background**, as the
   Slipcase trailer had (ROADMAP DEMO-0183, 2026-10-10).
-- **The window is on README § What it will never do's list** (DEMO-0182,
-  gated 2026-10-11): *"show a clip in a smaller window, with rounded corners
+- **The window was on README § What it will never do's list** (DEMO-0182,
+  gated 2026-10-11), until DEMO-0141 lifted the editing limits: *"show a clip in a smaller window, with rounded corners
   and a soft shadow"*, and *"No clip is laid over another picture, except one
   clip's window over its background."*
 - **This item gets its own spec, and DEMO-0178 and DEMO-0184 build under it

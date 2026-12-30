@@ -39,7 +39,8 @@ exactly the film it makes today.
 - **Lines that slide up and fade in with ease-out, staggered line by line,
   several per card, each with its own colour, size and font; the caller
   supplies every line** (ROADMAP DEMO-0153, 2026-10-10).
-- **README § What it will never do lists** *"put text on or between scenes,
+- **README § What it will never do listed**, until DEMO-0141 lifted the editing
+  limits, *"put text on or between scenes,
   in one line or several, styled as the script says, standing still or
   sliding and fading in"* (DEMO-0182, gated 2026-10-11).
 - **This item gets its own spec** (the user, 2026-10-11).

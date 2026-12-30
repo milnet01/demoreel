@@ -356,7 +356,7 @@ by a plain colour under each name, INV-9 by dropping a gradient's `seed`, INV-10
 | INV-12 | ci.sh "edit refuses a background it has no name for" |
 | INV-13 | every existing finishing step |
 | No new program | **nothing** automatic; code review. README § Finishing a recording promises it |
-| A ring is never automatic | **nothing** automatic; README § What it will never do, and code review |
+| A ring is never automatic | **nothing** automatic; code review |
 | A ring's stream ends at its half second | **nothing** automatic; code review. With no `trim` the picture is the same, since the fade has left the ring transparent (measured on ffmpeg 9.0.2, 2026-11-02) |
 | New messages go through `tr` at run time | ci.sh "translation: nothing translated at import time" (DEMO-0060 INV-15), and "translation: the template matches the source", refreshed with `./ci.sh --pot` |
 
