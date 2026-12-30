@@ -1396,8 +1396,9 @@ These limits stay, whatever is added:
 
 - **It never films your real screen or a window on it, your webcam or your
   microphone unless you ask for that one by name, in that run.** A recording is
-  of one app on a private display, and that stays the default. The window will say plainly that
-  the real screen is about to be filmed. None of the three is built yet.
+  of one app on a private display, and that stays the default. The window will
+  say plainly that the real screen is about to be filmed. In the window, each
+  recording is a run of its own. None of the three is built yet.
 - **It never cuts anything out of a film on its own.** It may look for cuts and
   suggest them. A cut is made only when you accept it, or when your command or
   script asks for it.
@@ -1409,9 +1410,10 @@ These limits stay, whatever is added:
   steps. A saved project will describe one film too. None of them holds settings
   for demoreel, and none is read unless you name it. The window may offer back a
   project's unsaved work after a crash, and opens it only if you say yes. It may
-  also come to remember what you choose in it, such as a keyboard shortcut, and no command
-  will read that. The one planned exception is your yes to a usage log, which is
-  off until you turn it on.
+  also come to remember what you choose in it, such as a keyboard shortcut, but
+  never a choice to film your real screen, webcam or microphone. No command will
+  read what it remembers. The one planned exception is your yes to a usage log,
+  which is off until you turn it on.
 - **No per-app profiles.** demoreel knows nothing about any one app; you pass
   the command to run.
 - **No third kind of private screen.** The ordinary one covers ordinary apps and
