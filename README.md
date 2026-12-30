@@ -1372,11 +1372,12 @@ Four requirements follow, and they are requirements rather than preferences:
   the compositor picks it, and demoreel reads back the name it picked.
   Everything a recording writes is keyed to its name, so simultaneous
   recordings need different `-n` values.
-- **Never asks you anything.** No prompts, no dialogs, no "pick a window" step.
-  A session runs it, waits, and gets a file. Anything needing a human click is a
-  design error here — that is exactly what made the existing tools unusable.
-  Filming your real screen, once that is built, is the one exception: the
-  desktop may ask your permission first.
+- **Never asks you anything.** No command prompts, opens a dialog or has a "pick
+  a window" step. Only the window may ask the person at it. A session runs it,
+  waits, and gets a file. Anything needing a human click is a design error here
+  — that is exactly what made the existing tools unusable. Filming your real
+  screen, once that is built, is the one exception: the desktop may ask your
+  permission first.
 
 It also cleans up after every run, including failures. A leftover private screen
 holds its slot and slowly spoils the pool for later sessions.
@@ -1395,10 +1396,12 @@ each works in the window too.
 These limits stay, whatever is added:
 
 - **It never films your real screen or a window on it, your webcam or your
-  microphone unless you ask for that one by name, in that run.** A recording is
-  of one app on a private display, and that stays the default. The window will
-  say plainly that the real screen is about to be filmed. In the window, each
-  recording is a run of its own. None of the three is built yet.
+  microphone unless you ask for that one by name, in that run.** In the window,
+  that means choosing it again for each recording. A recording is of one app on
+  a private display, and that stays the default. The window will say plainly
+  that the real screen is about to be filmed. Filming the screen does not record
+  the computer's sound: that needs asking for by name too, and `--audio` is only
+  ever the recorded app's own. None of the three is built yet.
 - **It never cuts anything out of a film on its own.** It may look for cuts and
   suggest them. A cut is made only when you accept it, or when your command or
   script asks for it.

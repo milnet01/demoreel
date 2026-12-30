@@ -101,19 +101,20 @@ adding a feature: a change that breaks one of them is out of scope.
 - **The editor waits for its spec.** Nothing of its timeline, project file or
   plug-in system is built before DEMO-0142's spec is accepted.
 - **The real screen, a webcam and a microphone are each recorded only when the
-  caller names that one in that run.** In the window, each recording is a run of
-  its own. A window on the real screen counts as the real screen. Never make one
-  a default, a choice remembered from last time, a fallback for a failed
-  recording, or something another option turns on.
+  caller names that one in that run.** In the window, that means choosing it
+  again for each recording. A window on the real screen counts as the real
+  screen. Never make one a default, a choice remembered from last time, a
+  fallback for a failed recording, or something another option turns on.
 
 **Do not report or reason about the line count.** Judge a change by the limits
 above, and say nothing about length.
 
 **Sound is in scope, and only ever by the caller's choice.** An app's own sound
-goes into a video only with `--audio`, and a recorded app plays to a private
-output, not the user's speakers, wherever one can be made:
-`docs/specs/DEMO-0106-app-sound.md` is the contract. A clip's sound kept through
-the finishing commands, and music under a film, are
+goes into a video only with `--audio`. The rest of the computer's sound needs a
+name of its own: neither `--audio` nor filming the screen turns it on. A
+recorded app plays to a private output, not the user's speakers, wherever one
+can be made: `docs/specs/DEMO-0106-app-sound.md` is the contract. A clip's sound
+kept through the finishing commands, and music under a film, are
 `docs/specs/DEMO-0177-film-music.md`.
 
 **There are two private display backends and there is not a third.** `Xvfb` has
