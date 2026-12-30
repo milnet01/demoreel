@@ -81,30 +81,31 @@ Any change that breaks one of these is wrong, even if it makes the tool simpler:
   unlink the lock file, and never collapse the per-name paths to a fixed
   filename.
 - **Non-interactive.** No prompts, no portal dialogs, no "pick a window" step.
-  Needing a human click is what made Kooha and OBS unusable here.
+  Needing a human click is what made Kooha and OBS unusable here. The one
+  exception is recording the user's own screen, once that is built: the desktop
+  may ask for permission first.
 - **Cleanup on every exit path, including failure.** A leaked `Xvfb` holds its
   display number and poisons the pool for later runs.
 
 ## Scope ceiling
 
-The ceiling is what the tool *does*, not how long it is. Permanently out of
-scope: webcam, highlighting the cursor (a ring a script places is on the
-list), a daemon, a config file format, plugins, per-app profiles, and recording the real screen. Anything
-needing more than "record this app doing these few things, and make that
-recording fit to publish" wants OBS and a video editor instead.
+demoreel is growing into a full video editor, 2.0.0, for any video.
+`README.md` § What it will never do holds the limits that stay. Read it before
+adding a feature: a change that breaks one of them is out of scope.
 
-**Editing stops at finishing a recording and making a short trailer from
-it.** `README.md` § What it will never do holds the list of what editing may
-do, and nothing off it is built. Still out: a clip laid over another picture,
-except one clip's window over its background; two clips on screen together
-outside a transition or a split scene's slices; pan and rotate beyond the list's zoom; animating
-a setting over time in general; and anything removed from a video
-automatically. An `edit` script is a
-list of scenes for one film. It is not a config file: it holds no settings
-for demoreel and is read only when named.
+- **Build only what is on the roadmap.** An idea that is not there is filed and
+  put to the user, not built.
+- **Every editing feature works without the window**, from a command or a
+  script, so an AI can do all a person can.
+- **The editor waits for its spec.** Nothing of its timeline, project file or
+  plug-in system is built before DEMO-0142's spec is accepted. New effects for
+  an `edit` script do not wait for it.
+- **The real screen, a webcam and a microphone are each recorded only when the
+  caller names that one in that run.** Never make one a default, a fallback for
+  a failed recording, or something another option turns on.
 
-**Do not report or reason about the line count.** Judge a change by whether it
-earns its place against the list above, and say nothing about length.
+**Do not report or reason about the line count.** Judge a change by the limits
+above, and say nothing about length.
 
 **Sound is in scope, and only ever by the caller's choice.** An app's own
 sound goes into a video only with `--audio`, and no recorded app's sound

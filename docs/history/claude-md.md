@@ -80,3 +80,17 @@ The ceiling is a list of what may be done to a recording.
 
 A full video editor was raised by the user as an idea only, and is filed as
 considered (DEMO-0130).
+
+## The editing limits were lifted
+
+Until 2026-12-31 the scope ceiling said editing stopped at finishing a
+recording and making a short trailer from it, and README § What it will never do
+listed every edit allowed. It also ruled out for good a webcam, highlighting the
+cursor, plugins and recording the real screen.
+
+The user decided on 2026-10-01 that demoreel becomes a full video editor
+(DEMO-0140), and on 2026-10-10 that it takes plug-ins. On 2026-12-27 they
+decided that a webcam, one's own screen by choice, and changing the pointer
+after recording are in by 2.0.0, that it edits any video, and that every feature
+works for a person in the window and for an AI without one. DEMO-0141 made the
+change.
