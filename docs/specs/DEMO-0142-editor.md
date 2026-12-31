@@ -136,7 +136,8 @@ laid out for reading, not as it is written.
   kinds, such as titles, captions and zooms.
 - **A setting left out has its default**, which `model.py` holds in one table
   and `demoreel project PROJECT --defaults` prints. A clip's settings in
-  format 1 are `volume` (1), `speed` (1) and `fit` (`"inside"`: the whole
+  format 1 are `volume` (0, in decibels up or down, over the range an `edit`
+  script's `volume` takes), `speed` (1) and `fit` (`"inside"`: the whole
   picture, with bars where the shapes differ; or `"fill"`: no bars, the edges
   cut off). `speed` changes the sound as it does in an `edit` script.
 - **A setting that changes over time is an object with a `keys` list**, from
@@ -174,7 +175,7 @@ clip.trim c1 start=1.2 ripple=yes
 media.add clips/opening.mp4
 clip.add m1 track=t1 at=0
 clip.delete c3 ripple=yes
-clip.set c1 volume=0.5
+clip.set c1 volume=-6
 ```
 
 - A line is a name, then words in the order the command declares, then
