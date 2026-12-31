@@ -6441,8 +6441,9 @@ def pause_seek(path, info, start, step, exact=False):
         try:
             out = run_on_file_capped(
                 ["ffprobe", "-v", "error", "-select_streams", "v:0",
-                 # Some frames past it: a file may store a frame after a later one.
-                 "-read_intervals", f"{begins + since:.6f}%{begins + near + 10 * step:.6f}",
+                 # The end is exclusive. Read on from the first packet past
+                 # near for up to 16 B-frames stored after it, however long the pause.
+                 "-read_intervals", f"{begins + since:.6f}%{begins + near + 1e-6:.6f},%+#16",
                  "-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0",
                  *probe_input(path)], 6 * CALL_TIMEOUT, path)
         except subprocess.TimeoutExpired:
@@ -7279,8 +7280,10 @@ def cut_to_frames(scene, step, rate):
                    "{path}, which is {seconds} seconds long.", where=where,
                    word=what, value=f"{value:g}", path=scene.path,
                    seconds=f"{whole:.3f}"))
+    uneven = scene.kind == "clip" and not info["steady"]
     first = frame_at(scene.start, step)
-    scene.start = first * step
+    if not uneven:
+        scene.start = first * step
     if scene.end is None or scene.end + TIME_SLACK >= whole - step:
         last = None
         length = whole - scene.start
@@ -7296,14 +7299,14 @@ def cut_to_frames(scene, step, rate):
     scene.seek = max(0.0, scene.start - step / 2)
     # A clip with pauses is read to its last frame's end: its own frames come
     # closer together than `step`, and half of it left the film a frame short.
-    past = 1 if scene.kind == "clip" and not info["steady"] else 0.5
+    past = 1 if uneven else 0.5
     scene.read = None if last is None else (last + past) * step - scene.seek
     # The sound is read to the last kept frame's end, or the film is
     # silent for the half frame before each cut (DEMO-0177 § 4.3); trim
     # still bounds the picture.
     scene.read_sound = None if last is None else (last + 1) * step - scene.seek
     if scene.kind == "clip":
-        scene.seek_in_pause, _ = pause_seek(scene.path, info, scene.start, step)
+        scene.seek_in_pause, _ = pause_seek(scene.path, info, scene.start, step, exact=uneven)
     # The first slice's frame numbers, over each slice's own rate: rates may
     # differ a little, and one seek time would land them frames apart.
     for part in scene.slices:
@@ -7816,17 +7819,18 @@ def sound_graph(entry, input_number, number, total):
     """The chain that makes `[e<number>]`: a sound line's file at its
     volume, starting at its moment in the film. It is silent before and after,
     so it lasts the film, and cut where the film ends."""
-    # Its moment is written on its timestamps, and aresample fills the time
-    # before them with silence. Not adelay: followed by atrim and mixed, it
-    # lost its delay or kept it according to the order ffmpeg asked for frames
-    # in (measured 2026-10-30 on 9.0.2: a sound at 1.5 played at 0).
-    chain = [SOUND_FORMAT,
-             f"asetpts=(N+{round(entry['film_at'] * SOUND_RATE)})/SR/TB",
-             f"aresample={SOUND_RATE}:async=1:first_pts=0"]
+    # Stream the gap: aresample holds it all in memory, and adelay lost
+    # its delay when mixed after atrim (measured 2026-10-30 on 9.0.2).
+    chain = [SOUND_FORMAT, "asetpts=N/SR/TB"]
     if entry["volume"]:
         chain.append(f"volume={entry['volume']:.4f}dB")
-    chain += [f"apad=whole_dur={total:.6f}", f"atrim=duration={total:.6f}"]
-    return f"[{input_number}:a:0]{','.join(chain)}[e{number}]"
+    sound = f"[{input_number}:a:0]{','.join(chain)}"
+    gap = round(entry["film_at"] * SOUND_RATE)
+    if gap:
+        sound = (f"anullsrc=r={SOUND_RATE}:cl=stereo:d={gap / SOUND_RATE:.6f},"
+                 f"{SOUND_FORMAT}[gap{number}];{sound}[sound{number}];"
+                 f"[gap{number}][sound{number}]concat=n=2:v=0:a=1")
+    return f"{sound},apad=whole_dur={total:.6f},atrim=duration={total:.6f}[e{number}]"
 
 
 def note_music_plan(music):
@@ -7887,8 +7891,9 @@ def scene_graph(scene, length, number, first_input, width, height, rate, skip=0)
     # it (see memory_cap).
     # A clip with a hold is cut to its own frames before its last is cloned: a clip
     # keeping its sound reads one frame past `to`, which tpad would hold.
+    # A change of rate can round the clip and hold down but their sum up.
     hold = (f"trim=end_frame={max(1, round((length - scene.hold) * rate))},"
-            f"tpad=stop_mode=clone:stop_duration={scene.hold:.6f},"
+            f"tpad=stop_mode=clone:stop={round(scene.hold * rate) + 1},"
             if scene.hold else "")
     shape = (f"fps={fps},scale={width}:{height},setsar=1,format=yuv420p,{hold}"
              f"trim=end_frame={max(1, round(length * rate)) - skip}")
@@ -7914,7 +7919,12 @@ def scene_graph(scene, length, number, first_input, width, height, rate, skip=0)
                          - 0.5 / (scene.info["rate"] or rate)):
             since = f"PTS-{scene.start - scene.seek_in_pause:.6f}/TB"
         pts = since if scene.speed == 1 else f"({since})/{scene.speed:.9g}"
-        start_filters = f",fps={fps}:start_time=0" if in_pause else ""
+        # A second picture may fall within half a film frame of the first.
+        # Round its arrival up, or fps replaces the picture at the cut.
+        start_filters = f",fps={fps}:start_time=0:round=up" if in_pause else ""
+        if scene.hold and not start_filters:
+            # Keep the last picture even when its end rounds down at the film's rate.
+            start_filters = f",fps={fps}:eof_action=pass"
         # Where its sound runs on, a player shows the last frame. Only then, so a
         # file short of the frames it states still leaves the film short.
         own = round((scene.info["picture_end"] - scene.start) / scene.speed * rate)
@@ -8493,17 +8503,19 @@ def film_pieces(scenes, frames, firsts, rate):
 
 
 def piece_graph(piece, scenes, frames, firsts, width, height, rate):
-    """(ffmpeg inputs, filter chains, the picture's label) for one piece of
+    """(ffmpeg inputs, filter chains, the picture's label, frames drawn) for one piece of
     the film's picture. Each crossfade starts on the frame it starts on in the
     whole film (scene_frames), counted from the piece's first frame."""
     number, first, _ = piece[0]
     origin = firsts[number] + first
     inputs, chains, film = [], [], ""
+    drawn = 0
     for position, (number, first, count) in enumerate(piece):
         scene = scenes[number]
         # A scene drawn only for its end, as a crossfade into the next one
         # needs, is drawn from there where it can be (DEMO-0483).
         skip = first if first and late_start(scene, first, rate) else 0
+        drawn += frames[number] - skip
         more, graph = scene_graph(scene, frames[number] / rate, number,
                                   inputs.count("-i"), width, height, rate, skip)
         inputs += more
@@ -8532,7 +8544,7 @@ def piece_graph(piece, scenes, frames, firsts, width, height, rate):
                           f"setpts=N/(({rate_text(rate)})*TB),"
                           f"fps={rate_text(rate)}[f{number}]")
             film = f"[f{number}]"
-    return inputs, chains, film
+    return inputs, chains, film, drawn
 
 
 def stored_frames(path):
@@ -8708,6 +8720,31 @@ def joined_pieces(piece_files, workdir):
     return ["-f", "concat", "-safe", "0", "-i", str(listing)]
 
 
+@functools.cache
+def graph_option():
+    """How this ffmpeg reads a graph from a file. 6.1 needs the old option."""
+    asked = subprocess.run(["ffmpeg", "-hide_banner", "-/filter_complex", os.devnull,
+                            "-version"], capture_output=True, timeout=CALL_TIMEOUT, check=False)
+    return "-/filter_complex" if asked.returncode == 0 else "-filter_complex_script"
+
+
+def graph_args(chains, workdir):
+    """The options for one film graph, using a file past Linux's limit of
+    32 pages (including the terminating zero) for one argument."""
+    if not chains:
+        return []
+    graph = ";".join(chains)
+    data = os.fsencode(graph)
+    if len(data) < 32 * 4096:
+        return ["-filter_complex", graph]
+    path = workdir / "graph.txt"
+    try:
+        path.write_bytes(data)
+    except OSError as exc:
+        die(tr("could not write to {path}: {reason}.", path=path, reason=exc.strerror))
+    return [graph_option(), str(path)]
+
+
 def make_film(scenes, raw_output, size=None, rate=None, also_read=(), music=None):
     """Check every scene, then encode the film and print its path: the
     picture in pieces (film_pieces), then the sound over the joined pieces.
@@ -8758,15 +8795,15 @@ def make_film(scenes, raw_output, size=None, rate=None, also_read=(), music=None
         origins = [firsts[number] + first for number, first, _ in
                    (piece[0] for piece in pieces)] + [min(end, planned)]
         for i, (piece, piece_file) in enumerate(zip(pieces, piece_files, strict=True)):
-            more, graph, film = piece_graph(piece, scenes, frames, firsts,
-                                            width, height, rate)
+            more, graph, film, drawn = piece_graph(piece, scenes, frames, firsts,
+                                                   width, height, rate)
             count = origins[i + 1] - origins[i]
             run_film_ffmpeg(
                 ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
-                 *more, "-filter_complex", ";".join(graph), "-map", film,
+                 *more, *graph_args(graph, workdir), "-map", film,
                  "-frames:v", str(count), "-t", f"{frames_seconds(count, rate):.4f}",
                  "-an", *ENCODER, *NO_TAGS, "-y", str(piece_file)],
-                count / rate, cap, piece_file, count)
+                drawn / rate, cap, piece_file, count)
         if piece_files != [part]:
             # The picture ends on a frame of its own, and atrim ends the sound at
             # total, up to half a frame away. The longer cuts neither.
@@ -8774,7 +8811,7 @@ def make_film(scenes, raw_output, size=None, rate=None, also_read=(), music=None
             run_film_ffmpeg(
                 ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
                  *joined_pieces(piece_files, workdir), *inputs,
-                 *(["-filter_complex", ";".join(chains)] if chains else []),
+                 *graph_args(chains, workdir),
                  "-map", "0:v", "-c:v", "copy", *(audio or ["-an"]),
                  "-t", f"{longest:.4f}", "-movflags", "+faststart",
                  *NO_TAGS, "-y", str(part)],
@@ -8907,15 +8944,12 @@ def cmd_card(a):
 
 
 def frame_time(line):
-    """A metadata=print frame line's time, or None. ffmpeg prints it with %.6g,
-    so a time near 0 comes as 1.11111e-05 and one before the seek with a minus
-    sign; NOPTS is no number at all."""
-    found = re.fullmatch(r"frame:\d+ +pts:\S+ +pts_time:(\S+)", line)
-    try:
-        value = float(found[1]) if found else math.nan
-    except ValueError:
-        value = math.nan
-    return value if math.isfinite(value) else None
+    """A metadata=print frame line's time, or None. Read the microseconds
+    from settb=AVTB: ffmpeg 6.1 prints pts_time to only six significant digits."""
+    found = re.fullmatch(r"frame:\d+ +pts:(-?\d{1,19}) +pts_time:(\S+)", line)
+    if not found or finite_number(found[2]) is None:
+        return None
+    return int(found[1]) / 1_000_000
 
 
 def cmd_motion(a):
@@ -8969,7 +9003,7 @@ def cmd_motion(a):
             ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
              "-ss", f"{start:.6f}", "-t", f"{end - start:.6f}",
              *media_input(a.input),
-             "-vf", f"{crop}metadata=delete,metadata=add:key=e:value=1,"
+             "-vf", f"{crop}settb=AVTB,metadata=delete,metadata=add:key=e:value=1,"
                     f"metadata=print:key=e:file=-:direct=1,{NEW_FRAME},"
                     "metadata=add:key=n:value=1,metadata=print:key=n:file=-:direct=1",
              "-an", "-f", "null", "-"],

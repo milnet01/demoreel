@@ -55,7 +55,8 @@ stop agreeing.
   enough.** Out of memory, it logged a scaler error, wrote 9 frames of 25 and
   exited 0 (measured 2026-10-30, under `ulimit -v`). `run_film_ffmpeg` compares
   the count in the file's index with the count planned.
-- **A sound line's moment is written on its timestamps, never with `adelay`.**
+- **A sound line starts after a finite stretch of `anullsrc`.** Filling
+  the gap with `aresample` held it all in memory.
   Followed by `atrim` and mixed, `adelay` lost its delay or kept it according
   to the order ffmpeg asked for frames in: a sound at 1.5 played at 0 once the
   sound had a graph of its own.
@@ -90,14 +91,16 @@ stop agreeing.
   it, `setpts=N/(rate*TB)` gives each frame the time its number says:
   `concat` counts a one-frame scene as lasting nothing, and stamped the next
   scene's first frame on top of it (DEMO-0291).
-- **A cut is snapped to the clip's own frames.** The frame on screen at `to`
+- **A steady clip's cut is snapped to its own frames.** The frame on screen at `to`
   is kept, which is what lets `motion`'s `last change` be used as a `to`. The
   seek starts half a frame early and the read ends half a frame late, so
   neither edge turns on how a float rounds. Do not replace that with `-ss` and
   `-t` at the times as given: the last frame is then kept or lost by rounding.
 - **A time picks the frame on screen then, with a little slack, in one place.**
-  `frame_at` serves a clip's `from` and `to`, `poster -t` and `sheet`'s
-  times. `motion` prints three decimals, so a frame starting at 1.33333 comes back as 1.333; without
+  `frame_at` serves a steady clip's `from` and `to`, `poster -t` and `sheet`'s
+  times. With uneven frames, `pause_seek` looks up the picture at `from` or
+  a still's moment by its own time. `motion` prints three decimals, so a frame
+  starting at 1.33333 comes back as 1.333; without
   `TIME_SLACK` a cut there lost frame 40 of a 30-a-second clip (DEMO-0137).
   Do not go back to a bare `floor` or `ceil`, and do not snap in a second
   place.

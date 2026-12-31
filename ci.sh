@@ -4491,6 +4491,22 @@ E
     assert_absent "edit: a text from 1 on a clip from 2" "$ft/out/z7.mp4"
     echo "motion's times cut on the frame they were printed for at 30 a second, and a text started with its clip"
     }
+    fin_s40a() {
+    # Two pictures far apart. Print pts_time to six significant digits as 6.1 does.
+    ff -f lavfi -i color=black:s=64x64:r=30:d=0.06 \
+        -vf "drawbox=c=white:t=fill:enable=n,setpts=N*37036" -fps_mode passthrough -bf 0 "$ft/far.mp4"
+    cat > "$ft/shim/ffmpeg" <<'SIX'
+#!/bin/sh
+case " $* " in
+    *metadata=print*) "$REAL_FFMPEG" "$@" | awk -Fpts_time: 'NF==2 {printf "%spts_time:%.6g\n",$1,$2; next} {print}';;
+    *) exec "$REAL_FFMPEG" "$@";;
+esac
+SIX
+    FIN_PATH="$ft/shim:$PATH" run motion far.mp4
+    expect_ok "motion of a change at 37036/30 seconds"
+    assert_eq "motion past 1000 seconds" "last change: 1234.533" "$(sed -n '5p' "$fo")"
+    echo "motion kept 1234.533 with six significant digits in pts_time"
+    }
     # ---- sound and music (DEMO-0177) --------------------------------------
     fin_s41() {
     # README: "A clip keeps its own sound" and "`--no-sound` leaves the
@@ -4729,6 +4745,26 @@ CASES
     assert_finished "$ft/out/sx3.mp4" "a sound longer than the rest of the film" 1
     echo "sounds played at their moments in the film, at their volume, mixed with a clip's sound and music, and were cut at the film's end"
     }
+    fin_s66a() {
+    # Read the graph's samples without encoding 50 minutes of silent AAC.
+    python3 - "$DR" "$ft/click.wav" <<'LATESOUND' || exit 1
+import importlib.machinery, importlib.util, re, resource, subprocess, sys
+loader = importlib.machinery.SourceFileLoader("demoreel", sys.argv[1])
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+graph = d.sound_graph({"film_at": 3000, "volume": 0}, 0, 0, 3001)
+heard = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-i", sys.argv[2],
+                        "-filter_complex", graph + ";[e0]asetpts=N/SR/TB,silencedetect=n=-30dB:d=1",
+                        "-f", "null", "-"], capture_output=True, text=True, check=True)
+peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+if peak > 512 * 1024:
+    sys.exit(f"FAIL: one sound at 50 minutes took {peak} KiB, over 512 MiB")
+starts = re.findall(r"silence_end: ([0-9.]+)", heard.stderr)
+if len(starts) != 1 or abs(float(starts[0]) - 3000) > 0.04:
+    sys.exit(f"FAIL: sound starts at {starts}, expected 3000 seconds")
+LATESOUND
+    echo "one sound played at 3000 seconds within 512 MiB"
+    }
     fin_s67() {
     # DEMO-0186: README's "Everything is checked before anything is made",
     # for the sound line.
@@ -4954,6 +4990,56 @@ STEADYPY
     leftovers=$(find "$ft/out" -name '.demoreel-*' | wc -l)
     assert_eq "a failed film leaves no piece behind" 0 "$leftovers"
     echo "a long windowed film fits in 5.25 GB, and pieces make the film one ffmpeg would"
+    }
+    fin_s69g() {
+    # Padding takes both graphs over Linux's single-argument limit without
+    # having to open hundreds of files or draw hundreds of captions.
+    python3 - "$DR" "$ft" <<'LONGGRAPH' || exit 1
+import importlib.machinery, importlib.util, os, sys
+loader = importlib.machinery.SourceFileLoader("demoreel", sys.argv[1])
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+os.chdir(sys.argv[2])
+padding = " " * 131072
+picture, sound, run = d.scene_graph, d.sound_graph, d.run_film_ffmpeg
+def long_picture(*args):
+    inputs, graph = picture(*args)
+    graph[0] += padding
+    return inputs, graph
+def check(cmd, *args):
+    longest = max(len(os.fsencode(word)) for word in cmd)
+    if longest >= len(padding):
+        sys.exit(f"FAIL: ffmpeg argument of {longest} bytes exceeds 131071")
+    run(cmd, *args)
+d.scene_graph = long_picture
+d.sound_graph = lambda *args: sound(*args) + padding
+d.run_film_ffmpeg = check
+scenes, music = d.parse_script("card 1\nsound click.wav at 0.5\n")
+d.make_film(scenes, "out/long.mp4", "32x32", 2)
+LONGGRAPH
+    assert_finished "$ft/out/long.mp4" "long filter graphs" 1
+    echo "both long graphs made a film with sound"
+    }
+    fin_s69a() {
+    # Count the seconds allowed for drawing, without waiting for a timeout.
+    python3 - "$DR" "$ft/out/pieces.mp4" <<'PIECETIME' || exit 1
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("demoreel", sys.argv[1])
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+seconds = []
+run = d.run_film_ffmpeg
+def timed(cmd, length, *args):
+    if "-frames:v" in cmd:
+        seconds.append(length)
+    run(cmd, length, *args)
+d.run_film_ffmpeg = timed
+scenes, music = d.parse_script("card 1\ncard 1\ncard 60\ncard 3 crossfade 0.5\n")
+d.make_film(scenes, sys.argv[2], "32x32", 2)
+if seconds[1:] != [63]:
+    sys.exit(f"FAIL: crossfade piece allowed {seconds[1:]} seconds of drawing, expected [63]")
+PIECETIME
+    echo "the crossfade piece got time for both scenes it drew"
     }
     fin_s70() {
     # README: "-o may not be one of the files being read." The script is read
@@ -5214,7 +5300,7 @@ LOUDPY
     got=$(ffmpeg -nostdin -v error -i "$ft/many.mp4" -vf mpdecimate=hi=640:lo=640:frac=0 -an \
               -f null - -progress pipe:1 -nostats | sed -n 's/^frame=//p' | tail -n 1)
     assert_eq "motion counted every new frame of a long report" "new frames: $got" "$(sed -n 3p "$fo")"
-    # DEMO-0359. ffmpeg prints a frame's time with %.6g: near 0 in exponent
+    # DEMO-0359. ffmpeg 6.1 prints pts_time with %.6g: near 0 in exponent
     # form, before the seek with a minus sign. Read as no time, the frame was
     # not counted, and a still video's only new frame was lost.
     python3 - "$DR" <<'FRAMETIMEPY' || exit 1
@@ -5223,8 +5309,8 @@ loader = importlib.machinery.SourceFileLoader("demoreel", sys.argv[1])
 d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
 loader.exec_module(d)
 for line, want in (("frame:0    pts:0       pts_time:0", 0.0),
-                   ("frame:1    pts:1       pts_time:1.11111e-05", 1.11111e-05),
-                   ("frame:2    pts:-3000   pts_time:-0.0333333", -0.0333333),
+                   ("frame:1    pts:11      pts_time:1.1e-05", 0.000011),
+                   ("frame:2    pts:-33333  pts_time:-0.033333", -0.033333),
                    ("frame:3    pts:NOPTS   pts_time:NOPTS", None),
                    ("frame:4    pts:1       pts_time:nan", None)):
     if d.frame_time(line) != want:
@@ -6118,6 +6204,16 @@ CLAIMPY
     run edit sp7.txt -o "$ft/out/sp7.mp4"
     refused_naming_line "edit refuses speed 5" sp7.mp4 2
     echo "speed 2 and 0.5 played A's frames at the speed asked, hold and a freeze frame kept the last frame, K's flashes and beeps moved together, and speed 5 was refused"
+    }
+    fin_s52a() {
+    # 100 frames at 30 a second make 83 at 25, but with the hold the plan rounds up to 90.
+    ff -f lavfi -i testsrc2=s=160x120:r=30:d=4 "$ft/held.mp4"
+    printf 'clip held.mp4 to 3.3 hold 0.25\n' > "$ft/held.txt"
+    run edit held.txt -r 25 -o "$ft/out/held.mp4"
+    expect_ok "100 frames at 30 a second and a quarter-second hold at 25"
+    assert_len "held clip" "$ft/out/held.mp4" 90 25
+    assert_is_frame "end of the hold" "$ft/out/held.mp4" 89 "$ft/held.mp4" 99 96 103
+    echo "the held clip filled all 90 frames at 25 a second"
     }
     fin_s53() {
     # DEMO-0185: a white 200x100 picture on a black 320x240 card. Revealed
@@ -7418,7 +7514,7 @@ raw = open(sys.argv[1], "rb").read()
 blue = [raw[i + 2] > raw[i] for i in range(0, len(raw), 3)]
 first = blue.index(True) if True in blue else -1
 want = int(sys.argv[2])
-# Two frames either way: the cut is snapped to the file's average rate.
+# Allow two frames either way for the change of rate.
 if abs(first - want) > 2 or (want < 0 and first != want) or not blue:
     sys.exit(f"of {len(blue)} frames the first blue one is {first}, not {want}")
 PAUSEPY
@@ -7496,6 +7592,31 @@ sys.exit(not heard or max(heard) < 100)' "$ft/tune.raw" || fail "a .mkv's music 
     run poster '~no-such-user/x.mp4' -t 0 -o "$ft/out/x.png"
     expect_refused "a name starting with a ~ that is nobody's" "there is no file"
     echo "the picture on screen at the cut is held until the clip's next one"
+    }
+    fin_s113b() {
+    # Frame 100 at 10 s is stored before the white frame 99 at 1.98 s.
+    ff -f lavfi -i color=black:s=160x90:r=50:d=2.12 \
+        -vf "drawbox=c=white:t=fill:enable='eq(n,99)',setpts='PTS+400*gte(N,100)'" \
+        -fps_mode passthrough -c:v libx264 -bf 3 -x264-params b-adapt=0:scenecut=0 "$ft/ahead.mp4"
+    run poster ahead.mp4 -t 5 -o "$ft/out/pause.png"; expect_ok "poster in a pause after B-frames"
+    assert_colour "last B-frame before the pause" "$ft/out/pause.png" 0 .5 .5 255 255 255 10
+    echo "the pause held the last B-frame at 1.98"
+    }
+    fin_s113a() {
+    # One white frame at 1.50 among black ones 0.02 s apart, then an eight-second pause.
+    ff -f lavfi -i color=black:s=160x90:r=50:d=2.12 \
+        -vf "drawbox=c=white:t=fill:enable='eq(n,75)',setpts='PTS+400*gte(N,100)'" \
+        -fps_mode passthrough -bf 0 -c:v libx264 "$ft/uneven.mp4"
+    run poster uneven.mp4 -t 1.5 -o "$ft/out/still.png"; expect_ok "poster at 1.5"
+    run thumbnail uneven.mp4 -t 1.5 -o "$ft/out/thumb.jpg"; expect_ok "thumbnail at 1.5"
+    run sheet uneven.mp4 --at 1.5 --columns 1 -o "$ft/out/sheet.png"; expect_ok "sheet at 1.5"
+    local file
+    for file in still.png thumb.jpg sheet.png; do
+        assert_colour "$file at 1.5" "$ft/out/$file" 0 .5 .3 255 255 255 10
+    done
+    run trim uneven.mp4 --from 1.5 --to 1.8 -o "$ft/out/cut.mp4"; expect_ok "trim from 1.5"
+    assert_colour "first frame of an uneven clip from 1.5" "$ft/out/cut.mp4" 0 .5 .5 255 255 255 10
+    echo "the clip, poster, thumbnail and sheet all showed the white frame at 1.5"
     }
     fin_s114() {
     # DEMO-0492. A file's sound may run past its picture, by seconds or by 0.02 of
@@ -7636,6 +7757,7 @@ SLOWPY
     fin_step "text words with a bad value are refused, name their line and leave nothing at -o" fin_s38
     fin_step "caption and card do not take the script-only text words" fin_s39
     fin_step "a time motion prints picks the frame it was printed for, at 30 a second" fin_s40
+    fin_step "motion keeps thousandths past 1000 seconds on ffmpeg 6.1" fin_s40a
     fin_step "with no clip's sound and no music, a film has no sound track; join --no-sound writes none" fin_s41
     fin_step "a clip's sound stays in step through cuts, cards and crossfades" fin_s42
     fin_step "a scene's fades fade its sound" fin_s43
@@ -7648,6 +7770,7 @@ SLOWPY
     fin_step "a shortcut's music is the script's music" fin_s50
     fin_step "music under a long and a short film both end" fin_s51
     fin_step "a clip's speed and hold play and keep the frames asked for" fin_s52
+    fin_step "a hold fills the planned frames at a different film rate" fin_s52a
     fin_step "reveal grows and fades in a card's picture" fin_s53
     fin_step "a clip in a window is fitted into the room, any shape" fin_s54
     fin_step "a window has rounded corners and a shadow" fin_s55
@@ -7662,9 +7785,12 @@ SLOWPY
     fin_step "edit refuses a bad stack or slide-in" fin_s64
     fin_step "a card's picture fits below a stack" fin_s65
     fin_step "a sound line plays its file at its moment, at its volume" fin_s66
+    fin_step "a sound at 50 minutes plays on time without buffering the gap" fin_s66a
     fin_step "edit refuses a bad sound line" fin_s67
     fin_step "a film's ffmpeg is held to the memory it uses, not the address space it reserves" fin_s68
     fin_step "a long windowed film fits in 5.25 GB, and pieces make the film one ffmpeg would" fin_s69
+    fin_step "long picture and sound graphs fit on the command line" fin_s69g
+    fin_step "a piece gets time for the frames drawn before its crossfade" fin_s69a
     fin_step "edit's script is never written over, and a folder that cannot be made is said in words" fin_s70
     fin_step "a part file is this run's own, and the finished file takes the caller's mode" fin_s71
     fin_step "a file name, a script line or a program's words reach the terminal as text, and forge no line" fin_s72
@@ -7710,6 +7836,8 @@ SLOWPY
     fin_step "too many sounds and too long a repeat are refused before the picture" fin_s111
     fin_step "sheet names a missing drawtext and a slow last step" fin_s112
     fin_step "a clip cut in a pause holds the picture shown then" fin_s113
+    fin_step "a pause holds the last B-frame even when the next picture is stored ahead" fin_s113b
+    fin_step "an uneven clip starts with the same picture as a still at that time" fin_s113a
     fin_step "a clip whose sound outlasts its picture holds the last one" fin_s114
     fin_run
     [ "$fin_failed" -eq 0 ] || { echo "$fin_failed finishing check(s) failed" >&2; exit 1; }
