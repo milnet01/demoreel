@@ -1,7 +1,7 @@
 <!-- ants-spec-format: 1 -->
 # DEMO-0142 — The editor: one project file, one list of commands, one picture engine
 
-**Status:** spec draft (2026-12-31).
+**Status:** accepted (2026-12-31).
 **Kind:** implement.
 **Source:** ROADMAP DEMO-0142 (user-request-2026-10-02; the interface design of 2026-12-27; § 3's decisions).
 **Blocker for:** DEMO-0143, DEMO-0144, DEMO-0145, DEMO-0146, DEMO-0147, DEMO-0148, DEMO-0225, DEMO-0256, DEMO-0267, DEMO-0308, DEMO-0309, DEMO-0506, DEMO-0507.
@@ -110,10 +110,10 @@ laid out for reading, not as it is written.
  "film":  {"width": 1920, "height": 1080, "rate": "30"},
  "media": {"m1": {"path": "clips/opening.mp4", "kind": "video", "sound": true,
                   "width": 1920, "height": 1080, "length": "1001/50"}},
- "order": ["t1", "t2"],
- "tracks": {"t1": {"kind": "picture", "name": "Screen"},
-            "t2": {"kind": "sound",   "name": "Music"}},
- "clips": {"c1": {"track": "t1", "media": "m1", "at": 0, "length": 300, "from": "0"}}
+ "order": ["t2", "t3"],
+ "tracks": {"t2": {"kind": "picture", "name": "Screen"},
+            "t3": {"kind": "sound",   "name": "Music"}},
+ "clips": {"c4": {"track": "t2", "media": "m1", "at": 0, "length": 300, "from": "0"}}
 }
 ```
 
@@ -126,7 +126,7 @@ laid out for reading, not as it is written.
   start, as an `edit` script's `from` is, held as an exact fraction in text
   (`"1001/30000"`).
 - **Two clips on one track never overlap.** A command that would make them
-  overlap moves or trims, as its own words say, or is refused.
+  overlap is refused, or with `ripple=yes` moves the later clips along (§ 4.3).
 - **`order` lists the tracks from the bottom up.** A picture track covers the
   ones before it. A sound track's place changes nothing in the film.
 - **A video's own sound belongs to its clip**, at the clip's `volume`. It is
@@ -142,9 +142,9 @@ laid out for reading, not as it is written.
 - **A setting that changes over time is an object with a `keys` list**, from
   1.6.0 (DEMO-0154). Format 1 refuses one. It is named here so that no plain
   setting is ever an object.
-- **Ids** are a letter and a number. `next` holds the next number, and only an
-  undo takes it back, so a deleted clip's id is not given to another. A
-  command's result names the ones it made.
+- **Ids** are a letter and a number, from one count for all the letters. `next`
+  holds the next number, and only an undo takes it back, so a deleted clip's id
+  is not given to another. A command's result names the ones it made.
 - **`media`** says what a file held when it was added: `kind` is `video`,
   `picture` or `sound`, and `length` is seconds, absent for a picture. A clip
   may not run past its media's length; a picture's clip may be any length.
@@ -178,8 +178,10 @@ clip.set c1 volume=0.5
 ```
 
 - A line is a name, then words in the order the command declares, then
-  `key=value` pairs, split by `shlex`. A word that is empty or holds a space
-  is quoted.
+  `key=value` pairs, split by `shlex` and written by `shlex.join`, so a line
+  from `history` can be used in a script. A word is a pair only where its key is
+  one the command takes. Any word can be given by its name, so a path that looks
+  like a pair is `path=at=2.mp4`.
 - A name is `thing.action`, in lower-case ASCII, never translated, as the
   words of an `edit` script are not. A name in use is never given another
   meaning. A plug-in's names will start with its own name and a colon
@@ -202,19 +204,41 @@ search box searches it, and the window's menus are built from it. So a command
 missing from the window or from the command line cannot happen by forgetting
 (INV-5).
 
-**1.4.0's commands:** `project.new`, `film.set`, `media.add`, `media.remove`,
-`media.relink`, `track.add`, `track.remove`, `track.move`, `track.set`,
-`clip.add`, `clip.move`, `clip.split`, `clip.trim`, `clip.delete`, `clip.set`,
-`range.delete`. `film.set` refuses a new rate once a clip is placed.
+**1.4.0's commands.** Words in capitals are given in that order, and their
+names are the same words in small letters. The rest have the default shown, or
+must be given where none is, unless the row says otherwise.
 
-`demoreel project PROJECT` alone prints the timeline as text, or as JSON with
-`--json`. With commands, each argument one whole command (`"clip.split c1
-at=4.5"`), or one a line from standard input (`-`), it applies all of them or
-none, then prints the ids made. `undo`, `redo`, `save` and `history` stand
-beside the commands there: they act on the journal, not on the project's
-content. `pack FOLDER` copies the project and its media into one folder
-(DEMO-0309). `--as NAME` says who is editing; without it the name is `script`.
-The name `you` is the window's, and refused.
+| Command | Words |
+|---|---|
+| `project.new` | `width=1920 height=1080 rate=30` |
+| `film.set` | any of `width= height= rate=`; a new rate is refused once a clip is placed |
+| `media.add` | `PATH` |
+| `media.remove` | `MEDIA`; refused while a clip uses it |
+| `media.relink` | `MEDIA PATH` |
+| `track.add` | `KIND name=`; it goes on top |
+| `track.remove` | `TRACK`, with the clips on it |
+| `track.move` | `TRACK to=`, its place in `order` from 1 |
+| `track.set` | `TRACK name=` |
+| `clip.add` | `MEDIA track= at= from=0 length= ripple=no`; `at` is the track's end, and `length` the rest of the media, or 5 seconds of a picture |
+| `clip.move` | `CLIP`, either or both of `at= track=`, and `ripple=no` |
+| `clip.split` | `CLIP at=` |
+| `clip.trim` | `CLIP`, either or both of `start= end=`, and `ripple=no`; both are moments in the film |
+| `clip.delete` | `CLIP ripple=no` |
+| `clip.set` | `CLIP`, any of `volume= speed= fit=`, and `ripple=no`; a new speed keeps the same part of the source, so the clip's length changes |
+| `range.delete` | `START END track= ripple=no`; every track unless one is named |
+
+`ripple=yes` moves the later clips on the same track, to close a gap or to make
+room.
+
+`demoreel project PROJECT` alone prints the timeline as text, or with `--json`
+the project as its file would hold it. With commands, each argument one whole
+command (`"clip.split c1 at=4.5"`), or one a line from standard input (`-`), it
+applies all of them or none, then prints the ids made. `undo`, `redo`, `save`
+and `history` stand beside the commands there: they act on the journal, not on
+the project's content. `save` saves even while a window has the project open.
+`pack FOLDER` copies the project and its media into one folder (DEMO-0309).
+`--as NAME` says who is editing; without it the name is `script`. The name `you`
+is the window's, and refused.
 
 ### 4.4 The journal: undo, crash recovery and working together
 
@@ -240,11 +264,13 @@ shown as done:
   other way round. **Redo** adds one too. Nothing is taken out of the file. A
   new edit after an undo ends what could be redone.
 - **Undo takes back the last command, whoever made it.** The list shows who.
-- **The project as saved is found by its hash.** `is` is the hash of the
-  project as a save would write it. Lines after the last one whose `is`
-  matches the project file, read and written again, are unsaved work. A
-  journal in which no line matches belongs to another copy of the project: it
-  is set aside as `NAME.demoreel-journal.old`, and a new one is started.
+- **The project as saved is found by its hash.** `is` is the hash of the project
+  as a save would write it. Lines after the last one whose `is` matches the
+  project file, read and written again, are unsaved work. A journal in which no
+  line matches belongs to another copy of the project: it is set aside as
+  `NAME.demoreel-journal.old`, numbered where that name is taken, and a new one
+  is started. While a window has the project open, no journal is set aside but
+  by that window.
 - **A journal from an older format** is matched and read in that format. The
   project is brought up to the new one after that, and a new journal is started,
   with any unsaved work as one line.
@@ -258,10 +284,11 @@ shown as done:
 
 **Opening a project with unsaved work asks** whether to bring it back or go on
 from the last save. Saying no sets the journal aside; it does not delete it.
-On the command line, `demoreel project` refuses to change such a project until
-`--recover` or `--discard` says which. While a window has the project open, the
-unsaved work is that window's: commands go on top of it, and both options are
-refused.
+Closing the window with unsaved work asks too: save, close without saving, which
+sets the journal aside, or keep working. On the command line, `demoreel project`
+refuses to change such a project until `--recover` or `--discard` says which.
+While a window has the project open, the unsaved work is that window's: commands
+go on top of it, and both options are refused.
 
 **Two programs may work on one project at once.** Each change takes a lock on
 the journal, reads the lines others added, applies its command to the result,
@@ -294,10 +321,12 @@ a film (INV-2).
 
 **Decoding is a child ffmpeg for each clip**, started with `media_input`'s
 arguments once the path is known to be a regular file, which `media_input` does
-not check. It writes raw pictures to a pipe, turned upright, with square
-pixels, in 8-bit 4:2:0 BT.709, or RGBA where the source has see-through parts.
-So the engine reads what `edit` reads, under the same limits, a broken file
-can end only its own child, and no video library is added.
+not check. It writes raw pictures to a pipe, with `-fps_mode passthrough`, since
+by default ffmpeg repeats pictures to fill an uneven clip (38 became 121,
+measured 2026-12-31). They are turned upright, with square pixels, in 8-bit
+4:2:0 BT.709, or RGBA where the source has see-through parts. So the engine
+reads what `edit` reads, under the same limits, a broken file can end only its
+own child, and no video library is added.
 
 - Each picture comes with its own time in the file, as an exact fraction:
   ffmpeg's `{ptsi} {tbi}`, counted from where the child was told to start.
@@ -307,8 +336,10 @@ can end only its own child, and no video library is added.
   (n - at) / rate * speed` by more than `TIME_SLACK`, as in `frame_at`. A `.mkv`
   rounds its times to a millisecond, and without the slack half the frames of a
   24000/1001 clip would come out one early (worked out from such times,
-  2026-12-31). Before the first picture, the first one; after the last, the
-  last.
+  2026-12-31). Before the file's first picture, the first one; after the last,
+  the last. A child told to start between two pictures gives the later one
+  first, so it is started far enough back to include the one on screen, as
+  `pause_seek` does.
 - Each child has a thread reading at most 8 pictures ahead. The child for the
   next clip starts a second before its turn.
 - The pictures since the last keyframe are kept, within the budget in § 13, so
@@ -431,11 +462,13 @@ and says nothing was found to be wrong, or what was.
 ### 4.10 What 1.4.0 owes Windows
 
 The add-on touches the system in one module, `demoreel_editor/system.py`: file
-locks, folders, and telling a child its parent has gone. Everything else in it
-is the same on both. The program's own top-level imports of Linux-only modules
-move inside the functions that use them, so that `demoreel --help` runs on
-Windows. Recording stays on Linux: its private display does not exist
-elsewhere. DEMO-0364 packages it, with an ffmpeg beside it.
+locks, folders, telling a child its parent has gone, making OpenGL without a
+window, and how a raw picture's time reaches the engine (§ 15). Everything else
+in it is the same on both. The program's own top-level imports of Linux-only
+modules, and top-level calls such as `os.getuid`, move inside the functions that
+use them, so that `demoreel --help` runs on Windows. Recording stays on Linux:
+its private display does not exist elsewhere. DEMO-0364 packages it, with an
+ffmpeg beside it.
 
 ### 4.11 The order of building
 
@@ -474,9 +507,9 @@ An AI can edit and save a film after step 2, before there is a window.
   the number of frames its timeline has.
   *Test:* `ci.sh` step `the editor: the right frame` — clips with their frame
   number drawn on them, at 24000/1001, 25 and uneven, in a film of 30, and a
-  24000/1001 `.mkv` in a film of its own rate; the
-  number read from each saved frame against the one worked out with
-  `fractions`.
+  24000/1001 `.mkv` in a film of its own rate, one even and one uneven clip with
+  a `from` between two pictures; the number read from each saved frame against
+  the one worked out with `fractions`.
   *Breaks when:* a time is held as a float and rounds to the frame before, or
   the slack or `{ptsi}` of § 4.5 is dropped.
 
@@ -526,9 +559,10 @@ An AI can edit and save a film after step 2, before there is a window.
 - **INV-9** — A project is data. Opening one runs nothing, fetches nothing and
   reads no file but its own journal and the media it names, and that media only
   if it is a regular local file, under `media_input`'s limits: never a playlist.
-  *Test:* `ci.sh` step `the editor: a project from a stranger` — a project
-  whose media are an `http:` address, a `concat:` line, a playlist naming a
-  second file, and a named pipe; `strace` shows no connection and no open of
+  *Test:* `ci.sh` step `the editor: a project from a stranger` — a project whose
+  media are an `http:` address, a `concat:` line, a playlist naming a second
+  file, and a named pipe, each given to `media.add`, and written into a project
+  that `demoreel render` is run on; `strace` shows no connection and no open of
   the second file, and it does not hang.
   *Breaks when:* a path reaches a decoder without `media_input`'s limits.
 
@@ -578,7 +612,8 @@ An AI can edit and save a film after step 2, before there is a window.
   is refused and the project on screen stays as it was. A project in a
   read-only folder opens to be watched and saved as a film, not to be edited.
 - **The project's drive has no file locks**, as some network drives have not:
-  the project opens for one program at a time, and says so.
+  the project opens to be watched and saved as a film, not to be edited, and
+  says so.
 - **The decoder or the drawing fails for one frame:** the preview shows the
   last good picture and says what failed. `render` stops with the message and
   leaves no film.
@@ -587,10 +622,10 @@ An AI can edit and save a film after step 2, before there is a window.
   the same.
 - **The machine cannot keep up:** pictures are skipped, never the sound, and
   the window says the preview is behind. The saved film skips nothing.
-- **The project file is changed by another program**, such as a
-  version-control checkout, while the window has it open: its hash no longer
-  matches, and the window asks whether to go on with what it shows or open the
-  file again.
+- **The project file is changed by another program**, such as a version-control
+  checkout, while the window has it open: its hash no longer matches, and the
+  window asks whether to go on with what it shows, which saves it over the file
+  at once, or open the file again, which sets the journal aside.
 - **Two copies of a project, one journal:** the copy has no journal beside it
   and starts one. Nothing is shared by accident, since a journal is found by
   name and checked by hash.
