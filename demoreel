@@ -1314,6 +1314,10 @@ def xdotool(env, *args, stdin_text=None):
     """
     timeout = CALL_TIMEOUT + TYPE_SECONDS_PER_CHAR * len(stdin_text or "")
     try:
+        named = env.get("LC_ALL") or env.get("LC_CTYPE") or env.get("LANG") or ""
+        if stdin_text is not None and not re.search("utf-?8", named, re.IGNORECASE):
+            # xdotool reads the text by its locale, and in C stops at an accent.
+            env = dict(env, LC_ALL="C.UTF-8")
         # Text to type goes as the caller's own bytes: an argument that is not
         # UTF-8 reaches Python with surrogates, and a text-mode stdin typed "?".
         done = subprocess.run(["xdotool", *[str(a) for a in args]], env=env,

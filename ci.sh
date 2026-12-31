@@ -10974,13 +10974,14 @@ step "scripted actions reach the app"
 # `type` types the rest of its step exactly. Splitting it like a shell command
 # dropped the quotes, collapsed the spaces and died on the apostrophe
 # (DEMO-0101).
-typed="it's \"quoted\" 'twice'  here"
+typed="it's \"quoted\" 'twice'  here, Über"
 # The shell also names the window holding the keyboard. xterm takes keys
 # without focus, but a winit app takes none (DEMO-0206). Unfocused, X answers
 # PointerRoot, which has no name.
-./demoreel record -n "${GATE_RUN}main" -o "$tmp/actions.mp4" -d 12 -s 640x480 \
+# LC_ALL=C, as a cron job may have it: xdotool alone gets a UTF-8 locale (DEMO-0551).
+LC_ALL=C ./demoreel record -n "${GATE_RUN}main" -o "$tmp/actions.mp4" -d 12 -s 640x480 \
     -a 'wait 2' -a "type $typed" -a 'key Return' \
-    -- xterm -e sh -c "read line; printf '%s' \"\$line\" > $tmp/typed.txt;
+    -- xterm -u8 -e sh -c "read line; printf '%s' \"\$line\" > $tmp/typed.txt;
         xdotool getwindowfocus getwindowname > $tmp/focus.txt 2>/dev/null" >/dev/null
 got=$(cat "$tmp/typed.txt" 2>/dev/null || true)
 [ "$got" = "$typed" ] || {
