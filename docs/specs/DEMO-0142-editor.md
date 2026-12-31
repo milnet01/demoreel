@@ -66,6 +66,7 @@ commands, the journal and the engine. They do not replace them.
 ```
 demoreel                     the program, standard library only, as today
 demoreel_editor/             the add-on, a Python package beside it
+  system.py                  what differs between systems (§ 4.10)   standard library only
   model.py                   the project, its file and its journal   standard library only
   commands.py                every named command                      standard library only
   engine/                    pictures and sound for a moment         numpy, OpenGL (no window)
@@ -98,7 +99,8 @@ keeps no copy of them.
 ### 4.2 The project
 
 A project is one JSON file, `NAME.demoreel`, UTF-8, indented by one space, its
-keys sorted, so that a version-control diff of an edit is short.
+keys sorted, so that a version-control diff of an edit is short. The example is
+laid out for reading, not as it is written.
 
 ```json
 {
@@ -120,8 +122,9 @@ keys sorted, so that a version-control diff of an edit is short.
 - **Positions on the timeline are whole film frames.** `at` is a clip's first
   frame, `length` its number of frames, at least 1. So clips meet exactly and
   no sum of seconds can put a gap or an overlap between them.
-- **`from` is where in the source the clip starts**, in seconds, as an exact
-  fraction in text (`"1001/30000"`).
+- **`from` is where in the source the clip starts**, in seconds from the file's
+  start, as an `edit` script's `from` is, held as an exact fraction in text
+  (`"1001/30000"`).
 - **Two clips on one track never overlap.** A command that would make them
   overlap moves or trims, as its own words say, or is refused.
 - **`order` lists the tracks from the bottom up.** A picture track covers the
@@ -186,8 +189,10 @@ clip.set c1 volume=0.5
   film frame on screen then. A place in a source is always the word `from`.
 - **A command is a pure function** of the project and its own words:
   `apply(project, words) -> (project, made)`. It reads no file, no clock and
-  no setting. `media.add` is the exception in what it needs, a file's length
-  and shape: those are looked up first and handed to it.
+  no setting. `media.add` and `media.relink` need a file's length
+  and shape: those are looked up first and handed to them. A relative path given
+  to either counts from the folder the command is run in; the journal holds it
+  as the project does.
 - It works or it changes nothing. A refusal says what was wrong and what the
   command takes.
 
@@ -203,12 +208,13 @@ missing from the window or from the command line cannot happen by forgetting
 `range.delete`. `film.set` refuses a new rate once a clip is placed.
 
 `demoreel project PROJECT` alone prints the timeline as text, or as JSON with
-`--json`. With commands, from its arguments or one a line from standard input
-(`-`), it applies all of them or none, then prints the ids made. `undo`,
-`redo`, `save` and `history` stand beside the commands there: they act on the
-journal, not on the project's content. `pack FOLDER` copies the project and
-its media into one folder (DEMO-0309). `--as NAME` says who is editing;
-without it the name is `script`.
+`--json`. With commands, each argument one whole command (`"clip.split c1
+at=4.5"`), or one a line from standard input (`-`), it applies all of them or
+none, then prints the ids made. `undo`, `redo`, `save` and `history` stand
+beside the commands there: they act on the journal, not on the project's
+content. `pack FOLDER` copies the project and its media into one folder
+(DEMO-0309). `--as NAME` says who is editing; without it the name is `script`.
+The name `you` is the window's, and refused.
 
 ### 4.4 The journal: undo, crash recovery and working together
 
@@ -223,6 +229,9 @@ shown as done:
  "is": "<sha256 of the project after it>"}
 ```
 
+- **A journal's first line holds only `n`, `format` and `is`**: the project it
+  starts from. So a crash after the first edit still finds the saved project in
+  it. `project.new` writes the project file and that line, and is not undone.
 - `changes` lists each object that differs, as it was and as it is, `null` for
   one that was not there. `film`, `order` and `next` are listed whole, with
   `null` for the id. One function works it out by comparing the two projects,
@@ -236,17 +245,23 @@ shown as done:
   matches the project file, read and written again, are unsaved work. A
   journal in which no line matches belongs to another copy of the project: it
   is set aside as `NAME.demoreel-journal.old`, and a new one is started.
+- **A journal from an older format** is matched and read in that format. The
+  project is brought up to the new one after that, and a new journal is started,
+  with any unsaved work as one line.
 - **A last line cut short**, by a power cut, is dropped. Any other line that
   does not read ends the journal there, and the window says so.
 - When a project is opened and its journal is over 5,000 lines or 20 MB, the
-  oldest saved part is dropped, under the lock and only if no other program
-  has the project open. Unsaved lines are never dropped.
+  oldest saved part is dropped and a new first line written, under the lock and
+  only if no other program has the project open. Unsaved lines are never
+  dropped.
 - A drag writes one line, when it ends.
 
 **Opening a project with unsaved work asks** whether to bring it back or go on
 from the last save. Saying no sets the journal aside; it does not delete it.
 On the command line, `demoreel project` refuses to change such a project until
-`--recover` or `--discard` says which.
+`--recover` or `--discard` says which. While a window has the project open, the
+unsaved work is that window's: commands go on top of it, and both options are
+refused.
 
 **Two programs may work on one project at once.** Each change takes a lock on
 the journal, reads the lines others added, applies its command to the result,
@@ -256,10 +271,15 @@ journal and shows a new line as it arrives. This is how an AI edits a film a
 person is watching, and it needs no server and no background program.
 
 **Saving:** in the window, a person saves. A `demoreel project` command saves
-too, unless a window has the project open; then its change waits, unsaved,
-with the person's own, and it says so. A window holds a shared lock on
-`NAME.demoreel-open` for as long as it has the project open, which is how the
-command knows. A lock left by a crash is let go by the system.
+too, before it lets the lock go, unless a window has the project open; then its
+change waits, unsaved, with the person's own, and it says so. A window holds a
+shared lock on `NAME.demoreel-open` for as long as it has the project open,
+which is how the command knows. A lock left by a crash is let go by the system.
+
+**`render`, `pack` and `demoreel project PROJECT` alone** use the project with a
+window's unsaved work in it, so an AI that edits and then renders gets its own
+edit. After a crash they refuse as a change does, until `demoreel project` is
+told `--recover` or `--discard`.
 
 ### 4.5 The picture engine
 
@@ -273,14 +293,22 @@ picture(project, n, size) -> texture     # the preview shows it, render copies i
 a film (INV-2).
 
 **Decoding is a child ffmpeg for each clip**, started with `media_input`'s
-arguments. It writes raw pictures to a pipe, turned upright, with square
+arguments once the path is known to be a regular file, which `media_input` does
+not check. It writes raw pictures to a pipe, turned upright, with square
 pixels, in 8-bit 4:2:0 BT.709, or RGBA where the source has see-through parts.
 So the engine reads what `edit` reads, under the same limits, a broken file
 can end only its own child, and no video library is added.
 
-- Each picture comes with its own time, as an exact fraction. The picture for
-  a film frame is the last one whose time is not after `from + (n - at) / rate
-  * speed`; before the first picture, the first one; after the last, the last.
+- Each picture comes with its own time in the file, as an exact fraction:
+  ffmpeg's `{ptsi} {tbi}`, counted from where the child was told to start.
+  `{pts} {tb}` is rounded to the file's average rate, so an uneven clip would
+  show wrong pictures (measured 2026-12-31).
+- The picture for a film frame is the last one whose time is not after `from +
+  (n - at) / rate * speed` by more than `TIME_SLACK`, as in `frame_at`. A `.mkv`
+  rounds its times to a millisecond, and without the slack half the frames of a
+  24000/1001 clip would come out one early (worked out from such times,
+  2026-12-31). Before the first picture, the first one; after the last, the
+  last.
 - Each child has a thread reading at most 8 pictures ahead. The child for the
   next clip starts a second before its turn.
 - The pictures since the last keyframe are kept, within the budget in § 13, so
@@ -289,17 +317,20 @@ can end only its own child, and no video library is added.
   is shown, and the exact one as soon as it is decoded. When it stops, the
   exact one always comes.
 
-**Drawing is one OpenGL 3.3 compositor**, called through `ctypes`. Each layer
-is a rectangle with its planes as textures, and the shader turns them to RGB.
-In the window it draws in a context that shares with Qt's, on a thread of its
-own. `demoreel render` makes its context with EGL's surfaceless platform, so
-it needs no display and no Qt. A machine with no graphics card gets Mesa's
-software OpenGL, which is the same compositor.
+**Drawing is one OpenGL 3.3 compositor**, called through `ctypes`. Each layer is
+a rectangle with its planes as textures, and the shader turns them to RGB. In
+the window it draws in a context that shares with Qt's, on a thread of its own.
+Where Qt gives it no OpenGL, as on the gate's display, it draws in the context
+`render` uses and shows the picture copied back. `demoreel render` makes its
+context with EGL's surfaceless platform, so it needs no display and no Qt. A
+machine with no graphics card gets Mesa's software OpenGL, which is the same
+compositor.
 
 - The preview is drawn at the size it is shown, never larger than the film,
-  and is not copied back.
-- For saving, the shader makes 4:2:0 planes too, so half as many bytes as RGB
-  are copied back and nothing converts them after.
+  and in a context shared with Qt's it is not copied back.
+- For saving, the shader makes BT.709 4:2:0 planes too, and the film is tagged
+  BT.709, or a player may guess other colours for a small one. So half as many
+  bytes as RGB are copied back and nothing converts them after.
 
 What this rests on was measured on 2026-12-31 with a prototype: 1080p H.264, a
 keyframe every 250 frames, twelve threads and an RX 6600, on a machine busy
@@ -338,16 +369,17 @@ with one more event:
 {"event": "frames", "done": <int>, "of": <int>}
 ```
 
-The window runs this same command as a child process, with the project as it
-was at that moment on its standard input (`demoreel render - -o OUT`, run from
-the project's folder). So the person goes on editing, and the film is the one
-they asked for.
+The window runs this same command as a child process, with the project as it was
+at that moment on its standard input (`demoreel render - --events -o OUT`, run
+from the project's folder). So the person goes on editing, and the film is the
+one they asked for.
 
 Closing the window while a film is being saved asks: **Finish the film, then
 close**, **Cancel the film and close**, or **Keep working**. The first hides
 nothing: the window stays, with the progress, until the film is done. If the
-window dies, the child ends and removes its part file: it is started the way a
-recording is, so the system tells it.
+window dies, `--events` tells the child, as it tells a recording. Where a
+recording then finishes its video, `render` stops its ffmpeg and removes its
+part file: on SIGHUP, and on an event that cannot be written.
 
 ### 4.8 The window
 
@@ -355,8 +387,9 @@ The Edit screen, from the design: media on the left, the picture in the
 middle, the chosen clip's settings on the right, the timeline below, and one
 line at the bottom showing the last command and who made it.
 
-- **Coral marks what the person did, teal what an AI did**, and the words say
-  it too: nothing is told by colour alone.
+- **Coral marks what the person did (`you` in the journal), teal what an AI
+  did**, which is every other name, and the words give the name: nothing is told
+  by colour alone.
 - **DEMO-0086 § 4.6 governs** names, focus, announcements, and sizes that
   follow the system font. The desktop's light, dark and high-contrast choice
   is followed.
@@ -440,10 +473,12 @@ An AI can edit and save a film after step 2, before there is a window.
   uneven, or that starts between two pictures; and a saved film has exactly
   the number of frames its timeline has.
   *Test:* `ci.sh` step `the editor: the right frame` — clips with their frame
-  number drawn on them, at 24000/1001, 25 and uneven, in a film of 30; the
+  number drawn on them, at 24000/1001, 25 and uneven, in a film of 30, and a
+  24000/1001 `.mkv` in a film of its own rate; the
   number read from each saved frame against the one worked out with
   `fractions`.
-  *Breaks when:* a time is held as a float and rounds to the frame before.
+  *Breaks when:* a time is held as a float and rounds to the frame before, or
+  the slack or `{ptsi}` of § 4.5 is dropped.
 
 - **INV-4** — A project that is not wholly understood is not opened.
   *Test:* `ci.sh` step `the editor: a project it cannot read` — one file each
@@ -462,8 +497,8 @@ An AI can edit and save a film after step 2, before there is a window.
   window's source walked for any call into `model.py` that writes.
   *Breaks when:* a menu item changes the project itself.
 
-- **INV-6** — Undoing a command gives back the project as it was, byte for
-  byte, and redoing gives the project after it.
+- **INV-6** — Undoing any command but `project.new` gives back the project as it
+  was, byte for byte, and redoing gives the project after it.
   *Test:* `ci.sh` step `the editor: undo` — each command once, then 300
   commands chosen by a seeded generator, undone one by one and redone,
   comparing the written project each time.
@@ -472,7 +507,8 @@ An AI can edit and save a film after step 2, before there is a window.
 
 - **INV-7** — A change that was shown as done survives a kill, a crash or a
   cut last line, and the project file itself is written only by a save.
-  *Test:* `ci.sh` step `the editor: after a crash` — a writer killed with
+  *Test:* `ci.sh` step `the editor: after a crash` — a stand-in for the
+  window, holding `NAME.demoreel-open`, killed with
   SIGKILL straight after its third command says it is done; the project file
   is unchanged, and `--recover` gives all three. Then the journal cut in the
   middle of its last line: two.
@@ -481,15 +517,15 @@ An AI can edit and save a film after step 2, before there is a window.
 
 - **INV-8** — Two programs changing one project lose nothing: every command
   either is in the journal, applied after the one before it, or was refused.
-  *Test:* `ci.sh` step `the editor: two at once` — two processes adding 50
-  clips each to their own track; 100 clips, 100 lines, and each line's `is`
-  the hash of replaying the changes up to it.
+  *Test:* `ci.sh` step `the editor: two at once` — two processes adding 50 clips
+  each to their own track; 100 clips, a line for each, and each line's `is` the
+  hash of replaying the changes up to it.
   *Breaks when:* a program applies a command to the project it read earlier
   without reading the new lines under the lock.
 
 - **INV-9** — A project is data. Opening one runs nothing, fetches nothing and
-  reads no file but its own journal and the media it names, and that media
-  only as `media_input` allows: local files, never a playlist.
+  reads no file but its own journal and the media it names, and that media only
+  if it is a regular local file, under `media_input`'s limits: never a playlist.
   *Test:* `ci.sh` step `the editor: a project from a stranger` — a project
   whose media are an `http:` address, a `concat:` line, a playlist naming a
   second file, and a named pipe; `strace` shows no connection and no open of
@@ -565,10 +601,10 @@ An AI can edit and save a film after step 2, before there is a window.
 ## 7. Tests
 
 Each step INV-1 to INV-14 names is new in `ci.sh`. INV-1 to INV-11 need no
-display. INV-1 and INV-4 to INV-8 need Python only and always run. INV-2,
-INV-3 and INV-9 to INV-14 skip where a library is missing, and are counted on
-the gate's last line. Each is seen failing first against the breach its clause
-names.
+display. INV-1, INV-4, INV-6 to INV-8 and the command-line half of INV-5 need
+Python and ffmpeg only and always run. The rest skip where a library is missing,
+and are counted on the gate's last line. Each is seen failing first against the
+breach its clause names.
 
 INV-6's 300 commands use a fixed seed and print it, so a failure can be
 repeated.
@@ -624,7 +660,7 @@ preview rate and memory, by the prototype's method (§ 4.5).
 - Titles, zooms, keyframes, colour, layers' opacity and transitions — 1.6.0
   (DEMO-0149, DEMO-0151, DEMO-0154, DEMO-0155, DEMO-0218, DEMO-0221).
 - Waveforms, the media library, snapping, groups, versions, notes and track
-  switches — 1.5.0 (DEMO-0224 to DEMO-0228, DEMO-0508, DEMO-0509).
+  switches — 1.5.0 (DEMO-0224, DEMO-0226 to DEMO-0228, DEMO-0508, DEMO-0509).
 - Export presets and a queue of exports — DEMO-0158, DEMO-0231.
 - Lighter stand-in copies of large videos — DEMO-0230.
 - Recording from the editor — DEMO-0229. `demoreel window` stays as it is.
@@ -663,10 +699,12 @@ preview rate and memory, by the prototype's method (§ 4.5).
   true.
 - `CLAUDE.md` § State: the add-on beside the one file, and its libraries.
 - `docs/specs/DEMO-0068-linux-packages.md`: the second package.
-- `docs/specs/DEMO-0086-recording-window.md`: none. The recording window still
-  remembers nothing.
+- `docs/specs/DEMO-0086-recording-window.md`: § 4.3's feed serves `render` too,
+  with `frames`. The recording window still remembers nothing.
 - `docs/specs/DEMO-0060-translation-catalogs.md`: `./ci.sh --pot` reads the
   add-on's files too.
+- `packaging/install.sh`: installs the add-on beside the program, as it does
+  `po/`.
 - `ci.sh`: the linter, the documented-flags check and tab completion reach the
   add-on.
 
