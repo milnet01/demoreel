@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: de\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed ca60053e99ae70e4\n"
+"X-Demoreel-Review: reviewed 375c3e351def39a0\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: der Text {words} steht zur selben Zeit an derselben Stelle wie {first}, und einer hat ein Band, der andere nicht. Gestapelte Texte haben alle ein Band oder keiner."
@@ -1822,3 +1822,12 @@ msgstr "Der Ordner wird geprüft…"
 
 msgid "the thumbnail would be {size} MB, and YouTube takes one of at most 2 MB. A frame at another -t may be smaller."
 msgstr "das Vorschaubild wäre {size} MB groß, und YouTube nimmt höchstens 2 MB an. Ein Bild bei einem anderen -t ist möglicherweise kleiner."
+
+msgid "a {verb} step failed: Shift, Ctrl and Alt could not be set on the private display."
+msgstr "ein {verb}-Schritt ist fehlgeschlagen: Umschalt, Strg und Alt konnten auf dem privaten Bildschirm nicht gesetzt werden."
+
+msgid "{where}: the font {font} cannot draw the character {character}. Choose another font or remove the font option to let demoreel choose."
+msgstr "{where}: die Schrift {font} kann das Zeichen {character} nicht zeichnen. Wählen Sie eine andere Schrift, oder entfernen Sie die Option font, damit demoreel selbst wählt."
+
+msgid "{where}: no installed font can draw all this text. The default font cannot draw the character {character}. Install a font that covers the whole line, or change the text."
+msgstr "{where}: keine installierte Schrift kann diesen ganzen Text zeichnen. Die Standardschrift kann das Zeichen {character} nicht zeichnen. Installieren Sie eine Schrift, die die ganze Zeile abdeckt, oder ändern Sie den Text."

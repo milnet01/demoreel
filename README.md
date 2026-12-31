@@ -644,6 +644,11 @@ you like; the indent is only for your eyes.
   only just fits on one machine may be refused on another. It is found with
   `fc-match`; on a machine without that program the text is drawn in the
   regular weight, and a font asked for by name is refused.
+  A font that lacks one of the text's characters, such as a Japanese one, is
+  not used: the whole text is drawn in an installed font that has them all, bold
+  only where that font's file is, and refused where none has. An emoji that only
+  a colour font has is refused. A font the line names is never swapped, so it is
+  refused too.
 - A text shows from its `from` up to its `to` and not on the frame at `to`.
 - Texts at one place that are on screen at the same time are stacked, one
   line above another in the order the script writes them, so a heading and a

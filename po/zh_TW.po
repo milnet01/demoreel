@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: zh_TW\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 49dc47c5434a49b8\n"
+"X-Demoreel-Review: reviewed 640120d99c3ba01c\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}：文字 {words} 與 {first} 同時顯示在同一位置，但一個有底色帶，另一個沒有。疊在一起的文字要嘛都有底色帶，要嘛都沒有。"
@@ -1816,3 +1816,12 @@ msgstr "正在檢查資料夾…"
 
 msgid "the thumbnail would be {size} MB, and YouTube takes one of at most 2 MB. A frame at another -t may be smaller."
 msgstr "縮圖會有 {size} MB，而 YouTube 最多接受 2 MB。換一個 -t 取的影格可能會比較小。"
+
+msgid "a {verb} step failed: Shift, Ctrl and Alt could not be set on the private display."
+msgstr "{verb} 步驟失敗：無法在私人螢幕上設定 Shift、Ctrl 和 Alt 鍵。"
+
+msgid "{where}: the font {font} cannot draw the character {character}. Choose another font or remove the font option to let demoreel choose."
+msgstr "{where}：字型 {font} 無法繪製字元 {character}。請選擇其他字型，或移除 font 選項讓 demoreel 自行選擇。"
+
+msgid "{where}: no installed font can draw all this text. The default font cannot draw the character {character}. Install a font that covers the whole line, or change the text."
+msgstr "{where}：已安裝的字型都無法繪製這段完整的文字。預設字型無法繪製字元 {character}。請安裝能涵蓋整行的字型，或修改文字。"

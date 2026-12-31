@@ -105,10 +105,10 @@ stop agreeing.
   back. A clip's `to` is inclusive and a text's is not; both are in README.
 - **The bold font is passed as a file.** drawtext's `font` option takes a
   fontconfig pattern and ignores the weight in it: `Sans:bold` drew the regular
-  face, measured by width. `text_font` asks `fc-match` for the file.
+  face, measured by width. `text_font_file` asks `fc-match` for the file.
 - **`fc-match` never says no, so a named font is checked by family.** Asked
   for a font the machine lacks it answers with another: `Noto Sans Mono` came
-  back as Liberation Mono. `text_font` compares the family it answers with the
+  back as Liberation Mono. `text_font_file` compares the family it answers with the
   one asked for and refuses a different one. Do not drop that comparison. A
   hyphen in a family's name is escaped first: unescaped, fontconfig reads it
   as the start of a size.

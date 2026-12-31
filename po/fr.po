@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: fr\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
-"X-Demoreel-Review: reviewed f12f7955f4450c21\n"
+"X-Demoreel-Review: reviewed b592553824f1b312\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where} : le texte {words} est à l'écran avec {first} au même endroit, et l'un a un bandeau et l'autre non. Des textes empilés ont tous un bandeau, ou aucun."
@@ -1822,3 +1822,12 @@ msgstr "Vérification du dossier…"
 
 msgid "the thumbnail would be {size} MB, and YouTube takes one of at most 2 MB. A frame at another -t may be smaller."
 msgstr "la miniature ferait {size} Mo, et YouTube en accepte une de 2 Mo au plus. Une image prise à un autre -t peut être plus petite."
+
+msgid "a {verb} step failed: Shift, Ctrl and Alt could not be set on the private display."
+msgstr "une étape {verb} a échoué : Maj, Ctrl et Alt n'ont pas pu être réglées sur l'écran privé."
+
+msgid "{where}: the font {font} cannot draw the character {character}. Choose another font or remove the font option to let demoreel choose."
+msgstr "{where} : la police {font} ne peut pas dessiner le caractère {character}. Choisissez une autre police ou supprimez l'option font pour laisser demoreel choisir."
+
+msgid "{where}: no installed font can draw all this text. The default font cannot draw the character {character}. Install a font that covers the whole line, or change the text."
+msgstr "{where} : aucune police installée ne peut dessiner tout ce texte. La police par défaut ne peut pas dessiner le caractère {character}. Installez une police qui couvre toute la ligne, ou modifiez le texte."

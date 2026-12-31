@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: it\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 9fd02040db552fe5\n"
+"X-Demoreel-Review: reviewed d5f0d9231b48f182\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: il testo {words} è sullo schermo con {first} nello stesso punto, e uno ha la fascia e l'altro no. I testi impilati insieme hanno tutti la fascia o nessuno."
@@ -1822,3 +1822,12 @@ msgstr "Controllo della cartella…"
 
 msgid "the thumbnail would be {size} MB, and YouTube takes one of at most 2 MB. A frame at another -t may be smaller."
 msgstr "la miniatura sarebbe di {size} MB, e YouTube ne accetta una di al massimo 2 MB. Un fotogramma a un altro -t può essere più piccolo."
+
+msgid "a {verb} step failed: Shift, Ctrl and Alt could not be set on the private display."
+msgstr "un passo {verb} non è riuscito: non è stato possibile impostare Maiusc, Ctrl e Alt sullo schermo privato."
+
+msgid "{where}: the font {font} cannot draw the character {character}. Choose another font or remove the font option to let demoreel choose."
+msgstr "{where}: il carattere {font} non può disegnare il simbolo {character}. Scegliere un altro carattere o rimuovere l'opzione font per lasciare la scelta a demoreel."
+
+msgid "{where}: no installed font can draw all this text. The default font cannot draw the character {character}. Install a font that covers the whole line, or change the text."
+msgstr "{where}: nessun carattere installato può disegnare tutto questo testo. Il carattere predefinito non può disegnare il simbolo {character}. Installare un carattere che copra l'intera riga, o modificare il testo."

@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ar\n"
 "Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
-"X-Demoreel-Review: reviewed 82f92c0126b9620b\n"
+"X-Demoreel-Review: reviewed f861c153942cc0d7\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: النص {words} يظهر مع {first} في المكان نفسه، وأحدهما له شريط والآخر بلا شريط. النصوص المكدّسة معًا لها كلها شريط أو لا شريط لأيٍّ منها."
@@ -1846,3 +1846,12 @@ msgstr "جارٍ التحقق من المجلد…"
 
 msgid "the thumbnail would be {size} MB, and YouTube takes one of at most 2 MB. A frame at another -t may be smaller."
 msgstr "ستكون الصورة المصغّرة {size} ميغابايت، وYouTube يقبل صورة لا تزيد على 2 ميغابايت. قد يكون إطار عند قيمة -t أخرى أصغر."
+
+msgid "a {verb} step failed: Shift, Ctrl and Alt could not be set on the private display."
+msgstr "فشلت خطوة {verb}: تعذّر ضبط المفاتيح Shift وCtrl وAlt على الشاشة الخاصة."
+
+msgid "{where}: the font {font} cannot draw the character {character}. Choose another font or remove the font option to let demoreel choose."
+msgstr "{where}: لا يستطيع الخط {font} رسم الحرف {character}. اختر خطًا آخر أو احذف خيار font ليختار demoreel."
+
+msgid "{where}: no installed font can draw all this text. The default font cannot draw the character {character}. Install a font that covers the whole line, or change the text."
+msgstr "{where}: لا يوجد خط مثبّت يستطيع رسم هذا النص كله. لا يستطيع الخط الافتراضي رسم الحرف {character}. ثبّت خطًا يغطي السطر كله، أو غيّر النص."

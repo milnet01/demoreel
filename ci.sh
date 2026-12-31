@@ -4305,6 +4305,84 @@ E
     echo "families drew differently; a missing family, a general name and a bad path were refused"
 
     }
+    fin_s37g() {
+    # DEMO-0535. Compare the default to the covering file, and make sure the
+    # fixture really needs a change of font before using it.
+    local original covering files with_first
+    if ! command -v fc-match >/dev/null || ! command -v fc-list >/dev/null; then
+        skipped "fontconfig tools are missing, so Japanese font fallback did not run"
+        return 0
+    fi
+    original=$(fc-match -f '%{file}' 'sans:bold')
+    covering=$(fc-match -f '%{file}' 'sans:bold:charset=65e5 672c')
+    files=$(fc-list ':charset=65e5 672c:index=0' -f '%{file}\n')
+    with_first=$(fc-list ':charset=65e5:index=0' -f '%{file}\n')
+    if ! grep -Fxq -- "$covering" <<<"$files" || grep -Fxq -- "$original" <<<"$with_first"; then
+        skipped "no separate font for the Japanese fallback fixture, so Japanese font fallback did not run"
+        return 0
+    fi
+    ed_ok glyph-file.mp4 <<E
+card 1
+  text "日本" size 12 font "$covering"
+E
+    ed_ok glyph-default.mp4 <<'E'
+card 1
+  text "日本" size 12
+E
+    # The file's first face is what naming the file draws. Where that is thinner
+    # than regular, demoreel's own choice is the regular one instead.
+    if fc-query -i 0 -f '%{weight}\n' "$covering" | awk '/^[0-9]+$/ && $1 < 80 { thin = 1 } END { exit !thin }'; then
+        assert_cmp "Japanese card text is not drawn in a thin face (pixels that differ)" \
+            "$(px changed "$ft/out/glyph-default.mp4" 5 "$ft/out/glyph-file.mp4" 5 full)" '>=' 50
+        # Missing characters all draw the same box, so these two would match.
+        for words in 日 本; do
+            ed_ok "glyph-card-$words.mp4" <<E
+card 1
+  text "$words" size 12
+E
+        done
+        assert_cmp "two Japanese card texts draw different characters (pixels that differ)" \
+            "$(px changed "$ft/out/glyph-card-日.mp4" 5 "$ft/out/glyph-card-本.mp4" 5 full)" '>=' 50
+    else
+        assert_cmp "Japanese card text matches the covering font (pixels that differ)" \
+            "$(px changed "$ft/out/glyph-default.mp4" 5 "$ft/out/glyph-file.mp4" 5 full)" '<=' 20
+    fi
+    for words in 日 本; do
+        ed_ok "glyph-$words.mp4" <<E
+split to 1
+  slice G.mp4 label "$words" size 12
+  slice G.mp4
+E
+    done
+    assert_cmp "two Japanese split labels draw different characters (pixels that differ)" \
+        "$(px changed "$ft/out/glyph-日.mp4" 5 "$ft/out/glyph-本.mp4" 5 full)" '>=' 50
+    ed glyph-named.mp4 <<E
+card 1
+  text "日本" font "$original"
+E
+    refused_naming_line "a named font missing Japanese text" glyph-named.mp4 2
+    grep -Fq -- "$original" "$fe" && grep -Fq '日' "$fe" \
+        || fail "the refusal must name $original and 日. It said $(cat "$fe")"
+    ed glyph-absent.mp4 <<E
+split to 1
+  slice G.mp4 label "$(printf '\364\217\277\277')"
+  slice G.mp4
+E
+    refused_naming_line "a split label no font covers" glyph-absent.mp4 2
+    grep -Fq 'U+10FFFF' "$fe" || fail "the refusal must name U+10FFFF. It said $(cat "$fe")"
+    # An emoji most machines have only in a colour font, which drawtext cannot draw.
+    if [ -n "$(fc-list ':charset=1f389:color=true' file)" ] && [ -z "$(fc-list ':charset=1f389:color=false' file)" ]; then
+        ed glyph-emoji.mp4 <<'E'
+card 1
+  text "🎉"
+E
+        refused_naming_line "an emoji only a colour font has" glyph-emoji.mp4 2
+        grep -Fq 'U+1F389' "$fe" || fail "the refusal must name U+1F389. It said $(cat "$fe")"
+    else
+        skipped "no emoji that only a colour font has, so the refusal of one did not run"
+    fi
+    echo "Japanese text used a covering font on a card and a split, and missing characters were refused"
+    }
     fin_s38() {
     # README: "Each line is one scene" ... "Everything is checked before
     # anything is made ... the message names the line." "A command that fails
@@ -6667,6 +6745,42 @@ CASES
     run edit s.txt -o "$ft/out/fits.mp4"; expect_ok "the same label, small enough to fit"
     echo "a label moved with its slice, and one too wide was refused"
     }
+    fin_s91h() {
+    # DEMO-0536. The flat grey clips leave only the boxes dark inside each slice.
+    # Drawn twice: where drawtext has no boxw, the boxes are made another way.
+    local film real left middle right bounds top bottom
+    real=$(command -v ffmpeg)
+    mkdir -p "$ft/noboxw"
+    cat >"$ft/noboxw/ffmpeg" <<E
+#!/bin/sh
+case \$* in *filter=drawtext*) "$real" "\$@" | grep -v boxw ;; *) exec "$real" "\$@" ;; esac
+E
+    chmod +x "$ft/noboxw/ffmpeg"
+    heights() {
+        px find "$ft/out/$film.mp4" 5 dark:65 "$1" 0 "$2" .22 | awk '{ print $3, $5 }'
+    }
+    for film in label-height label-noboxw; do
+        local PATH=$PATH
+        [ "$film" = label-height ] || PATH=$ft/noboxw:$PATH
+        ed640 "$film.mp4" <<'E'
+split to 1
+  slice G.mp4 label "HHHH" size 7
+  slice G.mp4 label "gggg" size 7
+  slice G.mp4 label "Hi" size 9
+E
+        expect_ok "a split with three different labels ($film)"
+        left=$(heights .02 .31)
+        middle=$(heights .36 .64)
+        right=$(heights .69 .98)
+        for bounds in "$left" "$middle" "$right"; do
+            read -r top bottom <<<"$bounds"
+            assert_cmp "a split label has a visible box, top and bottom ($film)" "$bottom - $top" '>' .04
+        done
+        assert_eq "first and second split label box edges ($film)" "$left" "$middle"
+        assert_eq "first and third split label box edges ($film)" "$left" "$right"
+    done
+    echo "all three split label boxes had the same top and bottom edges, with drawtext's boxw and without"
+    }
     fin_s92() {
     # DEMO-0285 INV-7. Times are the videos': from 1, so at 3 is 2 s into the film.
     local r=$ft/out/txt.mp4 near far a b w
@@ -7518,6 +7632,7 @@ SLOWPY
     fin_step "text at top, middle or bottom, with and without a band" fin_s35
     fin_step "card picture is fitted between a text at the top and one at the bottom" fin_s36
     fin_step "text font: a family the machine has draws differently; a missing one, a general name and a bad path are refused" fin_s37
+    fin_step "text font: missing characters use a covering font, or are refused" fin_s37g
     fin_step "text words with a bad value are refused, name their line and leave nothing at -o" fin_s38
     fin_step "caption and card do not take the script-only text words" fin_s39
     fin_step "a time motion prints picks the frame it was printed for, at 30 a second" fin_s40
@@ -7572,6 +7687,7 @@ SLOWPY
     fin_step "a slice shows the part its centre names" fin_s89
     fin_step "a split's row slides, eased, with its borders" fin_s90
     fin_step "a slice's label moves with it" fin_s91
+    fin_step "all label boxes in a split have the same height" fin_s91h
     fin_step "a split's text stays and its sound lands" fin_s92
     fin_step "a split scene ends where the plan says" fin_s93
     fin_step "a split takes its weight in the pieces" fin_s94
@@ -10609,7 +10725,7 @@ gpu_card_busy() {
 # True when the run that wrote this file ended on the private display or its
 # recorder not answering in time, and the card is busy, which can cause that.
 gpu_stalled() {  # ERRFILE
-    grep -qE 'stopped answering|GPU display did not (start|lock)|wf-recorder could not start' "$1" \
+    grep -qE 'stopped answering|Alt could not be set|GPU display did not (start|lock)|wf-recorder could not start' "$1" \
         && gpu_card_busy
 }
 # DEMO-0496. Run a command that records on --gpu, its messages into ERRFILE, and
@@ -10760,12 +10876,13 @@ else
     # DEMO-0550. Xwayland stopped acting on a Shift or Ctrl that xdotool presses,
     # so typed capitals came out small and Ctrl+A came out as "a". The terminal
     # writes down the bytes it is sent. Every character on the keyboard, because
-    # some stand on two keys and only one of them needs Shift.
-    gpu_typed=$(printf '%b' "$(printf '\\%03o' $(seq 33 126))")
+    # some stand on two keys and only one of them needs Shift. Then letters with
+    # no key: Ü is one the server pairs with its small form, and Ł is not.
+    gpu_typed=$(printf '%b' "$(printf '\\%03o' $(seq 33 126))")ÜüŁ
     # shellcheck disable=SC2016  # the app's own shell reads these
     gpu_run "$tmp/gpukeys.err" ./demoreel shot --gpu -o "$tmp/gpukeys.png" \
         -a 'wait 1' -a "type $gpu_typed" -a 'key ctrl+a shift+Tab b' -a 'hold shift+c 0.05' \
-        -a 'type d' -a 'wait 1' -- xterm -e sh -c 'stty raw -echo; exec cat >"$1"' sh "$tmp/gpukeys.txt" \
+        -a 'type d' -a 'wait 1' -- xterm -u8 -e sh -c 'stty raw -echo; exec cat >"$1"' sh "$tmp/gpukeys.txt" \
         >/dev/null || { cat "$tmp/gpukeys.err" >&2; exit 1; }
     printf '%s\001\033[ZbCd' "$gpu_typed" >"$tmp/gpukeys.want"
     cmp "$tmp/gpukeys.want" "$tmp/gpukeys.txt" || {

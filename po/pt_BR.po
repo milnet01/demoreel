@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: pt_BR\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
-"X-Demoreel-Review: reviewed 35329a8f848d47e4\n"
+"X-Demoreel-Review: reviewed efab48d93bdf0024\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: o texto {words} está na tela com {first} no mesmo lugar, e um tem faixa e o outro não. Textos empilhados juntos têm todos faixa ou nenhum tem."
@@ -1822,3 +1822,12 @@ msgstr "Verificando a pasta…"
 
 msgid "the thumbnail would be {size} MB, and YouTube takes one of at most 2 MB. A frame at another -t may be smaller."
 msgstr "a miniatura teria {size} MB, e o YouTube aceita no máximo 2 MB. Um quadro em outro -t pode ser menor."
+
+msgid "a {verb} step failed: Shift, Ctrl and Alt could not be set on the private display."
+msgstr "um passo {verb} falhou: não foi possível definir Shift, Ctrl e Alt na tela privada."
+
+msgid "{where}: the font {font} cannot draw the character {character}. Choose another font or remove the font option to let demoreel choose."
+msgstr "{where}: a fonte {font} não consegue desenhar o caractere {character}. Escolha outra fonte ou remova a opção font para deixar o demoreel escolher."
+
+msgid "{where}: no installed font can draw all this text. The default font cannot draw the character {character}. Install a font that covers the whole line, or change the text."
+msgstr "{where}: nenhuma fonte instalada consegue desenhar todo este texto. A fonte padrão não consegue desenhar o caractere {character}. Instale uma fonte que cubra a linha inteira ou altere o texto."

@@ -30,6 +30,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import urllib.parse
 from pathlib import Path
 
@@ -1609,106 +1610,152 @@ def read_steps(path):
             if line.strip() and not line.lstrip().startswith("#")]
 
 
-# Run in a process of its own, as ARROW_POINTER is. Prints the modifiers (Shift,
-# Ctrl and so on, as one X mask) that each key or each character on stdin needs.
-# It takes the first place a keysym is found in, key by key, as xdotool does.
-KEY_MODIFIERS = """
+# Run in a process of its own, as ARROW_POINTER is, for as long as one step takes.
+# It answers one line for each line on stdin:
+#   keys NAME+NAME   the modifiers (Shift, Ctrl and so on, as one X mask) they need
+#   text HEX         the same for each character of the UTF-8 text
+#   set MASK         sets the display's modifiers to the mask
+# It clears them when stdin closes, so none stays set however demoreel ends.
+# A keysym's key is the first that has it, as xdotool takes it.
+MODIFIER_HELPER = """
 import ctypes, sys
 x = ctypes.CDLL("libX11.so.6")
 x.XOpenDisplay.restype = ctypes.c_void_p
 x.XOpenDisplay.argtypes = [ctypes.c_char_p]
+x.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
 x.XDisplayKeycodes.argtypes = [ctypes.c_void_p] + 2 * [ctypes.POINTER(ctypes.c_int)]
-x.XkbKeycodeToKeysym.restype = ctypes.c_ulong
-x.XkbKeycodeToKeysym.argtypes = [ctypes.c_void_p, ctypes.c_uint8, ctypes.c_int, ctypes.c_int]
+x.XkbLookupKeySym.argtypes = [ctypes.c_void_p, ctypes.c_uint8, ctypes.c_uint,
+                              ctypes.POINTER(ctypes.c_uint), ctypes.POINTER(ctypes.c_ulong)]
 x.XkbKeysymToModifiers.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+x.XkbLockModifiers.argtypes = [ctypes.c_void_p] + 3 * [ctypes.c_uint]
 x.XStringToKeysym.restype = ctypes.c_ulong
 x.XStringToKeysym.argtypes = [ctypes.c_char_p]
 display = x.XOpenDisplay(None)
 if not display:
     sys.exit(1)
+try:
+    character_keysym = ctypes.CDLL("libxkbcommon.so.0").xkb_utf32_to_keysym
+except (OSError, AttributeError):
+    def character_keysym(point):
+        return point if point < 0x100 else 0x1000000 + point
+
 first, last = ctypes.c_int(), ctypes.c_int()
 x.XDisplayKeycodes(display, first, last)
-shift = 1
+shift, ctrl, alt = 1, 4, 8
 third = x.XkbKeysymToModifiers(display, x.XStringToKeysym(b"ISO_Level3_Shift"))
-needs = {}
+
+
+# xdotool lends a character no key has a spare key. The server makes that key a
+# small and capital pair for these accented capitals, so they need Shift.
+def without_key(point):
+    return shift if 0xC0 <= point <= 0xDE and point != 0xD7 else 0
+
+
+needs, used, keysym = {}, ctypes.c_uint(), ctypes.c_ulong()
 for code in range(first.value, last.value + 1):
-    for level, mask in enumerate((0, shift, third, shift | third)):
-        needs.setdefault(x.XkbKeycodeToKeysym(display, code, 0, level), mask)
-if sys.argv[1] == "keys":
-    # The short names xdotool gives the modifiers.
-    short = {"alt": "Alt_L", "ctrl": "Control_L", "control": "Control_L",
-             "meta": "Meta_L", "super": "Super_L", "shift": "Shift_L"}
-    held = 0
-    for name in sys.stdin.read().split("+"):
-        keysym = x.XStringToKeysym(short.get(name.lower(), name).encode())
-        held |= x.XkbKeysymToModifiers(display, keysym) or needs.get(keysym, 0)
-    print(held)
-else:
-    text = sys.stdin.buffer.read().decode("utf-8", "surrogateescape")
-    # A keysym is the character's own number in Latin-1, and from 0x1000000 on
-    # past it.
-    print(*(needs.get(ord(c) if ord(c) < 0x100 else 0x1000000 + ord(c), 0) for c in text))
-"""
-# Sets the display's modifiers to the mask it is given.
-SET_MODIFIERS = """
-import ctypes, sys
-x = ctypes.CDLL("libX11.so.6")
-x.XOpenDisplay.restype = ctypes.c_void_p
-x.XOpenDisplay.argtypes = [ctypes.c_char_p]
-x.XkbLockModifiers.argtypes = [ctypes.c_void_p] + 3 * [ctypes.c_uint]
-x.XCloseDisplay.argtypes = [ctypes.c_void_p]
-display = x.XOpenDisplay(None)
-if not display:
-    sys.exit(1)
-x.XkbLockModifiers(display, 0x100, 0xFF, int(sys.argv[1]))  # XkbUseCoreKbd
-x.XCloseDisplay(display)
+    for mask in (0, shift, third, shift | third, ctrl, alt):
+        if x.XkbLookupKeySym(display, code, mask, used, keysym):
+            needs.setdefault(keysym.value, mask)
+# The short names xdotool gives the modifiers.
+short = {"alt": "Alt_L", "ctrl": "Control_L", "control": "Control_L",
+         "meta": "Meta_L", "super": "Super_L", "shift": "Shift_L"}
+
+
+def set_modifiers(mask):
+    x.XkbLockModifiers(display, 0x100, 0xFF, mask)  # XkbUseCoreKbd
+    x.XSync(display, 0)
+
+
+for line in sys.stdin:
+    request, _, value = line.rstrip("\\n").partition(" ")
+    if request == "set":
+        set_modifiers(int(value))
+        print("done", flush=True)
+    elif request == "keys":
+        held = 0
+        for name in value.split("+"):
+            named = x.XStringToKeysym(short.get(name.lower(), name).encode())
+            held |= x.XkbKeysymToModifiers(display, named) or needs.get(named, 0)
+        print(held, flush=True)
+    else:
+        text = bytes.fromhex(value).decode("utf-8", "surrogateescape")
+        print(*(needs.get(character_keysym(ord(c)), without_key(ord(c))) for c in text), flush=True)
+set_modifiers(0)
 """
 
 
-def x_helper(env, script, argument, stdin_text=""):
-    """What one of the scripts above printed, or None if it failed. A display
-    that has gone is left for the step's own xdotool call to report."""
-    with contextlib.suppress(OSError, subprocess.TimeoutExpired):
-        done = subprocess.run([sys.executable, "-I", "-S", "-c", script, argument],
-                              env=env, input=stdin_text.encode("utf-8", "surrogateescape"),
-                              capture_output=True, timeout=CALL_TIMEOUT, check=False,
-                              start_new_session=True)
-        if done.returncode == 0:
-            return done.stdout.decode()
-    return None
+class Modifiers:
+    """Sets the display's modifiers for the keys a step presses, as --gpu needs.
 
+    Xwayland leaves modifiers to its compositor, and a recent one no longer lets
+    a Shift or Ctrl that xdotool presses change the key pressed after it: "aBc!"
+    was typed as "abc1", and Ctrl+S as "s" (DEMO-0550). Without `gpu` this does
+    nothing. A mask goes to the helper on stdin: in the process list it would
+    show where a typed password has its capitals.
+    """
 
-@contextlib.contextmanager
-def modifiers_set(env, mask):
-    """Hold the modifiers in `mask` on for the keys pressed inside, as --gpu
-    needs. Xwayland leaves modifiers to its compositor, and a recent one no
-    longer lets a Shift or Ctrl that xdotool presses change the key pressed
-    after it: "aBc!" was typed as "abc1", and Ctrl+S as "s" (DEMO-0550)."""
-    if not mask:
+    def __init__(self, env, verb, gpu):
+        self.verb = verb
+        self.helper = subprocess.Popen(
+            [sys.executable, "-I", "-S", "-c", MODIFIER_HELPER], env=env,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            start_new_session=True) if gpu else None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        if self.helper is None:
+            return
+        with contextlib.suppress(OSError):
+            self.helper.stdin.close()
+        try:
+            # On a display known to be gone it may never finish, so it gets no time.
+            self.helper.wait(0 if _display_gone.is_set() else CALL_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            self.helper.kill()
+            self.helper.wait()
+        self.helper.stdout.close()
+
+    def ask(self, request, value):
+        """The helper's answer. A step whose modifiers cannot be set would press
+        the wrong keys, so it fails instead."""
+        with contextlib.suppress(OSError):
+            self.helper.stdin.write(f"{request} {value}\n".encode())
+            self.helper.stdin.flush()
+            if select.select([self.helper.stdout], [], [], CALL_TIMEOUT)[0]:
+                answer = self.helper.stdout.readline()
+                if answer:
+                    return answer.decode().strip()
+            else:
+                _display_gone.set()
+        die(tr("a {verb} step failed: Shift, Ctrl and Alt could not be set on the "
+               "private display.", verb=self.verb))
+
+    @contextlib.contextmanager
+    def held_for(self, combination):
+        """Hold what one combination, such as ctrl+s, needs."""
+        with self.held(int(self.ask("keys", combination)) if self.helper else 0):
+            yield
+
+    @contextlib.contextmanager
+    def held(self, mask):
+        if mask:
+            self.ask("set", mask)
         yield
-        return
-    x_helper(env, SET_MODIFIERS, str(mask))
-    try:
-        yield
-    finally:
-        if not _display_gone.is_set():
-            x_helper(env, SET_MODIFIERS, "0")
+        # Not when the step failed: that ends the helper, which lets go of them,
+        # and asking here would report this in place of what failed first.
+        if mask:
+            self.ask("set", 0)
 
-
-def key_modifiers(env, combination):
-    """The modifiers a key step's one combination, such as ctrl+s, needs."""
-    return int(x_helper(env, KEY_MODIFIERS, "keys", combination) or 0)
-
-
-def typed_runs(env, text):
-    """`text` in pieces whose characters all need the same modifiers, each as
-    (modifiers, piece)."""
-    masks = (x_helper(env, KEY_MODIFIERS, "text", text) or "").split()
-    # Bytes that are not UTF-8 may be read as fewer characters: type it whole.
-    if len(masks) != len(text):
-        return [(0, text)]
-    return [(int(mask), "".join(char for _, char in run)) for mask, run in
-            itertools.groupby(zip(masks, text, strict=True), key=lambda pair: pair[0])]
+    def typed_runs(self, text):
+        """`text` in pieces whose characters all need the same modifiers, each
+        as (modifiers, piece)."""
+        if self.helper is None or not text:
+            return [(0, text)]
+        masks = self.ask("text", text.encode("utf-8", "surrogateescape").hex()).split()
+        return [(int(mask), "".join(char for _, char in run)) for mask, run in
+                itertools.groupby(zip(masks, text, strict=True), key=lambda pair: pair[0])]
 
 
 def run_action(spec, env, gpu=False):
@@ -1785,19 +1832,21 @@ def run_action(spec, env, gpu=False):
         # process list, readable by any other local user, for as long as the
         # typing lasts, and at this pace that is seconds. A demo that types
         # into a login form is the obvious thing to script.
-        for mask, text in typed_runs(env, v["text"]) if gpu else [(0, v["text"])]:
-            with modifiers_set(env, mask):
-                act("type", "--delay", str(TYPE_DELAY_MS), "--file", "-", stdin_text=text)
+        with Modifiers(env, verb, gpu) as modifiers:
+            for mask, text in modifiers.typed_runs(v["text"]):
+                with modifiers.held(mask):
+                    act("type", "--delay", str(TYPE_DELAY_MS), "--file", "-", stdin_text=text)
     elif verb == "key" and gpu:
-        for keys in v["keys"]:
-            with modifiers_set(env, key_modifiers(env, keys)):
-                act("key", keys)
+        with Modifiers(env, verb, gpu) as modifiers:
+            for keys in v["keys"]:
+                with modifiers.held_for(keys):
+                    act("key", keys)
     elif verb == "key":
         act("key", *v["keys"])
     elif verb == "hold":
         # The keyup runs however the hold ends -- time up, a stop, an error --
         # or the key stays down on the display for the rest of the run.
-        with modifiers_set(env, key_modifiers(env, v["key"]) if gpu else 0):
+        with Modifiers(env, verb, gpu) as modifiers, modifiers.held_for(v["key"]):
             act("keydown", v["key"])
             try:
                 _stop.wait(v["seconds"])
@@ -5537,14 +5586,15 @@ class _CaptionField(argparse.Action):
 
 
 _text_fonts = {}
+FC_WEIGHT_REGULAR = 80  # fontconfig's own number for it
 
 
 # What one level of quotes in a filter graph does not protect in a path.
 FILTER_CANNOT_CARRY = set("':\\,;[]")
 
 
-def text_font(name=None, where=None):
-    """The drawtext option naming a text's font: the one its line names, else
+def text_font_file(name, where):
+    """The file naming a text's font: the one its line names, else
     the machine's own bold sans, so the same line measures differently on two
     machines (README says so).
 
@@ -5577,13 +5627,7 @@ def text_font(name=None, where=None):
         # name is escaped: unescaped, "Goha-Tibeb Zemen" came back as Roboto.
         family, colon, rest = (name or "sans:bold").partition(":")
         pattern = family.replace("-", "\\-") + colon + rest
-        try:
-            answer = subprocess.run(
-                ["fc-match", "-f", "%{file}\n%{family}", pattern],
-                capture_output=True, text=True, errors="replace", timeout=CALL_TIMEOUT,
-                check=False).stdout
-        except (OSError, subprocess.TimeoutExpired):
-            answer = ""
+        answer = fontconfig("fc-match", "-f", "%{file}\n%{family}", pattern)
         found, _, families = answer.strip().partition("\n")
     if name and "/" not in name:
         asked = name.split(":")[0].strip()
@@ -5599,14 +5643,92 @@ def text_font(name=None, where=None):
         if not Path(found).is_file():
             die(tr("{where}: fc-match gives {path} as the font's file, and there is "
                    "no file there.", where=where, path=found))
-    usable = bool(found) and Path(found).is_file() \
-        and not set(found) & FILTER_CANNOT_CARRY
+    usable = usable_font_file(found)
     if name and not usable:
         die(tr("{where}: the font file {path} has a character in its path that "
                "ffmpeg's filters cannot carry. Copy it to a plainer path.",
                where=where, path=found))
-    _text_fonts[name] = f"fontfile='{found}'" if usable else "font='Sans'"
+    _text_fonts[name] = found if usable else None
     return _text_fonts[name]
+
+
+def fontconfig(*args):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, errors="replace",
+                              timeout=CALL_TIMEOUT, check=False).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def usable_font_file(path):
+    return bool(path) and not set(path) & FILTER_CANNOT_CARRY and Path(path).is_file()
+
+
+@functools.lru_cache(maxsize=32)
+def font_characters(path):
+    # drawtext opens face zero even when fontconfig matches a different face.
+    charset = fontconfig("fc-query", "-i", "0", "-f", "%{charset}", str(Path(path).absolute()))
+    points = set()
+    for span in charset.split():
+        start, _, end = span.partition("-")
+        points.update(range(int(start, 16), int(end or start, 16) + 1))
+    return points
+
+
+def regular_face(path):
+    """The drawtext option for the regular weight of a font file whose first face
+    is a thinner one, as the variable Noto Sans CJK's is, or None. drawtext
+    opens a file's first face, and hairline strokes are hard to read on a video.
+    Asked for a family instead, it draws the regular weight, never the bold."""
+    faces = fontconfig("fc-query", "-i", "0", "-f", "%{weight}\t%{family[0]}\n", path)
+    for face in faces.splitlines():
+        weight, _, family = face.partition("\t")
+        if weight.isdecimal() and int(weight) < FC_WEIGHT_REGULAR \
+                and family and not set(family) & FILTER_CANNOT_CARRY:
+            answer = fontconfig("fc-match", "-f", "%{file}\n%{weight}", family.replace("-", "\\-"))
+            if answer == f"{path}\n{FC_WEIGHT_REGULAR}":
+                return f"font='{family}'"
+    return None
+
+
+def text_font(name=None, where=None, words=""):
+    """The drawtext font option for one line, shared by measurement and drawing."""
+    path = text_font_file(name, where)
+    option = f"fontfile='{path}'" if path else "font='Sans'"
+    if not words:
+        return option
+    if path is None:
+        path = fontconfig("fc-match", "-f", "%{file}", "Sans")
+        if not path or not Path(path).is_file():
+            return option
+    # Controls and variation selectors affect layout and have no glyph of their own.
+    points = dict.fromkeys(ord(char) for char in words.encode("utf-8", "replace").decode()
+                           if unicodedata.category(char) not in ("Cc", "Cf")
+                           and not 0xFE00 <= ord(char) <= 0xFE0F
+                           and not 0xE0100 <= ord(char) <= 0xE01EF)
+    covered = font_characters(path)
+    missing = next((point for point in points if point not in covered), None)
+    # No characters at all is fc-query missing or failing, not an empty font.
+    if missing is None or not covered:
+        return option
+    character = f"{chr(missing)!r} (U+{missing:04X})"
+    if name is not None:
+        die(tr("{where}: the font {font} cannot draw the character {character}. "
+               "Choose another font or remove the font option to let demoreel choose.",
+               where=where, font=repr(name), character=character))
+    # Bound the pattern passed as an argument, then check every character in the file.
+    wanted = " ".join(f"{point:x}" for point in itertools.islice(points, 256))
+    pattern = f":charset={wanted}"
+    preferred = fontconfig("fc-match", "-f", "%{file}", "sans:bold" + pattern)
+    # drawtext cannot draw a colour font, such as an emoji one.
+    others = sorted(fontconfig("fc-list", pattern + ":index=0:color=false",
+                               "-f", "%{file}\n").splitlines())
+    for candidate in sorted(others, key=lambda path: path != preferred):
+        if usable_font_file(candidate) and font_characters(candidate).issuperset(points):
+            return regular_face(candidate) or f"fontfile='{candidate}'"
+    die(tr("{where}: no installed font can draw all this text. The default font "
+           "cannot draw the character {character}. Install a font that covers the "
+           "whole line, or change the text.", where=where, character=character))
 
 
 _box_can_be_sized = None
@@ -6556,8 +6678,8 @@ def text_pixels(size, height, where):
     return max(1, round(size / 100 * height))
 
 
-def measured_text(words, where, workdir, fontsize, room, font=None, border=0):
-    """(the file `words` are written to for drawtext, their width, their height);
+def measured_text(words, where, workdir, fontsize, room, name=None, border=0):
+    """(text file, width, height, drawtext font option) for `words`;
     dies if they are not one line of words, or this machine cannot draw them.
 
     Every text a caller writes is checked here, so one rule holds for them all.
@@ -6568,6 +6690,7 @@ def measured_text(words, where, workdir, fontsize, room, font=None, border=0):
     if LINE_BREAKS.search(words):
         die(tr("{where}: a text is one line of words, and this one is more "
                "than one line.", where=where))
+    font = text_font(name, where, words)
     textfile = workdir / f"text-{len(list(workdir.iterdir()))}.txt"
     textfile.write_text(words, encoding="utf-8", errors="replace")
     try:
@@ -6576,7 +6699,7 @@ def measured_text(words, where, workdir, fontsize, room, font=None, border=0):
             wide = max(wide, advance_width(words, textfile, fontsize, font, border, room))
     except TextUnavailable as exc:
         die_text_unavailable(exc)
-    return textfile, wide, tall
+    return textfile, wide, tall, font
 
 
 # The most a film may be, whoever asks: a script or a crafted file's claims. Well
@@ -6814,12 +6937,11 @@ def check_texts(scene, length, width, height, workdir):
             die(tr("{where}: a band that fades with its text needs a newer "
                    "ffmpeg than this one: its text filter has no `boxw`.\n"
                    "  Give the text `band off`, or take its fade away.", where=where))
-        font = text_font(text.get("font"), where)
         border = max(1, round(fontsize * OUTLINE_SHARE)) \
             if "outline" in text else 0
         room = width - 2 * round(CARD_MARGIN * width)
-        textfile, wide, tall = measured_text(words, where, workdir, fontsize, room,
-                                             font, border)
+        textfile, wide, tall, font = measured_text(words, where, workdir, fontsize, room,
+                                                   text.get("font"), border)
         if wide > room:
             die(tr("{where}: the text {words} is {wide} pixels wide at size "
                    "{size}, and the frame has room for {room}.\n  Shorten it, "
@@ -6939,7 +7061,9 @@ def check_label(part, room, height, workdir):
     and not clipped, which would cut words off without saying so."""
     where, words = part.where, part.label
     part.fontsize = text_pixels(part.size, height, where)
-    part.textfile, wide, _ = measured_text(words, where, workdir, part.fontsize, room)
+    part.textfile, wide, part.label_height, part.fontfile = measured_text(
+        words, where, workdir, part.fontsize, room)
+    part.label_width = wide
     if wide > room:
         die(tr("{where}: the label {words} is {wide} pixels wide at size {size}, and "
                "its slice has room for {room}.\n  Shorten it, or give it a smaller "
@@ -7776,15 +7900,28 @@ def split_graph(scene, number, first_input, width, height, rate, ending):
     """
     tb = f"1/{scene.slices[0].info['rate'] or rate:.9g}"
     inputs, chains = [], []
+    labels = [part for part in scene.slices if part.label is not None]
+    if labels:
+        box_height = max(1, *(part.label_height for part in labels))
+        vpad = round(max(part.fontsize for part in labels) * SPLIT_LABEL_PAD)
+        top = round(SPLIT_LABEL_TOP * height)
+        sized_box = box_can_be_sized()
     for i, part in enumerate(scene.slices):
         inputs += clip_input(part)
         crop_w, crop_x = part.crop
         label = ""
         if part.label is not None:
-            label = (f",drawtext=textfile='{part.textfile}':expansion=none:{text_font()}:"
-                     f"fontsize={part.fontsize}:fontcolor=white:box=1:boxcolor=black@0.84:"
-                     f"boxborderw={round(part.fontsize * SPLIT_LABEL_PAD)}:x=(w-text_w)/2:"
-                     f"y={round(SPLIT_LABEL_TOP * height)}")
+            hpad = round(part.fontsize * SPLIT_LABEL_PAD)
+            if sized_box:
+                box = (f":box=1:boxcolor=black@0.84:boxh={box_height}:"
+                       f"boxborderw={vpad}|{hpad}|{vpad}|{hpad}")
+            else:
+                wide = max(1, part.label_width + 2 * hpad)
+                label = (f",drawbox=x=(iw-{wide})/2:y={top - vpad}:w={wide}:"
+                         f"h={box_height + 2 * vpad}:color=black@0.84:t=fill")
+                box = ""
+            label += (f",drawtext=textfile='{part.textfile}':expansion=none:{part.fontfile}:"
+                      f"fontsize={part.fontsize}:fontcolor=white:x=(w-text_w)/2:y={top}{box}")
         # The last frame, held while the file's sound runs on. Numbered again: tpad
         # spaces its frames by the file's own rate, not by `tb`.
         repeat_last = (f",tpad=stop_mode=clone:stop={part.extra_frames},setpts=N"
@@ -8886,10 +9023,10 @@ def title_filter(words, workdir):
     """The drawtext filter putting a thumbnail's title near its bottom edge,
     or die saying why the words cannot be one."""
     fontsize = round(THUMB_TEXT_SIZE / 100 * THUMB_HEIGHT)
-    font = text_font()
     border = max(1, round(fontsize * OUTLINE_SHARE))
     room = THUMB_WIDTH - 2 * round(CARD_MARGIN * THUMB_WIDTH)
-    textfile, wide, _ = measured_text(words, "--text", workdir, fontsize, room, font, border)
+    textfile, wide, _, font = measured_text(words, "--text", workdir, fontsize, room,
+                                            border=border)
     if wide > room:
         die(tr("the title {words} is {wide} pixels wide, and the thumbnail has "
                "room for {room}. Shorten it.", words=repr(words), wide=wide,

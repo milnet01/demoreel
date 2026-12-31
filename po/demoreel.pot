@@ -148,6 +148,9 @@ msgstr ""
 msgid "could not read the steps file {path}: {reason}."
 msgstr ""
 
+msgid "a {verb} step failed: Shift, Ctrl and Alt could not be set on the private display."
+msgstr ""
+
 #. translators: {verb} is the step's first word, such as click or key.
 msgid ""
 "a {verb} step failed.\n"
@@ -768,6 +771,12 @@ msgid "{where}: fc-match gives {path} as the font's file, and there is no file t
 msgstr ""
 
 msgid "{where}: the font file {path} has a character in its path that ffmpeg's filters cannot carry. Copy it to a plainer path."
+msgstr ""
+
+msgid "{where}: the font {font} cannot draw the character {character}. Choose another font or remove the font option to let demoreel choose."
+msgstr ""
+
+msgid "{where}: no installed font can draw all this text. The default font cannot draw the character {character}. Install a font that covers the whole line, or change the text."
 msgstr ""
 
 #. translators: {word} is an edit-script word, such as from or fade-in, and stays in English; {value} is what was written after it, in quotes.
