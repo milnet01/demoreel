@@ -15,6 +15,8 @@
 # seconds. The full gate runs the same checks, from the same function.
 # ./ci.sh --finishing fin_s60 runs only the finishing check named fin_s60.
 #
+# ./ci.sh --step "TITLE" runs one step by its title or a unique part of it.
+#
 # ./ci.sh --release-chain runs only the checks of tab completion and the release
 # chain, against stand-ins and scratch repositories. The full gate runs them too.
 #
@@ -9457,6 +9459,69 @@ if [ "${1:-}" = "--release-chain" ]; then
     exit 0
 fi
 
+step_body=
+if [ "${1:-}" = "--step" ]; then
+    if [ "$#" != 2 ] || [ -z "${2:-}" ]; then
+        echo 'usage: ./ci.sh --step "TITLE"' >&2
+        exit 2
+    fi
+    # Only gate text becomes shell code. A # end step before shared work
+    # keeps it out of the preceding check.
+    step_body=$(python3 - "$gate_self" "$2" <<'STEPPY'
+import difflib, pathlib, re, sys
+source = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+query = sys.argv[2]
+steps = list(re.finditer(r'^ *(?:if sound_|fin_)?step "([^"$\n]+)"(.*)$', source, re.M))
+titles = [step[1] for step in steps]
+# "parse" is also part of "every --help example parses".
+matches = [step for step in steps if step[1] == query] or [step for step in steps if query in step[1]]
+if len(matches) != 1:
+    if matches:
+        print(f"Ambiguous step {query!r}. Matches:", file=sys.stderr)
+        choices = [step[1] for step in matches]
+    else:
+        print(f"Unknown step {query!r}. Closest titles:", file=sys.stderr)
+        choices = difflib.get_close_matches(query, titles, cutoff=0)
+    for title in choices:
+        print("  " + title, file=sys.stderr)
+    sys.exit(2)
+step = matches[0]
+if step[2].startswith(" fin_"):
+    print(step[2].strip())
+    sys.exit()
+if step[0].startswith(" "):
+    mode = "--finishing" if step.start() < source.index("\nchain_checks()") else "--release-chain"
+    print(f"Run ./ci.sh {mode} for {query!r}", file=sys.stderr)
+    sys.exit(2)
+following = steps.index(step) + 1
+end = steps[following].start() if following < len(steps) else len(source)
+body = source[step.start():end].split("\n# end step\n")[0]
+header, _, rest = body.partition("\n")
+if rest.startswith("# run with "):
+    print(rest.splitlines()[0][2:], file=sys.stderr)
+    sys.exit(2)
+if not re.search(r'^[ \t]*[^#\s]', rest, re.M):
+    sys.exit(f"No body for {header}")
+if rest.startswith("# needs "):
+    before = source[:step.start()]
+    for name in rest.splitlines()[0].split()[2:]:
+        marker = f"\n# setup {name}\n"
+        if before.count(marker) != 1:
+            sys.exit(f"Missing or duplicate setup {name!r} for {header}")
+        setup, stop, _ = before.split(marker)[1].partition("\n# end setup\n")
+        if not stop or not setup.strip() or "\n# setup " in setup:
+            sys.exit(f"Invalid setup {name!r} for {header}")
+        print(setup)
+print(body)
+STEPPY
+    )
+    : "${step_body:?--step found no code to run}"
+    if [[ $step_body == fin_* ]]; then
+        set -- --finishing "$step_body"
+        FINISHING_ONLY=true
+    fi
+fi
+
 if $FINISHING_ONLY; then
     if [ "$#" -gt 2 ]; then
         echo "usage: ./ci.sh --finishing [name]" >&2
@@ -9493,7 +9558,7 @@ for name in difflib.get_close_matches(sys.argv[1], sys.stdin.read().splitlines()
 fi
 
 tmp=$(mktemp -d)
-if ! $DOCS_ONLY; then
+if ! $DOCS_ONLY && [ -z "$step_body" ]; then
     gate_total=$(tasks_in < "$gate_self")
     tasks "$gate_total"
 fi
@@ -9554,6 +9619,20 @@ cleanup() {
     rm -rf "$tmp"
 }
 trap cleanup EXIT
+if [ -n "$step_body" ]; then
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    gate_total=1
+    tasks "$gate_total"
+    printf '%s\n' "$step_body" >"$tmp/step.sh"
+    set --
+    # ShellCheck already sees these lines in place in this file.
+    # shellcheck source=/dev/null
+    source "$tmp/step.sh"
+    gate_finish 'all checks passed'
+    exit 0
+fi
 
 # The Ubuntu leg: this whole gate again, in $PARITY_IMAGE, on four cores and in
 # 16 GB, as on GitHub's runner for a public repository. x264 sizes its threads
@@ -9628,7 +9707,8 @@ step "an unknown mode is refused, naming the modes, before any step runs"
 # Before DEMO-0369, ./ci.sh --help ran the full gate.
 for bad in --help --doc docs; do
     rc=0; out=$(DEMOREEL_MODE_PROBE=1 timeout -k 2s 5s "$gate_self" "$bad" 2>"$tmp/mode.err") || rc=$?
-    [ "$rc" = 2 ] && [ -z "$out" ] && grep -qx -- '  --finishing' "$tmp/mode.err" || {
+    [ "$rc" = 2 ] && [ -z "$out" ] && grep -qx -- '  --finishing' "$tmp/mode.err" \
+        && grep -qx -- '  --step' "$tmp/mode.err" || {
         echo "FAIL: ./ci.sh $bad: expected exit 2, no step and the list of modes; got exit $rc:" >&2
         cat "$tmp/mode.err" >&2; exit 1; }
 done
@@ -9802,6 +9882,7 @@ step "documented flags exist"
 # flag it documents and the tool does not accept is a defect in the contract --
 # and a commit that breaks it necessarily touches code, which is exactly the
 # push a documentation-only check would never see.
+# setup help
 help=$(set -e  # or only the last page's status would count
       ./demoreel record --help; ./demoreel shot --help; ./demoreel stop --help
       ./demoreel check --help; ./demoreel window --help
@@ -9809,6 +9890,7 @@ help=$(set -e  # or only the last page's status would count
           ./demoreel "$sub" --help
       done
       ./demoreel --help)
+# end setup
 undocumented=0
 # shellcheck disable=SC2016  # the backticks are the README text searched for
 for flag in $(grep -oE '`-{1,2}[a-z-]+`' README.md | tr -d '`' | sort -u); do
@@ -10000,6 +10082,7 @@ INSTALLPY
 echo "every install line in README matches the package table"
 
 step "the man page names everything demoreel accepts"
+# needs help
 # DEMO-0057. Held to the same rule as README above: every option, subcommand
 # and step demoreel accepts appears in demoreel.1, so one added to the tool and
 # forgotten there fails here. roff writes a hyphen as \-, hence the sed. And it
@@ -10224,6 +10307,7 @@ step "smoke: record an app and prove it reached the frame"
 # black recording passes every other test, so sample a frame and measure it.
 
 # Where a run keeps its files, from demoreel itself: it is not only the variable.
+# setup recording
 statedir=$(python3 -c '
 import importlib.machinery as m, importlib.util as u
 loader = m.SourceFileLoader("demoreel", "./demoreel")
@@ -10313,6 +10397,7 @@ if demoreel.frame_is_flat(raw):
     sys.exit(f"the frame is a flat colour -- {sys.argv[2]}")
 PY
 }
+# end setup
 
 out=$(./demoreel record -n "${GATE_RUN}main" -o "$tmp/smoke.mp4" -d 5 -s 640x480 -- xclock)
 [ -s "$out" ] || { echo "no video written" >&2; exit 1; }
@@ -10338,6 +10423,7 @@ audio_streams=$(ffprobe -v error -select_streams a -show_entries stream=index \
 echo "and no sound track, since --audio was not given"
 
 step "smoke: a blank recording is refused"
+# needs recording
 # The counterpart to the step above. That one proves a good recording succeeds;
 # nothing proved a bad one fails. The behaviour is protected by
 # docs/standards/versioning-overrides.md, and CLAUDE.md says not to downgrade it
@@ -10397,12 +10483,15 @@ print("queues: at most 256 MiB of pictures and 1024 sound packets")
 QUEUEPY
 
 step "no sound server: record goes on, record --audio stops"
+# needs recording
 # DEMO-0106 INV-7. Every run gives its app a private sound output. Where none
 # can be made, a run without --audio goes on with a note, since a run that is
 # not recording sound loses nothing but quiet; a run with --audio stops before
 # the app starts. Both sound servers are pointed at nothing, so this runs on
 # every machine, one with no pactl included.
+# setup nosound
 nosound=(env PULSE_SERVER=unix:/nonexistent PIPEWIRE_REMOTE="$tmp/no-pipewire")
+# end setup
 "${nosound[@]}" ./demoreel record -n "${GATE_RUN}nosound" -o "$tmp/nosound.mp4" -d 2 \
     -s 640x480 -- xclock >/dev/null 2>"$tmp/nosound.err" || {
     echo "a run without --audio failed for want of a sound server:" >&2
@@ -10425,6 +10514,8 @@ set -e
     cat "$tmp/nosound-audio.err" >&2; exit 1; }
 echo "without a sound server, record goes on with a note and record --audio stops"
 
+# end step
+# setup sound
 # The rest of DEMO-0106's checks need a sound server and the programs that
 # play into it. Where one is missing each step says so and skips, as the --gpu
 # steps do. A skip is not a pass.
@@ -10449,6 +10540,8 @@ run_sinks() {
     pactl list short sinks \
         | awk -v p="demoreel-$(id -u)-ns$(stat -L -c %i /proc/self/ns/pid)-$1-" 'index($2, p) == 1 {print $2}'
 }
+# end setup
+# setup wait
 # Wait until the run named $1, with pid $2, is recording. The pid matters:
 # every run leaves its state file behind, so the last run's says "recording"
 # before this one has started.
@@ -10473,6 +10566,8 @@ wait_said_recording() {  # the run's stderr, its pid
         sleep 0.1
     done
 }
+# end setup
+# setup tones
 # The loudest moment of a video's sound, in dB.
 loudest() {
     ffmpeg -nostdin -hide_banner -i "$1" -map 0:a -af volumedetect -f null - 2>&1 \
@@ -10563,8 +10658,10 @@ if wrong:
 if seen != {"pacat", "aplay", "pw-cat"}:
     sys.exit(f"expected a stream from paplay, aplay and pw-play, saw {sorted(seen)}")
 PY
+# end setup
 
 if sound_step "the test tones play only on a run's private output"; then
+# needs recording nosound sound tones
     # A run with none, with the players stood in for, so a failure here is silent
     # too. The run with one is the next step, which fails without its three tones.
     mkdir "$tmp/noplay"
@@ -10587,6 +10684,7 @@ if sound_step "the test tones play only on a run's private output"; then
 fi
 
 if sound_step "--audio records the app's sound, whichever way it plays"; then
+# needs recording sound tones
     # DEMO-0106 INV-2, INV-6 and INV-9. Three players, one per way to the
     # server, so a missing variable silences one tone: without PIPEWIRE_NODE,
     # aplay's goes to the speakers.
@@ -10626,6 +10724,7 @@ PY
 fi
 
 if sound_step "a shot's app plays only on the shot's own output, whichever way it plays"; then
+# needs recording sound tones
     # A shot gives its app the same private output. The wait keeps the app up
     # while it plays all three tones.
     ./demoreel shot -o "$tmp/sound.png" -s 640x480 -a "wait 7" \
@@ -10639,6 +10738,7 @@ if sound_step "a shot's app plays only on the shot's own output, whichever way i
 fi
 
 if sound_step "two --audio runs never hear each other"; then
+# needs recording sound tones
     # DEMO-0106 INV-3. Started together, one playing and one silent. With one
     # name for every run's sink the second load fails its uniqueness check.
     ./demoreel record --audio -n "${GATE_RUN}sound-a" -o "$tmp/sound-a.mp4" -d 8 -s 640x480 \
@@ -10662,6 +10762,7 @@ if sound_step "two --audio runs never hear each other"; then
 fi
 
 if sound_step "no run leaves a sound output behind"; then
+# needs recording sound wait
     # DEMO-0106 INV-4. A finished run and a shot are checked in the step
     # above; here, a launch that fails, `stop`, Ctrl+C, SIGTERM and SIGHUP.
     ./demoreel record -n "${GATE_RUN}sound-fail" -o "$tmp/sound-fail.mp4" -d 2 \
@@ -10710,6 +10811,7 @@ if sound_step "no run leaves a sound output behind"; then
 fi
 
 if sound_step "record --audio finds the sound server with no XDG_RUNTIME_DIR"; then
+# needs recording sound
     # DEMO-0478. cron, and SSH without PAM, have no such variable.
     if [ -S "/run/user/$(id -u)/pulse/native" ]; then
         # shellcheck disable=SC2016  # the app's own shell expands it
@@ -10727,6 +10829,7 @@ if sound_step "record --audio finds the sound server with no XDG_RUNTIME_DIR"; t
 fi
 
 if sound_step "--audio keeps sound and picture in step"; then
+# needs recording sound
     # DEMO-0106 INV-5. The app flashes its window white and beeps, four times.
     # On a busy machine its own beep comes up to 155 ms after its flash
     # (measured 2026-12-22), so it notes when each really happened: the flash
@@ -10849,6 +10952,7 @@ PY
 fi
 
 step "a recording blank until its second half is refused"
+# needs recording
 # DEMO-0008. The end sample alone passed an app that drew only in the final
 # moments, handing back a video mostly empty. The window goes away 1s after
 # the state file says the run records, and comes back at 7s; with -d 8 the
@@ -10875,6 +10979,7 @@ grep -q 'was blank halfway' "$tmp/late.err" || {
 echo "a recording blank at halfway fails there"
 
 step "the blank check says when it could not look"
+# needs recording
 # DEMO-0033. A failed sample used to read as "not blank", which is the success
 # path, so the guard passed everything the moment its own measurement broke.
 # The realistic way it breaks is the run's environment losing the display's
@@ -10911,6 +11016,7 @@ finally:
 SAMPLEPY
 
 step "a run whose file is in place says where it is, whatever comes after"
+# needs recording
 # DEMO-0387: saving the run's state at the very end failed with a traceback and
 # no path, though the video was at -o. DEMO-0395: a stop while shot moved its
 # picture to -o failed the run with the picture there. Each is a stand-in here:
@@ -10961,6 +11067,7 @@ out=$(XDG_RUNTIME_DIR="$aside_xdg" python3 "$tmp/placed.py" shot -o "$tmp/placed
 echo "a run whose file is in place prints its path, after a failed state save or a stop"
 
 step "scripted actions reach the app"
+# needs recording
 # The sharpest gap the gate had: a scripted click or keystroke that quietly
 # stops landing still produces a valid-looking video of an app sitting there
 # doing nothing. That is the same silent failure the blank check exists to
@@ -10995,6 +11102,7 @@ got=$(cat "$tmp/typed.txt" 2>/dev/null || true)
 echo "wait, type and key all reached the app, and its window had the keyboard"
 
 step "the app gets an empty WAYLAND_DISPLAY, no WAYLAND_SOCKET and an x11 session"
+# needs recording
 # DEMO-0281. Empty, not unset: unset sends libwayland to the real desktop's
 # wayland-0. Empty, not a made-up name: winit takes any name as Wayland and
 # never falls back. And no WAYLAND_SOCKET, which libwayland reads first.
@@ -11013,6 +11121,7 @@ got=$(cat "$tmp/wayland.txt" 2>/dev/null || true)
 echo "the app got an empty WAYLAND_DISPLAY, no WAYLAND_SOCKET and an x11 session"
 
 step "the app gets a private session D-Bus and no system D-Bus, unless --desktop-bus"
+# needs recording
 # DEMO-0371. A KDE file dialog listed the user's real drives in a recording:
 # it read them from UDisks on the system bus, and a GTK app reaches them
 # through the desktop's session services. Stand-in addresses for the
@@ -11100,6 +11209,7 @@ print(f"an arrow of {len(drawn)} pixels, none before its tip")
 ARROWPY
 
 step "--steps reaches the app and keeps typed text off the command line"
+# needs recording
 # DEMO-0025. -a puts typed text in demoreel's own command line, which any
 # local user can read for the whole run. --steps reads the same steps from a
 # file or stdin, so the text should arrive and never be in the process list.
@@ -11131,6 +11241,7 @@ got=$(cat "$tmp/steps.txt" 2>/dev/null || true)
 echo "--steps typed its text, and the text was not in the process list"
 
 step "--steps reads a bounded file"
+# needs recording
 # DEMO-0476. The file or standard input was read whole, so /dev/zero took
 # memory until it ran out.
 for from in /dev/zero -; do
@@ -11145,7 +11256,7 @@ done
 echo "an endless file and 3 MB on standard input were refused"
 
 rc=0
-./demoreel record --steps - -o "$tmp/closed.mp4" -- xclock <&- > /dev/null 2>"$tmp/closed.err" || rc=$?
+./demoreel record -n "${GATE_RUN}closed" --steps - -o "$tmp/closed.mp4" -- xclock <&- > /dev/null 2>"$tmp/closed.err" || rc=$?
 if [ "$rc" != 1 ] || ! grep -qF 'could not read the steps file -' "$tmp/closed.err"; then
     echo "--steps - with stdin closed exited $rc: $(cat "$tmp/closed.err")" >&2
     exit 1
@@ -11163,6 +11274,7 @@ assert got == [f"type {text}", "key Return"], f"--steps split or changed typed t
 STEPSLINESPY
 
 step "a window title that is not UTF-8 does not end the run"
+# needs recording
 # DEMO-0094. xdotool prints a title as its bytes, and a Latin-1 WM_NAME failed
 # to decode as text, which ended the run in a traceback (measured: getwindowname
 # printed 0xE9). The title decides only "named or not", so it need not decode.
@@ -11199,6 +11311,7 @@ print("a window with a Latin-1 title is found")
 TITLEPY
 
 step "an app that forks and exits 0 is waited for, and one that just exits is not"
+# needs recording
 # DEMO-0351. Kate 23.08 (Ubuntu 24.04) forks: its first process exits 0 and a
 # child in the same group draws the window. That is not a hand-over to another
 # desktop, so the run waits for the window as it would for the app itself.
@@ -11315,6 +11428,7 @@ print("all 5000 characters reach stdin at their pace, and a stop cuts typing sho
 TYPEPY
 
 step "a window titled only by _NET_WM_NAME is found"
+# needs recording
 # DEMO-0043. The window search read only the old WM_NAME, so an app setting
 # nothing but _NET_WM_NAME -- vkcube is one -- was never found: every run
 # waited out the startup timeout and recorded the window unresized. This
@@ -11343,6 +11457,7 @@ if grep -q 'resized its window' "$tmp/netwm.err"; then
 fi
 
 step "an app that resizes itself after demoreel sizes it is warned about"
+# needs recording
 # DEMO-0099. The window is sized once, before recording; an app that then
 # picks its own size records cropped or off to one side, the picture is not
 # flat, and every check passed. This xterm keeps shrinking itself, as Vestige
@@ -11359,6 +11474,7 @@ fi
 echo "the self-resized window was reported, with the size to record at"
 
 step "an app that resizes itself once is put back to the frame size"
+# needs recording
 # DEMO-0121. Seen at halfway, the size is put back once while recording. This
 # xterm shrinks itself once and then keeps the size it is given, as Vestige
 # did, so the run says it was put back and gives no warning at the end. The
@@ -11432,6 +11548,8 @@ if share is None or len(sent) != 2:
 CHANGEDINTPY
 echo "a Ctrl+C does not end the measure"
 
+# end step
+# setup gpu
 # The busiest card's load in percent, where the driver reports one (amdgpu
 # does). Nothing where none does.
 gpu_load() {
@@ -11471,8 +11589,10 @@ gpu_run() {  # ERRFILE COMMAND...
         echo "try $try of 3: the display did not answer in time, and the card is busy elsewhere"
     done
 }
+# end setup
 
 step "a --gpu run that stalls is made again only while the card is busy"
+# needs gpu
 # Stand-ins for the card's load and for demoreel, so this needs no card.
 python3 - "$tmp" <<'GPUREPORTPY'
 import os, runpy, sys
@@ -11570,6 +11690,7 @@ print("one fps: the last frame alone is drawn and passes, on screen halfway or a
 SLOWPY
 
 step "the --gpu backend records an app that needs the card"
+# needs recording gpu
 # DEMO-0006. Xvfb has no DRI, so a GPU app records black on it whatever flags it
 # is given; --gpu puts a real Xwayland on a headless cage compositor instead.
 # The gate had never recorded on that backend at all, so a regression there
@@ -11580,6 +11701,7 @@ step "the --gpu backend records an app that needs the card"
 # ordinary GitHub runner has neither cage nor wf-recorder installed and no render
 # node to open. A skip prints why. It is not a pass, and it is not a licence to
 # change this path without recording on it.
+# setup card
 gpu_missing=()
 gpu_ready=0
 for prog in cage Xwayland wlr-randr wf-recorder vkcube; do
@@ -11598,6 +11720,9 @@ elif ./demoreel check >/dev/null 2>"$tmp/gpu-check.err"
     cat "$tmp/gpu-check.err"
 else
     gpu_ready=1
+fi
+# end setup
+if [ "$gpu_ready" = 1 ]; then
     # The words looked for below are the note's own.
     grep -qE 'note\(tr\("[^"]*frames in the middle' demoreel || {
         echo "demoreel's stutter note no longer says 'frames in the middle'" >&2; exit 1; }
@@ -11700,6 +11825,7 @@ else
 fi
 
 step "the pointer starts in the corner, not over the app"
+# needs recording
 # DEMO-0103. A fresh display puts the pointer at the centre, where it lights
 # up whatever the app draws under it before any step runs, drawn or not. The
 # app itself reads where the pointer is as it starts. Xvfb once reset on its
@@ -11745,6 +11871,7 @@ print("the closing app passed, and the one still running on a blank display fail
 CLOSINGPY
 
 step "--cursor draws the pointer, and the default leaves it out"
+# needs recording
 # Two recordings of the same static app, one with --cursor and one without.
 # Only a VISIBLE change counts: a pixel whose grey level moved by more than
 # NOISE. The pointer is a small input change, and x264 may answer it by
@@ -11788,6 +11915,7 @@ print("--cursor draws the pointer, and the default leaves it out")
 CURSORPY
 
 step "--settle waits for the app's first picture"
+# needs recording
 # DEMO-0030. The fixture is an xterm painted one colour -- background, text
 # and cursor all black, the cursor hidden -- which measures flat, and which
 # prints rows of white after a few seconds. An ordinary xterm is no use here:
@@ -11821,6 +11949,7 @@ assert_frame_drawn "$out" 0 "--settle started recording before the app drew"
 echo "without --settle the run failed blank; with it the first frame is drawn"
 
 step "an app that makes the display chatter does not freeze it"
+# needs recording
 # DEMO-0049. Xvfb's stderr was a pipe demoreel stopped reading after startup.
 # Each keymap an app loads makes the server write xkbcomp's warnings there,
 # and once the pipe filled the server blocked mid-write: the display froze,
@@ -11842,6 +11971,7 @@ else
 fi
 
 step "a display that stops answering fails the run instead of hanging it"
+# needs recording wait
 # DEMO-0079. Nothing bounded a single xdotool or frame-sample call, so a
 # display that froze for any other reason hung the run with no timeout. This
 # freezes the Xvfb with SIGSTOP once recording starts; the next call at the
@@ -11882,6 +12012,7 @@ grep -q 'stopped answering' "$tmp/frozen.err" || {
 echo "the frozen display was given up on in ${frozen_took}s, and the run failed saying why"
 
 step "stop ends a run started with -d 0"
+# needs recording
 # record -d 0 runs until told to stop, and stop is the only way to end it. It
 # is documented, and nothing proved either half worked.
 ./demoreel record -o "$tmp/stopped.mp4" -d 0 -n "${GATE_RUN}stop" -s 640x480 \
@@ -11907,6 +12038,7 @@ wait "$recorder" || { echo "the stopped run exited non-zero" >&2; exit 1; }
 echo "stop ended the run, and --app-log wrote its file"
 
 step "record --events: one JSON event per line"
+# needs recording
 # DEMO-0086 INV-2 to INV-5. A program driving a run, such as `demoreel window`,
 # reads these lines and nothing else: one that is not an event, a missing last
 # event, or a text that differs from stderr misleads it.
@@ -12054,6 +12186,7 @@ print("each stdout line is an event, the last is done or error, texts are stderr
 EVENTSPY
 
 step "record --events: a run outlives its parent"
+# needs recording
 # DEMO-0086 INV-10. When the program reading the events dies, the run must
 # finish its video, as on a closed terminal: the kernel sends it SIGHUP. Without
 # that a -d 0 run records until someone runs `demoreel stop`.
@@ -12092,6 +12225,7 @@ python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1])).get("result"
 echo "a run whose parent was killed finished its video"
 
 step "record --events: a run whose reader goes finishes its video"
+# needs recording
 # emit(). The reader closes its end while the run's parent lives on, so no
 # SIGHUP comes: the next event's write fails, and that alone must end the run
 # as a stop would. A -d 0 run otherwise records until someone runs stop.
@@ -12132,6 +12266,7 @@ python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1])).get("result"
 echo "a run whose reader went finished its video"
 
 step "the window: the command line runs without PySide6"
+# needs recording
 # DEMO-0086 INV-1. PySide6 is the window's alone: every other command runs
 # where it cannot be imported. A folder on PYTHONPATH stands in for a PySide6
 # that is missing or broken.
@@ -12165,6 +12300,8 @@ if [ -n "$pyside_hint" ] && ! grep -qF -- "$pyside_hint" "$tmp/nopyside.err"; th
 fi
 echo "every command but window runs without PySide6, and window names what it needs"
 
+# end step
+# setup walk
 # The window's functions, for the walks below: those named window_* and
 # desktop_*, exec_to_argv and cmd_window (DEMO-0086 INV-6, INV-13). A walk that
 # finds none of them would pass everything, so it fails instead.
@@ -12178,8 +12315,10 @@ if not {"cmd_window", "window_class", "window_apps", "exec_to_argv"} <= {
         f.name for f in window_functions}:
     raise SystemExit("the walk did not find the window'"'"'s functions")
 '
+# end setup
 
 step "the window: no shell"
+# needs walk
 # DEMO-0086 INV-6 and INV-13. The window runs every child as an argument list,
 # never through a shell, and nothing on its thread waits on a child or a file.
 # Partial: a string run by another route, or a slow call by another name,
@@ -12211,6 +12350,7 @@ EOF
 echo "the window starts no shell and waits on nothing"
 
 step "the window: no quoting of its own"
+# needs walk
 # DEMO-0086 INV-7. The window quotes and splits a command only with shlex's
 # defaults; "the window: commands survive the text field" runs the round trip.
 python3 - <<EOF
@@ -12343,6 +12483,8 @@ EOF
 echo "a pipe hangs nothing, a relative folder is not read, and names follow the"
 echo "Desktop Entry Specification's order"
 
+# end step
+# setup window
 # The window built offscreen, its event loop replaced by checks: one of names,
 # pseudo, rtl, remembers, steps, focus or clicks (DEMO-0086 INV-9, INV-11,
 # INV-12 and INV-14 to INV-16, DEMO-0088), or one of the failures' modes.
@@ -13217,6 +13359,7 @@ if python3 -c 'import PySide6.QtWidgets' 2>/dev/null; then
 else
     have_pyside=
 fi
+# end setup
 
 step "the window: its menu entry"
 # DEMO-0091. The entry install.sh places opens the window under the icon
@@ -13239,6 +13382,7 @@ grep -qF "setDesktopFileName(\"$app_id\")" demoreel \
 echo "the menu entry opens the window, and both name $app_id"
 
 step "the window: remembers nothing"
+# needs walk window
 # DEMO-0086 INV-9. A settings file is the config file README rules out. A Qt
 # file dialog writes one as it closes, so the window points Qt's settings at a
 # folder it removes; that is the one place QSettings may be named.
@@ -13275,6 +13419,7 @@ else
 fi
 
 step "the window: every control is named and reachable"
+# needs window
 # DEMO-0086 INV-11, INV-12 and INV-14: a name for a screen reader on every
 # control, a Tab chain through all of them, every text translated, right to
 # left under such a catalog, and the form starting at record's defaults.
@@ -13291,6 +13436,7 @@ else
 fi
 
 step "the window: commands survive the text field"
+# needs window
 # DEMO-0086 INV-7, through the window's own use_app, its file dialog and
 # app_argv, which is what Record runs.
 if [ -n "$have_pyside" ]; then
@@ -13301,6 +13447,7 @@ else
 fi
 
 step "the window: scripted steps"
+# needs window
 # DEMO-0088. A step is checked as record would read it: parse_step's own
 # refusal, without its prefix, and a step --steps would read as two lines is
 # refused, whatever character breaks it.
@@ -13326,12 +13473,14 @@ sys.exit(1 if bad else 0)
 EOF
 # The window, with a stand-in for demoreel that writes down what it was handed.
 if [ -n "$have_pyside" ]; then
+# setup standin
     cat >"$tmp/standin.py" <<'EOF'
 import json, sys
 with open(sys.argv[0] + ".got", "w", encoding="utf-8") as f:
     json.dump({"argv": sys.argv[1:], "stdin": sys.stdin.buffer.read().decode("utf-8")}, f)
 print(json.dumps({"event": "done", "path": "/nowhere.mp4"}), flush=True)
 EOF
+# end setup
     window_check steps ./demoreel LC_ALL=C.UTF-8 STANDIN="$tmp/standin.py"
     echo "each step is checked as record reads it, the command shows it as -a,"
     echo "and Record hands the steps over on standard input"
@@ -13341,10 +13490,12 @@ else
 fi
 
 step "the window: focus follows the run"
+# needs window standin
 # DEMO-0090, DEMO-0086 INV-15: a control disabled while it holds focus hands
 # focus to the first field, which a screen reader names and the magnifier
 # jumps to. The announcements and a real screen reader stay a check by hand.
 if [ -n "$have_pyside" ]; then
+# setup failure
     cat >"$tmp/standin-fails.py" <<'EOF'
 import json, sys
 with open(sys.argv[0] + ".got", "w", encoding="utf-8") as f:
@@ -13352,6 +13503,7 @@ with open(sys.argv[0] + ".got", "w", encoding="utf-8") as f:
 print(json.dumps({"event": "error", "text": "it failed"}), flush=True)
 sys.exit(1)
 EOF
+# end setup
     window_check focus ./demoreel LC_ALL=C.UTF-8 STANDIN="$tmp/standin.py" \
         STANDIN_FAILS="$tmp/standin-fails.py"
     echo "from Record, focus goes to Stop, then to Open the video or to the error"
@@ -13360,6 +13512,7 @@ else
 fi
 
 step "the window: clicks for each common task"
+# needs window
 # DEMO-0264, DEMO-0086 INV-16. Counted with mouse events sent to the window, on
 # a stand-in that records until it is told to stop.
 if [ -n "$have_pyside" ]; then
@@ -13377,12 +13530,14 @@ for _ in range(300):
 os.remove(flag)
 print(json.dumps({"event": "done", "path": "/nowhere.mp4"}), flush=True)
 EOF
+# setup applications
     rm -rf "$tmp/apps-clicks"
     mkdir -p "$tmp/apps-clicks/applications"
     for name in Alpha beta Zebra; do
         printf '[Desktop Entry]\nType=Application\nExec=true %s\nName=%s\n' "$name" "$name" \
             >"$tmp/apps-clicks/applications/$name.desktop"
     done
+# end setup
     window_check clicks ./demoreel LC_ALL=C.UTF-8 STANDIN_STOPS="$tmp/standin-stops.py" \
         XDG_DATA_HOME="$tmp/apps-clicks" XDG_DATA_DIRS="$tmp/apps-clicks/none"
     echo "four clicks record an installed application and open the video, two add a"
@@ -13392,6 +13547,7 @@ else
 fi
 
 step "the window: a screen reader is told what the form came to"
+# needs window applications
 # DEMO-0490, DEMO-0086 INV-17. Heard with Orca: without these a search said
 # nothing of what it found, and a refused step nothing of why. The step above
 # made the applications.
@@ -13404,6 +13560,7 @@ else
 fi
 
 step "the window: an idea or a problem goes out as shown"
+# needs window failure
 # DEMO-0276, DEMO-0086 INV-18. What a person reads in the dialog is all that each
 # link holds, and nothing opens but on its button. No browser or mail program is
 # started here.
@@ -13442,6 +13599,7 @@ if bad:
 WINDOWREPORTPY
 
 step "the window: a run or a stop that goes wrong"
+# needs window standin
 # DEMO-0384, DEMO-0403, DEMO-0404, DEMO-0414. A stop that cannot start is
 # reported and leaves Stop working; a crashed run says so; the folder is looked
 # at off the window's thread; the app list is in the language's order.
@@ -13481,6 +13639,7 @@ else
 fi
 
 step "the window: recorded by demoreel, Record and Stop pressed"
+# needs recording window
 # DEMO-0092. The window runs on a run's private display, and xdotool presses
 # Record and then Stop by key, as focus moves to each. The app is picked from the
 # installed applications by typing its name and Enter, after a wait taken to be
@@ -13546,6 +13705,7 @@ else
 fi
 
 step "stop finds a run whose ffmpeg is slow to answer"
+# needs recording
 # DEMO-0165. A run asked ffmpeg for its encoders before it could be stopped,
 # and on a loaded machine a stop sent then gave up after STOP_GRACE. An
 # ffmpeg 3s slow to list them, against STOP_GRACE's 1s, makes that certain.
@@ -13576,6 +13736,7 @@ wait "$recorder" || {
 echo "stop found a run while ffmpeg was still listing its encoders"
 
 step "Ctrl+C finishes a recording, and the blank check still runs"
+# needs recording
 # DEMO-0054. A terminal sends Ctrl+C's SIGINT to the whole foreground process
 # group. Xvfb was in that group and went down with it, so the app died too and
 # the end-of-run blank check was skipped as if the app had closed itself. The
@@ -13619,6 +13780,7 @@ print("Ctrl+C leaves a finished video, and the end-of-run blank check still runs
 CTRLCPY
 
 step "a closed terminal finishes the video and leaves nothing running"
+# needs recording
 # DEMO-0115. Closing a terminal sends its session SIGHUP. demoreel did not
 # handle it: it died on the spot and left Xvfb running, and once it did handle
 # it, ffmpeg -- in the same group -- died without writing its index, and the
@@ -13693,6 +13855,7 @@ print("a hung-up run finishes a playable video, and nothing is left running")
 HUPPY
 
 step "a terminal sees the countdown, and a script sees nothing new"
+# needs recording
 # DEMO-0053. On a terminal, one line counts down in place and a summary
 # follows. Anywhere else stderr must be exactly what it was: callers such as
 # Claude sessions read it, and a stream of carriage returns is noise to them.
@@ -13727,6 +13890,7 @@ print("a terminal gets the countdown and summary; a pipe gets neither")
 TTYPY
 
 step "a run reports cleanly: an error clears the countdown, --events with stdout closed, shot --settle 0, a long final copy"
+# needs recording
 # DEMO-0416. An error during a countdown was printed on the countdown's line.
 # DEMO-0393. The copy that finishes a --gpu or --audio take had 60s whatever
 # the take's size. DEMO-0413. shot sampled the display at --settle 0, which
@@ -13864,6 +14028,7 @@ runpy.run_path("demoreel", run_name="__main__")
 fi
 
 step "a held key is let go when a stop cuts the hold short"
+# needs recording
 # DEMO-0098. `hold KEY SECONDS` presses a key and waits. If a stop ends the
 # wait and the keyup is skipped, the key stays down on the display for the
 # rest of the run. A held key auto-repeats, so an xterm writing what it gets
@@ -13942,6 +14107,7 @@ print(f"{during} letters while held, none after the stop")
 HOLDPY
 
 step "a drag presses, slides in steps and lets go, a stop included"
+# needs recording
 # DEMO-0188. An xterm in button-event mouse mode writes a report for each
 # press, each move with the button down, and each release. A drag must give
 # one press, several moves heading right, and a release; a drag cut short by
@@ -14097,10 +14263,12 @@ print(f"press, {len(columns)} moves from column {columns[0]} to "
 DRAGPY
 
 step "a missing program, or an ffmpeg without libx264, says what to install"
+# needs recording
 # DEMO-0051: a missing program is named with the command that installs it on
 # this distro. DEMO-0117: the distros' own ffmpeg on openSUSE and Fedora has
 # no libx264, so every recording failed there; it is refused up front. Both
 # use a PATH built for the test, so the machine's own tools are untouched.
+# setup paths
 mkdir -p "$tmp/noxdo" "$tmp/nox264"
 for t in ffmpeg ffprobe xauth Xvfb dbus-daemon xclock; do ln -s "$(command -v "$t")" "$tmp/noxdo/$t"; done
 for t in ffprobe xdotool xauth Xvfb dbus-daemon xclock; do ln -s "$(command -v "$t")" "$tmp/nox264/$t"; done
@@ -14108,6 +14276,7 @@ printf '#!/bin/sh\ncase "$*" in *-encoders*) echo " V....D libopenh264 OpenH264"
     "$(command -v ffmpeg)" >"$tmp/nox264/ffmpeg"
 chmod +x "$tmp/nox264/ffmpeg"
 py=$(command -v python3)
+# end setup
 for case in noxdo nox264; do
     set +e
     PATH="$tmp/$case" "$py" ./demoreel record -n "${GATE_RUN}main" -o "$tmp/$case.mp4" -- xclock \
@@ -14130,9 +14299,11 @@ grep -q 'cannot encode H.264 with libx264' "$tmp/nox264.err" || {
 echo "a missing program names its install command; no libx264 is refused"
 
 step "check says whether this machine can record"
+# needs paths
 # DEMO-0052. This machine can, so check must say so, exit 0 and print nothing
 # on stdout. The PATH without xdotool from the step above cannot: check must
 # say NOT READY with the install command, and exit non-zero.
+# setup check
 check_out=$(./demoreel check 2>"$tmp/check.err") || {
     echo "check failed on a machine that records:" >&2; cat "$tmp/check.err" >&2; exit 1
 }
@@ -14141,6 +14312,7 @@ check_out=$(./demoreel check 2>"$tmp/check.err") || {
     cat "$tmp/check.err" >&2
     exit 1
 }
+# end setup
 set +e
 PATH="$tmp/noxdo" "$py" ./demoreel check 2>"$tmp/check-noxdo.err"
 check_status=$?
@@ -14231,6 +14403,7 @@ fi
 echo "check says it could not tell when ffmpeg is too slow to answer"
 
 step "check says whether --audio can record"
+# needs nosound sound check
 # DEMO-0106 INV-8. check says whether --audio can record, and like --gpu's
 # line it never changes the exit status. $nosound points both sound servers
 # at nothing (the "no sound server" step).
@@ -14250,6 +14423,7 @@ else
 fi
 
 step "check says it could not tell when ffmpeg fails, and --audio is not ready without ffmpeg"
+# needs paths
 # DEMO-0397. An ffmpeg that fails when asked for its encoders lists none, and
 # check read that as "no libx264". It must say it could not tell, with what
 # ffmpeg said, and the same for its devices on the --audio line. DEMO-0412:
@@ -14350,6 +14524,7 @@ print("libavcodec.so.62 on openSUSE: libavcodec62; none elsewhere")
 PACKPY
 
 step "check says --gpu is not ready when wf-recorder cannot start"
+# needs paths
 # DEMO-0176. A libavcodec from another repository left wf-recorder unable to
 # load, and check still said --gpu was ready: it read the library's encoders
 # but never ran the program. A wf-recorder that fails the same way, and stand-ins
@@ -14371,6 +14546,7 @@ grep -q -- '--gpu: NOT READY' "$tmp/check-badwf.err" \
 echo "check reports --gpu not ready, with wf-recorder's own error"
 
 step "a malformed step is refused before anything starts"
+# needs recording
 # DEMO-0055. A step with a missing or wrong argument reached float() or args[1]
 # and ended the run with a Python traceback, mid-recording when it was a late
 # step. Every step is now read first, and the error shows how to write it.
@@ -14388,6 +14564,7 @@ set -e
 echo "a malformed step is refused before the display starts, with an example"
 
 step "a step xdotool rejects fails the run"
+# needs recording
 # DEMO-0094. Every step's result was thrown away, so a step that did nothing
 # was simply missing from a video that exited 0. A mistyped key is the common
 # case, and xdotool exits 0 for it: it only says so on stderr (measured).
@@ -14412,6 +14589,7 @@ done
 echo "a key xdotool does not know fails the run and ends the display"
 
 step "a stop during the steps is not a failed step"
+# needs recording
 python3 - <<'TYPESTOPPY'
 import runpy, subprocess
 from unittest.mock import patch
@@ -14471,6 +14649,7 @@ print(f"Ctrl+C during a run of steps finishes the video, after {clicks} of 500 c
 STEPSTOPPY
 
 step "two clicks at one spot do not hang the run"
+# needs recording
 # DEMO-0287. On Ubuntu 24.04's xdotool a mousemove --sync to where the pointer
 # already is never returns, and the run ended as a display that stopped
 # answering. The Ubuntu leg runs this on that xdotool.
@@ -14480,6 +14659,7 @@ step "two clicks at one spot do not hang the run"
 echo "two clicks and a move at one spot ran"
 
 step "a run goes on past what used to hang it, and stops where there is no more to film"
+# needs recording
 # The pointer cannot reach a point outside the frame, and xdotool's own wait for
 # it had no end.
 ./demoreel record -n "${GATE_RUN}main" -o "$tmp/outside.mp4" -d 1 -s 320x240 \
@@ -14544,8 +14724,8 @@ def while_starting(path):
     os.kill(os.getpid(), signal.SIGTERM)
     return opened(path)
 d.open_app_log = while_starting
-args = d.build_parser().parse_args(["record", "-n", name, "-o", pipe + ".mp4",
-                                    "--app-log", pipe, "--", "true"])
+args = d.build_parser().parse_args(["record", "-n", os.environ["GATE_RUN"] + "pipe",
+                                    "-o", pipe + ".mp4", "--app-log", pipe, "--", "true"])
 try:
     d.cmd_record(args)
 except SystemExit as exc:
@@ -14587,6 +14767,7 @@ PIPEPY
 echo "a point outside the frame, leftover steps, a pipe, nohup and a stray's sound are each handled"
 
 step "a time in a step is one the clock can hold"
+# needs recording
 # DEMO-0094. `drag` refused an endless time and `wait` and `hold` did not, so
 # `wait inf` passed "every step is readable" and raised OverflowError in the
 # middle of the recording.
@@ -14605,6 +14786,7 @@ done
 echo "a time that is endless, negative or too long is refused before the display starts"
 
 step "a step that cannot be read does not print its text"
+# needs recording
 # DEMO-0094. A mistyped line that has a quote in it, such as `Type pass'word`,
 # cannot be split, and the message printed the whole of it, secret included.
 set +e
@@ -14624,6 +14806,7 @@ fi
 echo "the step is refused by its first word, and its text is not printed"
 
 step "a key step cannot chain xdotool commands"
+# needs recording
 # DEMO-0094. xdotool reads a command's name anywhere among another's arguments,
 # whatever its case, as the start of the next command. Measured with xdotool
 # 4.20260303.1: `xdotool key a exec sh -c 'touch F'` makes F, `keydown` does
@@ -14763,6 +14946,7 @@ set -e
 }
 
 step "an app that cannot be started leaves no display behind"
+# needs recording
 # DEMO-0094. A script with no shebang fails to start with ENOEXEC, which was
 # not one of the two errors caught. The run ended in a traceback, and its Xvfb
 # ran on holding its number, since the caller has no server to end until
@@ -14917,6 +15101,7 @@ TAKEPY
 done
 
 step "a recorder killed mid-run fails the run"
+# needs recording wait
 # DEMO-0116. A killed ffmpeg leaves an mp4 with no index. The file is there
 # and not empty, and the run used to print its path and exit 0.
 set +e
@@ -14942,6 +15127,7 @@ grep -q 'the video cannot be played' "$tmp/killed.err" || {
 echo "a run whose recorder was killed fails, and prints no path"
 
 step "a recorder or a display that ends early fails the run"
+# needs recording wait
 # DEMO-0094. A stray SIGTERM makes ffmpeg finish its file, so a -d 8 run came
 # back with a playable 2-second video, exit 0 and a printed path. A display that
 # died took the app with it, and the run took that for an app that closed: the
@@ -14977,6 +15163,7 @@ done
 echo "a run cut short by its recorder or its display fails, and prints no path"
 
 step "an app's children go with it, after it has exited too, and out of its group"
+# needs recording
 # DEMO-0094. The app's process group was skipped once its leader had exited, so
 # a wrapper script's children outlived the run, and those ignoring SIGTERM got
 # no SIGKILL. A survivor's sound moves to the real output once the sink goes,
@@ -15089,6 +15276,7 @@ ORPHANPY
 done
 
 step "a sandboxed app's strays go with it, and teardown takes any path, descriptor and namespace"
+# needs recording
 # DEMO-0382. Inside a Flatpak XAUTHORITY is /run/flatpak/Xauthority, so a stray
 # carried the run's marks only through its sink's name, and with no private
 # sink it carried none. A pactl that fails leaves the run without a sink; the
@@ -15270,6 +15458,7 @@ print("teardown sweeps take any state path, any descriptor, and only this namesp
 SWEEPPY
 
 step "a run finishes only what it recorded, and keeps its first error"
+# needs recording gpu check
 # DEMO-0094. Finishing ran in a finally whether or not this run had recorded
 # anything. A part file a killed run left was finished by a later run that had
 # failed at start, which overwrote -o and deleted the part; one that could not
@@ -15471,6 +15660,7 @@ print("SIGTERM or Ctrl+C while a display starts, or SIGTERM as it ends, leaves n
 SIGPY
 
 step "the sampling ffmpeg survives a Ctrl+C"
+# needs recording
 # DEMO-0094. A terminal's Ctrl+C goes to the whole foreground group, and the
 # ffmpeg grabbing a sample was in it, so a clean stop landing on a sample failed
 # as "could not sample". A stand-in says when the sample has begun, and takes a
@@ -15512,6 +15702,7 @@ print("a Ctrl+C landing on a sample finishes the video")
 SAMPLESTOPPY
 
 step "a background run does not stop on the terminal"
+# needs recording
 # DEMO-0094. Four ffmpeg calls lacked the -nostdin their siblings have. Started
 # in the background of a terminal, such an ffmpeg asks to change the terminal's
 # settings and is stopped for it (measured: "Stopped (tty output)"), and the run
@@ -15607,6 +15798,7 @@ fi
 echo "ASCII stdout delivered the file name byte for byte"
 
 step "a path that cannot be written is said, not a traceback"
+# needs recording
 # DEMO-0094. -o or --app-log under a folder that cannot be made ended in a
 # Python traceback from mkdir or open.
 for args in "-o /proc/nope/x.mp4" "--app-log /proc/nope/x.log" "--app-log /proc/nope.log"; do
@@ -15670,6 +15862,7 @@ print(f"64 MB of reports grew demoreel by {grew:.1f} MB")
 DRAINPY
 
 step "stop fails when the run it stopped fails"
+# needs recording
 # DEMO-0047. A -d 0 run that is blank when stopped fails its end-of-run check,
 # and stop used to print its path anyway, so `out=$(demoreel stop ...)` held a
 # path for a failed run. sleep opens no window, so the display stays blank.
@@ -15700,6 +15893,7 @@ fi
 echo "stop failed with the run, and printed no path"
 
 step "two runs started together under one name: one records, one is refused"
+# needs recording
 # DEMO-0011. The duplicate-name check used to read the state file and write it
 # much later, so two runs launched together both passed it, both recorded, and
 # the later one's state file hid the earlier one from `stop`. Measured at the
@@ -15748,6 +15942,7 @@ print("a second run under a claimed name said:",
 RACEPY
 
 step "stop refuses a state file whose process is not ours"
+# needs recording
 python3 - <<'PROCCOMMPY'
 import os, runpy
 from pathlib import Path
@@ -15811,6 +16006,7 @@ assert after == before, f"a cut Cyrillic process name changed the start time: {b
 PROCSTATPY
 
 step "the virtual display refuses a client with no cookie, and the cookie stays private"
+# needs recording gpu card
 # The display is private or the tool has no point. Measured before this guard
 # existed: a client with no credential at all read the geometry and grabbed a
 # frame of whatever was on screen. Socket permissions cannot fix it, because
@@ -15936,6 +16132,7 @@ else
 fi
 
 step "a real Flatpak records with no flags, and with README's three"
+# needs recording
 # DEMO-0007, DEMO-0284. Nothing else tests a Flatpak itself, so a Flatpak
 # release changing what it binds could break both commands README prints and
 # the gate would stay green. The plain command works because demoreel's empty
@@ -16029,6 +16226,7 @@ print("login: name held, run listed, stop read the final path")
 LOGINPY
 
 step "a session without XDG_RUNTIME_DIR finds a run that has it"
+# needs recording wait
 # DEMO-0094. cron, or SSH without PAM, has no XDG_RUNTIME_DIR, and looked in
 # /tmp: stop said no recording was running while one recorded, and a second run
 # could take the same name. Measured. Where logind keeps the directory, that is
@@ -16165,6 +16363,7 @@ fi
 echo "a state directory that is a link, a file or another user's is refused, and /tmp is the last resort"
 
 step "environment and steps are read as written: a relative runtime folder, extra words, a gone display, os-release, a zero size or rate"
+# needs recording
 # DEMO-0383, 0388, 0389, 0399, in-process. A relative XDG_RUNTIME_DIR put the
 # run's lock under the caller's folder; wait, move and hold dropped extra
 # words; a hold or drag on a display that stopped answering waited a second
@@ -16514,6 +16713,7 @@ print("links on the way up and along a chain, and other users' files, are checke
 WALKPY
 
 step "a recording is moved to -o when whole, and a failed retake leaves the last good take"
+# needs recording wait
 # DEMO-0094. The plain path wrote to -o from the first frame, so a retake that
 # failed had already destroyed the take before it. This step records on the
 # default backend; --gpu and --audio move their file into place through the
@@ -16650,6 +16850,7 @@ wait "$take_rec"
 echo "a recording lands whole; a failed retake leaves the last take"
 
 step "a shot lands whole; a flat one is refused, prints no path and leaves what was at -o"
+# needs recording
 # DEMO-0094. A flat shot, or a --region cut that failed, took a file already at
 # -o with it. A % is a character of the name, not a frame number.
 shots="$tmp/shots"
@@ -16763,6 +16964,7 @@ print("a name stays in the state directory, and no two names share a file")
 NAMEPY
 
 step "an output path that is another user's symlink is refused"
+# needs recording
 # DEMO-0082. demoreel resolves -o itself, so the kernel's protected_symlinks
 # never sees the link: a planted /tmp/demo.mp4 had its target overwritten. A
 # root-owned link in /usr/bin stands in for another user's, since the gate
@@ -16789,6 +16991,7 @@ done
 echo "-o and --app-log refuse a symlink another user made"
 
 step "the gate removes a failed shot's folder, and nothing else a message names"
+# needs recording
 # DEMO-0094. The path comes from demoreel's stderr. Each of these must be refused;
 # this asks the part that decides, which removes nothing, whatever it answers. It
 # works in a state directory of its own.
@@ -16823,8 +17026,10 @@ step "shot takes one picture, prints its path, and leaves nothing behind"
 # H.264's. A shot writes no state file, so `stop` cannot see one, and its
 # private folder goes when it succeeds. These shots keep their folders in a state
 # directory of their own, so another session's shot cannot change the count.
+# setup shots
 own_shot_state="$tmp/shotstate"
 mkdir -m 700 "$own_shot_state"
+# end setup
 # A failed shot's folder from 8 days ago, which this shot must remove (DEMO-0295).
 mkdir -m 700 "$own_shot_state/demoreel-$(id -u)"
 mkdir "$own_shot_state/demoreel-$(id -u)/shot-aged"
@@ -16879,6 +17084,7 @@ PY
 echo "only an unlocked shot-* folder over a week old went"
 
 step "shot --region keeps one rectangle, and only of a checked screen"
+# needs recording shots
 # DEMO-0205. The cut is tested on a known picture: a white box at 50,30,
 # 40x20 on black. Swapping x and y, or w and h, cuts some black with it.
 ffmpeg -loglevel error -f lavfi -i color=black:s=320x240 -frames:v 1 \
@@ -16956,6 +17162,7 @@ kept=$(kept_shot_folder "$tmp/flatcut.err" "$aside_state")
 echo "the rectangle is the one named; bad ones stop early; a flat screen still fails"
 
 step "a shot that fails early names the folder it kept"
+# needs recording
 # DEMO-0107. A failed shot keeps its private folder, and that folder lives
 # in RAM under /run/user. Only two failure paths said where it was, so one
 # failing before the picture left it behind unnamed.
@@ -17045,7 +17252,36 @@ grep -q '^  present ' <<<"$places" && {
     echo "$places" >&2; exit 1; }
 echo "--option-places found --region in every place, and --not-an-option in none"
 
+# end step
 finishing_checks
+
+step "one gate step runs by title and leaves nothing running"
+step_tmp="$tmp/by-title"
+mkdir "$step_tmp"
+rc=0; out=$(TMPDIR="$step_tmp" "$gate_self" --step "stop refuses a state file" 2>"$tmp/mode.err") || rc=$?
+if [ "$rc" != 0 ] || [ "$(grep '^===' <<<"$out")" != $'=== stop refuses a state file whose process is not ours ===\n=== all checks passed ===' ] \
+        || ! grep -qF 'stop left the unrelated process alone' <<<"$out"; then
+    echo "FAIL: --step should run only the stop check; exit $rc, output: $out" >&2
+    cat "$tmp/mode.err" >&2; exit 1
+fi
+for p in $(pgrep -u "$(id -u)"); do
+    if grep -qzxF "TMPDIR=$step_tmp" "/proc/$p/environ" 2>/dev/null; then
+        echo "FAIL: --step left process $p running" >&2; exit 1
+    fi
+done
+[ -z "$(ls -A "$step_tmp")" ] || { echo "FAIL: --step left files in $step_tmp" >&2; exit 1; }
+rc=0; out=$("$gate_self" --step "gate wirinx" 2>"$tmp/mode.err") || rc=$?
+if [ "$rc" != 2 ] || [ -n "$out" ] || ! grep -qxF '  gate wiring' "$tmp/mode.err"; then
+    echo "FAIL: --step should suggest gate wiring; exit $rc, output: $out" >&2
+    cat "$tmp/mode.err" >&2; exit 1
+fi
+rc=0; out=$("$gate_self" --step "smoke:" 2>"$tmp/mode.err") || rc=$?
+if [ "$rc" != 2 ] || [ -n "$out" ] \
+        || ! grep -qxF '  smoke: record an app and prove it reached the frame' "$tmp/mode.err" \
+        || ! grep -qxF '  smoke: a blank recording is refused' "$tmp/mode.err"; then
+    echo "FAIL: --step should list both smoke checks; exit $rc, output: $out" >&2
+    cat "$tmp/mode.err" >&2; exit 1
+fi
 
 step "a gate stopped by a signal leaves no finishing check running"
 {
@@ -17146,6 +17382,8 @@ left=$(for p in $(pgrep -u "$(id -u)"); do
                                    ls -A "$fin_kill" >&2; exit 1; }
 echo "a TERM to the gate ended every worker under it, and its files went with them"
 
+# end step
+# setup catalogs
 # The translation checks (docs/specs/DEMO-0060-translation-catalogs.md § 4.8).
 # No catalog ships yet, so they run against copies of demoreel beside catalogs
 # built here: the pseudo-locale wraps every message in ⟦ ⟧, and the hostile
@@ -17199,6 +17437,7 @@ shipped() {
         echo "${#committed[@]} committed catalogs checked: ${committed[*]}"
     fi
 }
+# end setup
 
 step "translation: the template matches the source"
 # INV-6. A message added or reworded without `./ci.sh --pot` leaves the
@@ -17284,6 +17523,7 @@ ARGPY
 echo "argparse $(python3 -c 'import sys; print(sys.version.split()[0])') has every string demoreel translates"
 
 step "translation: every catalog reads"
+# needs catalogs
 # A catalog a run refuses costs its whole language, with only a note on
 # stderr to say so. The gate refuses it first: § 4.3's grammar, a charset,
 # Language: matching the file name, and a name that is a language code.
@@ -17305,7 +17545,9 @@ msgstr "draft translation"
 ''')
 assert [(e["msgid"], e["fuzzy"]) for e in entries] == [("live", False), ("draft", True)], entries
 OBSOLETEPY
+# setup pseudo
 pseudo_copy "$tmp/tr/cat" zz
+# end setup
 catalog_check reads "$cat_base"
 refused reads "$cat_base" "another Language" '"Language: zz\n"' '"Language: yy\n"' \
     "its Language is not zz"
@@ -17326,6 +17568,7 @@ fi
 shipped reads
 
 step "translation: every catalog is complete"
+# needs catalogs pseudo
 # INV-5. A message a catalog lacks prints in English in the middle of
 # translated text; the user chose a failing gate over that (§ 3).
 catalog_check complete "$cat_base"
@@ -17393,6 +17636,7 @@ CHAINPY
 echo "every row of the language table, and the fallback from catalog to catalog to English"
 
 step "translation: placeholders and code tokens match"
+# needs catalogs pseudo
 # INV-12: in a right-to-left language each value and each code token is held
 # in an isolate, so a path or a flag reads left to right inside the sentence.
 # The marks go outside a token, never inside it. Checked in bytes; how a
@@ -17476,6 +17720,7 @@ catalog_check placeholders "$(mutant "$cat_base" "a plural without count" \
 shipped placeholders
 
 step "translation: stdout and exit status do not move"
+# needs recording catalogs
 # INV-2: whatever the language, a caller reads the same stdout and the same
 # exit status -- the paths, motion's report, --version. INV-14: under the
 # pseudo-locale every message demoreel writes, and every option's help, is
@@ -17699,6 +17944,7 @@ else
 fi
 
 step "translation: confirmed means unchanged"
+# needs catalogs pseudo
 # INV-16's runtime half: --help says a draft is a draft and a reviewed catalog
 # is reviewed, and says nothing for a confirmed catalog or in English. The
 # digest follows.
@@ -17948,6 +18194,7 @@ BADPY
 echo "a broken or hostile catalog costs its language, never the run"
 
 step "default output name"
+# needs recording
 # -o is optional; without it the file is named from the app and a timestamp.
 named=$(cd "$tmp" && "$OLDPWD/demoreel" record -n "${GATE_RUN}default" -d 3 -s 640x480 -- xclock)
 # stdout is the path, and the name is the app and the time (DEMO-0095).
@@ -18037,10 +18284,12 @@ if grep -rnE 'opensuse\.org|obs-submit|OBS_|\bosc\b' .github/workflows/ >&2; the
 fi
 echo "no workflow names OBS"
 
+# end step
 chain_checks
 
 parity_step() {
 step "the same gate on GitHub's Ubuntu"
+# run with ./ci.sh (full gate)
 # Its run is parity_run, started with the gate where the cores allow. Read last
 # where they do not, because it is the slow one and everything above is cheaper
 # to fail on.
@@ -18091,6 +18340,7 @@ fi
 [ -z "$parity_early" ] || parity_step
 
 step "the packages, on every distro they target"
+# run with ./ci.sh --packages
 # Slow, so near the end. GitHub runs it in its own job, and the Ubuntu leg
 # is a copy of this run, so neither runs it again.
 if [ -n "${GITHUB_ACTIONS:-}" ] || [ -n "${DEMOREEL_PARITY_INSIDE:-}" ]; then

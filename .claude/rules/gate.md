@@ -14,6 +14,12 @@ paths:
 finishing check named `fin_s60`. Use a function name from the `fin_step`
 registrations in `ci.sh`. An unknown name exits 2 and suggests close names.
 
+`./ci.sh --step "a held key"` runs one check by its full title or a unique
+part of it, including finishing checks. A full title wins. An unknown or
+ambiguous title exits 2 and lists suggestions or matches. If a step needs
+earlier setup, put `# needs NAME` below its title and mark the shared lines
+with `# setup NAME` and `# end setup`. List multiple names in execution order.
+
 `./ci.sh --obs-check` checks the published OBS repositories and reports one
 queue task for each target in `packaging/obs/targets`.
 
