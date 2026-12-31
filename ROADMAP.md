@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=549 -->
+<!-- ants-roadmap-id-high-water: DEMO=551 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -8942,7 +8942,7 @@ spotlight, show the keys, zoom to the action — in edit scripts first, so
 
 Claude Code can use them before the editor's window exists.
 
-- 📋 [DEMO-0141] **Lift the editing limits from the scope ceiling in CLAUDE.md and README, through the review gate.**
+- ✅ [DEMO-0141] **Lift the editing limits from the scope ceiling in CLAUDE.md and README, through the review gate.**
   README.md § What it will never do and CLAUDE.md § Scope ceiling rule out
   layers, transitions other than a fade, zoom, moving text, speed changes
   and automatic removal. Each line lifted is a change of direction, so the
@@ -8956,6 +8956,9 @@ Claude Code can use them before the editor's window exists.
   screen by choice, and changing the pointer after recording. Recording
   stays private unless a person asks otherwise. The editor also edits any
   video, such as a film shot on a camera.
+  Gated 2026-12-31 with review-contract --genre standard: 3 loops, capped
+  calm, 13 of 16 findings fixed. The user answered the other three on
+  2026-12-31. Rows 28-30 of readme-loop-log.md, 10-12 of claude-md-loop-log.md.
   **Layman:** Change the rules that say demoreel will never be a real editor, and have that change checked before anything is built.
   Kind: doc.
   Source: user-request-2026-10-02.
@@ -8973,6 +8976,11 @@ Claude Code can use them before the editor's window exists.
   User, 2026-12-27: an interface design shows what 2.0.0 should be, and the
   spec works from it. Every feature is open to a person in the window and
   to an AI without one.
+  User, 2026-12-31, for this spec: closing the window while a film is
+  being saved asks whether to finish or cancel, and nothing keeps running
+  once the window is gone. The window remembers choices such as shortcuts,
+  never a choice of what to film. There is one demoreel; the editor is an
+  add-on package to it.
   **Layman:** Write down exactly how the editor will work, and have it checked, before writing any of it.
   Kind: doc.
   Source: user-request-2026-10-02.
@@ -9092,6 +9100,8 @@ Claude Code can use them before the editor's window exists.
   User, 2026-12-23: a small file may remember the yes. It is kept with the
   run files and deleted when the user says no (the window remembers nothing
   else, DEMO-0086 INV-9). In 1.2.0, not 1.1.0.
+  The window may since 2026-12-31 remember other choices too (DEMO-0308),
+  so the yes to the log need not be the only thing kept.
   **Layman:** If the user agrees, demoreel notes which features they use and where they got stuck. They choose how it reaches us: one-click email, a GitHub issue, or anonymous automatic reports.
   Kind: feature.
   Source: user-request-2026-10-16.
@@ -9243,7 +9253,7 @@ Claude Code can use them before the editor's window exists.
   Source: in-session-2026-10-14 DEMO-0196.
   Lanes: record, gpu.
 
-- 📋 [DEMO-0530] **The film and still edge cases DEMO-0500 left are handled.**
+- ✅ [DEMO-0530] **The film and still edge cases DEMO-0500 left are handled.**
   Split from DEMO-0500 at the 1.1.0 release. A clip from a file of uneven
   frames starts on the average rate's frame, and a long pause before
   stored-ahead frames is misread. Non-square pixels are stretched. A held
@@ -9259,7 +9269,7 @@ Claude Code can use them before the editor's window exists.
   Source: review-code-2026-12-23.
   Priority: 2 — Each fails or spoils a film someone could reasonably ask for.
 
-- 📋 [DEMO-0531] **GitHub's run gives code from a cancelled run the full gate.**
+- ✅ [DEMO-0531] **GitHub's run gives code from a cancelled run the full gate.**
   Split from DEMO-0502 at the 1.1.0 release. --github-mode misses code in a
   cancelled run. GitHub names only the last push, so a fix must ask it which
   commit last passed.
@@ -9268,7 +9278,7 @@ Claude Code can use them before the editor's window exists.
   Source: review-code-2026-12-23.
   Priority: 3 — It can hide a failure of the gate, and none has yet.
 
-- 📋 [DEMO-0532] **The smaller gaps the review of the checks found are closed.**
+- ✅ [DEMO-0532] **The smaller gaps the review of the checks found are closed.**
   Split from DEMO-0504. record --audio's sync is held only on average, not by
   its spread. The file-name check does not require each command to add an
   input. Only a PGP tag is tried, not an x509 one. A gate mode that lost its
@@ -9285,7 +9295,7 @@ Claude Code can use them before the editor's window exists.
   Source: review-tests-2026-12-27.
   Priority: 4 — Each can miss a fault, and none hides a known one.
 
-- 📋 [DEMO-0533] **The recording edge cases DEMO-0499 left are handled.**
+- ✅ [DEMO-0533] **The recording edge cases DEMO-0499 left are handled.**
   Split from DEMO-0499 at the 1.1.0 release. Decided by the user on
   2026-12-24: -o refuses an ending ffmpeg cannot write before the app starts,
   and keeps .mkv. Today such a run fails after the app has started, with
@@ -9312,7 +9322,7 @@ Claude Code can use them before the editor's window exists.
   Kind: fix.
   Source: in-session-2026-12-27.
 
-- 📋 [DEMO-0535] **Text in a film that its font cannot draw is drawn in another font, or refused.**
+- ✅ [DEMO-0535] **Text in a film that its font cannot draw is drawn in another font, or refused.**
   Found filming the website clips with 1.1.0: a card's text in Japanese,
   Korean or Arabic, and a split's label in Japanese, draws a row of empty
   boxes, and the run succeeds. The default font is the file fc-match gives for
@@ -9323,7 +9333,7 @@ Claude Code can use them before the editor's window exists.
   Kind: fix.
   Source: in-session-2026-12-27.
 
-- 📋 [DEMO-0536] **The label boxes of a split are all one height.**
+- ✅ [DEMO-0536] **The label boxes of a split are all one height.**
   Found filming the website clips with 1.1.0: "English", "German" and
   "Japanese" side by side got boxes of different heights, because each box
   follows its own letters. Measure them together.
@@ -9331,7 +9341,7 @@ Claude Code can use them before the editor's window exists.
   Kind: fix.
   Source: in-session-2026-12-27.
 
-- 📋 [DEMO-0537] **./ci.sh --obs-check tells the machine's job queue how far it is.**
+- ✅ [DEMO-0537] **./ci.sh --obs-check tells the machine's job queue how far it is.**
   quiet-machine printed NO TASK COUNT after the check on 2026-12-27. Report
   one task per target in packaging/obs/targets.
   **Layman:** The check of the published packages shows its progress.
@@ -9499,10 +9509,32 @@ Claude Code can use them before the editor's window exists.
   them wrote its own runner, which left a recording running. A way to run the
   Ubuntu copy alone, on the step named, would also have found that day's two
   late failures in a minute, not a quarter of an hour each.
+  2026-12-31: ./ci.sh --finishing NAME runs one finishing check. Still open:
+  running any other step by its title.
   **Layman:** Our checks can be run one at a time, so a small fix is tested in seconds.
   Kind: test.
   Source: in-session-2026-12-27.
   Priority: 3 — Two helpers each built their own runner, and three pushes failed late.
+
+- ✅ [DEMO-0550] **Shift, Ctrl and Alt reach an app recorded with --gpu.**
+  Reported by Vestige for `key shift+Tab`. Measured 2026-12-31 on Xwayland
+  26.1.0: `type aBc!` arrived as `abc1`, and Ctrl and Alt were lost too.
+  Cause: Xwayland now sets ignoreXkbActionsBehaviors on its keyboards, so a
+  modifier xdotool presses no longer changes the state. Fix: set the
+  modifiers on the display for the keys that need them.
+  **Layman:** With --gpu, capital letters were typed as small ones and shortcuts such as Ctrl+S did nothing.
+  Kind: fix.
+  Source: vestige-report-2026-12-28.
+  Priority: 1 — Typed text comes out wrong and the run says nothing.
+
+- 📋 [DEMO-0551] **A typed letter outside English works when demoreel runs with no language set.**
+  xdotool cannot type a character such as Ü in the C locale, so a `type` step
+  fails, saying so, when a cron job or a bare service runs demoreel. Give
+  xdotool a UTF-8 locale that exists on the machine, such as C.UTF-8.
+  **Layman:** Accented letters can be typed into an app even when a timer or a server starts demoreel.
+  Kind: fix.
+  Source: gate-2026-12-31.
+  Priority: 4 — It fails loudly, and only outside a normal session.
 
 ## 1.3.0 — Sound that sits right
 
@@ -9667,6 +9699,8 @@ command line too (DEMO-0181).
 - 📋 [DEMO-0308] **Editable keyboard shortcuts, and a search box that finds every command.**
   Offered by Shotcut and Resolve. Also helps people who work by
   keyboard alone.
+  User, 2026-12-31: the window may remember changed shortcuts between
+  launches. This lifts the 2026-12-23 ruling that it remembers nothing.
   **Layman:** Change the keys, and type to find any action.
   Kind: feature.
   Source: research-2026-11-03.
@@ -10250,6 +10284,8 @@ and style kits for a series.
   Source: user-request-2026-10-16.
 
 - 📋 [DEMO-0231] **Export in the background, and queue several exports.**
+  User, 2026-12-31: closing the window while a film is being saved asks
+  whether to finish or cancel. No export outlives the window.
   **Layman:** Keep editing while a video saves, and save several versions in one go.
   Kind: feature.
   Source: user-request-2026-10-16.
@@ -10391,6 +10427,8 @@ and style kits for a series.
 - 📋 [DEMO-0522] **Record a web page by giving its address.**
   Opens a browser on the private display with an empty profile of its own,
   so no tabs, bookmarks or logins show.
+  User, 2026-12-31: demoreel may open the browser itself, for web
+  addresses only. This is the one exception to "no per-app profiles".
   **Layman:** Type a website's address and record it, with nothing of yours in the picture.
   Kind: feature.
   Source: user-design-2026-12-27.

@@ -19,6 +19,15 @@ The `[Unreleased]` block stays at the top, always, even when empty.
 
 ### Fixed
 
+- **Capital letters, symbols and Ctrl or Alt shortcuts reach an app recorded with `--gpu`** (DEMO-0550)
+  With a recent Xwayland, `aBc!` was typed as `abc1`. Letters with no key of their own, such as Ü, arrive too, on both displays.
+- **Text whose font lacks a character is drawn in another installed font** (DEMO-0535)
+  Where none has every character, it is refused by name. Before, the film showed empty boxes.
+- **The label boxes of a split are all one height** (DEMO-0536)
+- **Unusual recordings no longer lose or spoil a take** (DEMO-0533)
+  `-o` is refused before the app starts when ffmpeg cannot write a recording there. `--gpu -r 1` works. A long `--audio` run on a slow machine no longer fills memory. Programs an app leaves behind are ended even when they restart themselves.
+- **Films from unusual clips come out right** (DEMO-0530)
+  A clip with uneven frames starts on the right one. Video with non-square pixels, such as a DVD's, keeps its shape. A sound late in a long film starts on time and no longer takes gigabytes of memory. A very long film no longer fails to start. Music louder than full scale is brought under the limit.
 - **A thumbnail's title with a long run of spaces at either end is refused as too wide** (DEMO-0538)
   Before, the picture came out with no title and nothing was said.
 - **A recording that fails its checks names the file where its video is** (DEMO-0541)
