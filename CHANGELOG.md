@@ -19,6 +19,13 @@ The `[Unreleased]` block stays at the top, always, even when empty.
 
 ### Fixed
 
+- **Many small faults the code review found** (DEMO-0503)
+  Recording: a stop cuts a long typed step short. An `-o` that cannot be written is refused before the app starts. A script or steps file on a closed standard input, a negative pointer position and a deleted current folder are refused in plain words.
+  Films: a text appears and goes on the nearest film frame. One line of text too tall for the frame, a card too narrow for its picture and an unreadable character in a script are refused by line.
+  The window: ending it with a signal finishes its recording first. A problem report shows your home folder as `~` in every spelling, and says GitHub gets the text when the page opens.
+  Install from source: `--uninstall` also removes what a stopped install left.
+- **An accented letter can be typed when demoreel runs with `LC_ALL=C`** (DEMO-0551)
+  A `type` step with a letter such as é failed in some timers and scripts.
 - **Capital letters, symbols and Ctrl or Alt shortcuts reach an app recorded with `--gpu`** (DEMO-0550)
   With a recent Xwayland, `aBc!` was typed as `abc1`. Letters with no key of their own, such as Ü, arrive too, on both displays.
 - **Text whose font lacks a character is drawn in another installed font** (DEMO-0535)

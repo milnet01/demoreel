@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: DEMO=551 -->
+<!-- ants-roadmap-id-high-water: DEMO=553 -->
 # demoreel — Roadmap
 
 > **Format:** v1 — see
@@ -8963,7 +8963,7 @@ Claude Code can use them before the editor's window exists.
   Kind: doc.
   Source: user-request-2026-10-02.
 
-- 📋 [DEMO-0142] **Write the editor spec, and gate it before anything is built.**
+- ✅ [DEMO-0142] **Write the editor spec, and gate it before anything is built.**
   Ease of use is the first design goal: the user asked on 2026-10-02 for
   the editor to be as user friendly as possible. The spec also settles
   whether demoreel stays one standard-library file, what a saved project
@@ -8981,6 +8981,9 @@ Claude Code can use them before the editor's window exists.
   once the window is gone. The window remembers choices such as shortcuts,
   never a choice of what to film. There is one demoreel; the editor is an
   add-on package to it.
+  2026-12-31: accepted after review-contract, two loops (the cap for a spec):
+  docs/specs/DEMO-0142-editor.md. A clip's volume is in decibels, as in an
+  `edit` script.
   **Layman:** Write down exactly how the editor will work, and have it checked, before writing any of it.
   Kind: doc.
   Source: user-request-2026-10-02.
@@ -9153,9 +9156,11 @@ Claude Code can use them before the editor's window exists.
   Kind: package.
   Source: user-request-2026-10-13.
 
-- 📋 [DEMO-0503] **The review's low findings are each fixed or refused with a reason.**
+- ✅ [DEMO-0503] **The review's low findings are each fixed or refused with a reason.**
   Eighty-three small findings, each to be checked against the code first. The
   list is in the maintainer's records of the review of 2026-12-23.
+  2026-12-31: each checked against the code of that day, then fixed or refused
+  with a reason. One part is left as DEMO-0553.
   **Layman:** A list of small rough edges gets worked through.
   Kind: fix.
   Source: review-code-2026-12-23.
@@ -9503,7 +9508,7 @@ Claude Code can use them before the editor's window exists.
   Priority: 4 — No change a user sees.
   Lanes: packaging/release chain.
 
-- 📋 [DEMO-0549] **./ci.sh runs one named check by itself.**
+- ✅ [DEMO-0549] **./ci.sh runs one named check by itself.**
   Two fixers asked for it on 2026-12-27: a name filter for the finishing
   checks (./ci.sh --finishing fin_s60) and one for a step by its title. One of
   them wrote its own runner, which left a recording running. A way to run the
@@ -9511,6 +9516,8 @@ Claude Code can use them before the editor's window exists.
   late failures in a minute, not a quarter of an hour each.
   2026-12-31: ./ci.sh --finishing NAME runs one finishing check. Still open:
   running any other step by its title.
+  2026-12-31: `./ci.sh --step "TITLE"` runs any step alone; every step was
+  tried so, here and in the Ubuntu image.
   **Layman:** Our checks can be run one at a time, so a small fix is tested in seconds.
   Kind: test.
   Source: in-session-2026-12-27.
@@ -9527,14 +9534,35 @@ Claude Code can use them before the editor's window exists.
   Source: vestige-report-2026-12-28.
   Priority: 1 — Typed text comes out wrong and the run says nothing.
 
-- 📋 [DEMO-0551] **A typed letter outside English works when demoreel runs with no language set.**
+- ✅ [DEMO-0551] **A typed letter outside English works when demoreel runs with no language set.**
   xdotool cannot type a character such as Ü in the C locale, so a `type` step
   fails, saying so, when a cron job or a bare service runs demoreel. Give
   xdotool a UTF-8 locale that exists on the machine, such as C.UTF-8.
+  2026-12-31: for typing, xdotool gets C.UTF-8 where the locale is not
+  UTF-8.
   **Layman:** Accented letters can be typed into an app even when a timer or a server starts demoreel.
   Kind: fix.
   Source: gate-2026-12-31.
   Priority: 4 — It fails loudly, and only outside a normal session.
+
+- 📋 [DEMO-0552] **A capital accented letter is typed as a capital with an older xdotool.**
+  On Xvfb in the Ubuntu 24.04 image, `type` with Über puts über in the app.
+  The letter has no key, so xdotool makes one that answers with the small
+  letter unless Shift is held. Tumbleweed's xdotool is right. See whether the
+  helper that presses Shift on --gpu (typed_runs) can serve here too.
+  **Layman:** On Ubuntu 24.04, typing Ü into an app gives ü.
+  Kind: fix.
+  Source: gate-2026-12-31.
+  Priority: 3 — The video shows a wrong letter and nothing says so.
+
+- 📋 [DEMO-0553] **The menu entry says so when the window cannot open.**
+  Without PySide6 6.8 or later (Ubuntu 24.04 and Debian 12), the error goes to
+  stderr, which nobody sees after a click in the menu. Show it as a desktop
+  notification when stderr is not a terminal and notify-send is there.
+  **Layman:** Clicking demoreel in the menu tells you what is missing instead of doing nothing.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 3 — A click that does nothing looks broken.
 
 ## 1.3.0 — Sound that sits right
 
