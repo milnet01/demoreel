@@ -1407,18 +1407,20 @@ These limits stay, whatever is added:
   script asks for it.
 - **It never leaves a program running in the background.** Work you started,
   such as saving a film, may go on while you do something else, and ends when
-  it is done.
+  it is done. None of it will outlast the window: closing it while a film is
+  being saved will ask whether to finish or cancel.
 - **No settings file changes what a command does.** Options go on the command
   line. An `edit` script describes one film, and a `--steps` file lists scripted
   steps. A saved project will describe one film too. None of them holds settings
   for demoreel, and none is read unless you name it. The window may offer back a
-  project's unsaved work after a crash, and opens it only if you say yes. It may
-  also come to remember what you choose in it, such as a keyboard shortcut, but
+  project's unsaved work after a crash, and opens it only if you say yes. It
+  will also remember what you choose in it, such as a keyboard shortcut, but
   never a choice to film your real screen, webcam or microphone. No command will
   read what it remembers. The one planned exception is your yes to a usage log,
   which is off until you turn it on.
 - **No per-app profiles.** demoreel knows nothing about any one app; you pass
-  the command to run.
+  the command to run. The one planned exception is a web address: demoreel will
+  open a browser on the private display for it, with an empty profile.
 - **No third kind of private screen.** The ordinary one covers ordinary apps and
   `--gpu` covers the ones needing the card. The second was added because the
   first demonstrably could not do the job for Vulkan, not because more choices

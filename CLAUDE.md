@@ -60,7 +60,7 @@ Any change that breaks one of these is wrong, even if it makes the tool simpler:
 - **Callable from any Claude Code session, in any project.** Absolute paths;
   nothing the tool needs is found relative to the caller's working directory;
   nothing about any specific app hardcoded — the caller passes the command to
-  run. Paths the caller passes are the deliberate exception: a relative `-o` or
+  run, except the browser DEMO-0522 will open for a web address. Paths the caller passes are the deliberate exception: a relative `-o` or
   `--app-log` resolves against their directory, and an `-o`-less run writes its
   file there.
 - **Concurrency-safe.** Two sessions may record simultaneously. `Xvfb
