@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: es\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 2e720b8ad94474e3\n"
+"X-Demoreel-Review: reviewed 5dcde921f13fb1ca\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: el texto {words} está en pantalla con {first} en el mismo lugar, y uno tiene banda y el otro no. Los textos apilados juntos tienen todos banda o ninguno."
@@ -1831,3 +1831,9 @@ msgstr "{where}: el tipo de letra {font} no puede dibujar el carácter {characte
 
 msgid "{where}: no installed font can draw all this text. The default font cannot draw the character {character}. Install a font that covers the whole line, or change the text."
 msgstr "{where}: ningún tipo de letra instalado puede dibujar todo este texto. El tipo de letra predeterminado no puede dibujar el carácter {character}. Instale un tipo de letra que cubra toda la línea, o cambie el texto."
+
+msgid "ffmpeg cannot write this recording to {name}. Try a name ending in .mp4."
+msgstr "ffmpeg no puede escribir esta grabación en {name}. Pruebe un nombre que termine en .mp4."
+
+msgid "This run's video is in {path}."
+msgstr "El vídeo de esta ejecución está en {path}."

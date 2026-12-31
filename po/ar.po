@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ar\n"
 "Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
-"X-Demoreel-Review: reviewed f861c153942cc0d7\n"
+"X-Demoreel-Review: reviewed e1b163daff981bdc\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: النص {words} يظهر مع {first} في المكان نفسه، وأحدهما له شريط والآخر بلا شريط. النصوص المكدّسة معًا لها كلها شريط أو لا شريط لأيٍّ منها."
@@ -1855,3 +1855,9 @@ msgstr "{where}: لا يستطيع الخط {font} رسم الحرف {character}
 
 msgid "{where}: no installed font can draw all this text. The default font cannot draw the character {character}. Install a font that covers the whole line, or change the text."
 msgstr "{where}: لا يوجد خط مثبّت يستطيع رسم هذا النص كله. لا يستطيع الخط الافتراضي رسم الحرف {character}. ثبّت خطًا يغطي السطر كله، أو غيّر النص."
+
+msgid "ffmpeg cannot write this recording to {name}. Try a name ending in .mp4."
+msgstr "يتعذّر على ffmpeg كتابة هذا التسجيل في {name}. جرّب اسمًا ينتهي بـ .mp4."
+
+msgid "This run's video is in {path}."
+msgstr "فيديو هذا التشغيل موجود في {path}."

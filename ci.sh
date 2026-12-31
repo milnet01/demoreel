@@ -3264,6 +3264,12 @@ NOOPY
     done
     echo "sheet refused late and malformed times, too many frames and bad sizes"
     }
+    fin_s12a() {
+    run sheet A.mp4 --every 1e-308 -o "$ft/out/tiny.png"
+    expect_refused "sheet --every 1e-308" "a sheet holds at most 100 frames"
+    assert_absent "too many frames for a sheet" "$ft/out/tiny.png"
+    echo "the tiny sheet interval was refused with the 100-frame limit"
+    }
     fin_s12n() {
     # README: "With neither, it takes 12 frames spread evenly over the video, or
     # every frame of a video with fewer." A has 60 frames; a tile and its band
@@ -3336,6 +3342,34 @@ NOOPY
     echo "join took the first clip's size and rate, and refused wider and taller clips"
 
     # ---- card -------------------------------------------------------------
+    }
+    fin_s14a() {
+    ff -f lavfi -i "color=red:s=160x120:r=10:d=1" \
+        -vf "drawbox=x=40:y=0:w=80:h=120:color=blue:t=fill,setsar=3/2" \
+        "${x264[@]}" "$ft/anamorphic.mp4"
+    run trim anamorphic.mp4 --no-sound -o "$ft/out/film.mp4"
+    expect_ok "film from non-square pixels"
+    assert_eq "film's display size" 240x120 "$(v_size "$ft/out/film.mp4")"
+    run poster anamorphic.mp4 -t 0 -o "$ft/out/poster.png"
+    expect_ok "poster from non-square pixels"
+    assert_eq "poster's display size" 240x120 "$(v_size "$ft/out/poster.png")"
+    run sheet anamorphic.mp4 --at 0 -o "$ft/out/sheet.png"
+    expect_ok "sheet from non-square pixels"
+    assert_eq "sheet's display width plus a time below its 120-pixel picture" \
+        240x152 "$(v_size "$ft/out/sheet.png")"
+    run thumbnail anamorphic.mp4 -t 0 -o "$ft/out/thumb.png"
+    expect_ok "thumbnail from non-square pixels"
+    assert_colour "thumbnail crops to 16:9 in display pixels" \
+        "$ft/out/thumb.png" 0 .237 .5 0 0 255 30
+    printf 'clip anamorphic.mp4\n' > "$ft/stretch.txt"
+    run edit stretch.txt -s 160x120 -o "$ft/out/stretch.mp4"
+    expect_refused "a film of the stored shape" "will not stretch it"
+    # A widescreen DVD's shape comes to an odd 853.3 pixels.
+    ff -f lavfi -i "color=red:s=720x480:r=10:d=0.5" -vf setsar=32/27 "${x264[@]}" "$ft/dvd.mp4"
+    run trim dvd.mp4 --to 0.4 --no-sound -o "$ft/out/dvd.mp4"
+    expect_ok "film from a widescreen DVD's pixels"
+    assert_eq "the DVD film's display size" 854x480 "$(v_size "$ft/out/dvd.mp4")"
+    echo "films and stills kept the displayed shape of non-square pixels"
     }
     fin_s15() {
     # README: "`card` takes `-d` for its length, 3 seconds unless you say." "Its size
@@ -3450,6 +3484,37 @@ NOOPY
     done
     echo ".gif and animated .png played, looped and kept playing to the end of the card"
 
+    }
+    fin_s18a() {
+    ff -f lavfi -i "testsrc=s=64x48:r=2:d=1" \
+        -vf format=rgba64be -c:v apng -f apng "$ft/wide.png"
+    ff -f lavfi -i "testsrc=s=64x48:r=2:d=1" \
+        -vf format=rgba -c:v apng -f apng "$ft/narrow.png"
+    assert_eq "the animation decodes to two 16-bit RGBA frames" rgba64be,2 \
+        "$(ffprobe -v error -count_frames -select_streams v:0 \
+            -show_entries stream=pix_fmt,nb_read_frames -of csv=p=0 "$ft/wide.png")"
+    cat > "$ft/picture-cap.py" <<'PICTURECAP'
+import runpy
+import sys
+
+app = runpy.run_path(sys.argv.pop(1))
+# Between two frames of 64x48 at 4 and 8 bytes per pixel.
+app["main"].__globals__["PICTURE_BYTES"] = 2 * 64 * 48 * 6
+app["main"]()
+PICTURECAP
+    local picture rc
+    for picture in narrow wide; do
+        rc=0
+        (cd "$ft" && python3 picture-cap.py "$DR" card "$picture.png" -d 1 \
+            -s 160x120 -r 10 -o "$ft/out/$picture.mp4") > "$fo" 2> "$fe" || rc=$?
+        if [ "$picture" = narrow ]; then
+            expect_ok "8-bit animated PNG within the cap"
+        else
+            expect_refused "16-bit animated PNG over the cap" "too big an animation to hold in memory"
+            assert_absent "animation over the cap" "$ft/out/wide.mp4"
+        fi
+    done
+    echo "the 16-bit animation was refused at the cap that held the 8-bit one"
     }
     fin_s19() {
     # README: "Text too wide for the frame at its size is refused. Nothing is
@@ -4585,6 +4650,24 @@ SIX
     done
     echo "the sound faded with the picture at the start, the end and the fade-at"
     }
+    fin_s43a() {
+    ff -f lavfi -i "color=white:s=160x120:r=10:d=2" -f lavfi -i "sine=d=2" \
+        "${x264[@]}" -c:a aac "$ft/white.mp4"
+    run trim white.mp4 --from 0 -o "$ft/out/plain.mp4"
+    expect_ok "clip without fades"
+    run trim white.mp4 --fade-in 0.00001 --fade-out 0.00001 --fade-at 1 \
+        --fade-length 0.00001 -o "$ft/out/tiny.mp4"
+    expect_ok "clip with fades that round to zero"
+    assert_colour "a fade-in that rounds to zero leaves the first frame white" \
+        "$ft/out/tiny.mp4" 0 .5 .5 255 255 255 5
+    assert_eq "tiny fades leave the audio peak at the start alone" \
+        "$(a_max "$ft/out/plain.mp4" 0 0.1)" "$(a_max "$ft/out/tiny.mp4" 0 0.1)"
+    assert_colour "a fade-at that rounds to zero leaves its frame white" \
+        "$ft/out/tiny.mp4" 10 .5 .5 255 255 255 5
+    assert_colour "a fade-out that rounds to zero leaves the last frame white" \
+        "$ft/out/tiny.mp4" 19 .5 .5 255 255 255 5
+    echo "fades that round to zero left the clip bright and audible"
+    }
     fin_s44() {
     # DEMO-0177 INV-5.
     printf 'clip A.mp4 to 1.9\nclip A.mp4 to 1.9 sound off\nclip A.mp4 to 1.9 volume -6\n' > "$ft/sv1.txt"
@@ -4676,6 +4759,17 @@ SIX
     grep -q "full scale" "$fe" || fail "a film reaching full scale should say so on stderr
     actual:   $(cat "$fe")"
     echo "the music was kept off full scale, and both notes were given without failing the run"
+    }
+    fin_s48a() {
+    ff -f lavfi -i "aevalsrc=2*sin(2*PI*1000*t):s=48000:d=2:c=stereo" \
+        -c:a pcm_f32le "$ft/float.wav"
+    printf 'card 2\nmusic float.wav normalise off fade-in 0 fade-out 0\n' | ed_ok float.mp4
+    local peak
+    peak=$(ffmpeg -nostdin -hide_banner -i "$ft/out/float.mp4" \
+        -af "atrim=start=0.25:end=1.75,astats=measure_perchannel=none:measure_overall=Peak_level" \
+        -f null - 2>&1 | sed -n 's/.*Peak level dB: //p')
+    assert_near "float music's decoded film peak in dB" -1 "$peak" 0.5
+    echo "float music above full scale was turned down to the film's peak limit"
     }
     fin_s49() {
     # DEMO-0177 INV-11: README's "Everything is checked before anything is
@@ -6238,6 +6332,19 @@ CLAIMPY
     refused_naming_line "edit refuses reveal on a card with no picture" rv2.mp4 2
     echo "a revealed picture grew from 82% and faded in over the seconds asked, centred, and a card with no picture refused reveal"
     }
+    fin_s53a() {
+    local rate
+    for rate in 1 2; do
+        ff -f lavfi -i "color=white:s=200x100:r=$rate:d=2" \
+            -vf "drawbox=color=red:t=fill:enable='gte(t,1/$rate)'" "$ft/slow.gif"
+        printf 'card 2.5 slow.gif reveal 0.9 background #000000\n' | ed_ok slow.mp4
+        assert_colour "reveal on a $rate fps GIF at 0.2 s" \
+            "$ft/out/slow.mp4" 2 .5 .5 56 56 56 20
+        assert_colour "looped $rate fps GIF returns to white at 2.2 s" \
+            "$ft/out/slow.mp4" 22 .5 .5 255 255 255 12
+    done
+    echo "1 and 2 fps GIFs faded in on film frames and looped at their own speed"
+    }
     # DEMO-0183: a clip in a window. `px bbox` is the box of what differs
     # from the background; the room at 320x240 is 296x216 at (12, 12).
     bbox_near() {  # what file idx colour x0 y0 x1 y1 tol
@@ -7175,6 +7282,17 @@ split\n  slice A.mp4 size -1 label "a"\n  slice A.mp4|a text's size is a percent
 card 2\n  text "A" x 50 y abc|y takes a number, not 'abc'
 CASES
     }
+    fin_s99a() {
+    printf 'card 1\n  text "HH" x 50 y 10 size 20\n' | ed_ok plain.mp4
+    printf 'card 1\n  text "HH" x 50 y 15 size 20 outline #FF0000\n' | ed_ok inside.mp4
+    ed edge.mp4 <<'SCENE'
+card 1
+  text "HH" x 50 y 10 size 20 outline #FF0000
+SCENE
+    expect_refused "a placed text whose outline crosses the top edge" "reaches past the frame's edge"
+    assert_absent "the outline crosses the top edge" "$ft/out/edge.mp4"
+    echo "the outline was counted at the frame edge"
+    }
     fin_s100() {
     # DEMO-0286 INV-5. At frame 12, p is 0.4 and 0.64 eased: the diameter is
     # (0.03 + 0.155 * 0.64) * 480, 62 px, so x=351 is on the line.
@@ -7725,14 +7843,17 @@ SLOWPY
     fin_step "thumbnail refuses other endings, a late time, bad titles and over 2 MB" fin_s12t
     fin_step "sheet lays out the frames asked for, each over its own time" fin_s11s
     fin_step "sheet refuses bad times, too many frames and bad sizes" fin_s12s
+    fin_step "a tiny sheet interval is refused with the frame limit" fin_s12a
     fin_step "sheet with neither --every nor --at spreads 12 frames, or takes all of fewer" fin_s12n
     fin_step "without -o, a command names its file and writes nothing over" fin_no_output
     fin_step "join adds the lengths, less the overlap at each crossfade" fin_s13
     fin_step "join gives the first clip's size and rate, and refuses another shape" fin_s14
+    fin_step "non-square pixels keep their displayed shape" fin_s14a
     fin_step "card: size, rate and length come from -d, --like, -s and -r" fin_s15
     fin_step "card: background colour, and text in the middle or near the top" fin_s16
     fin_step "card: a picture is scaled to fit, centred, never enlarged, never stretched" fin_s17
     fin_step "card: an animated picture plays at its own speed and starts again" fin_s18
+    fin_step "a 16-bit animated PNG counts its decoded bytes toward the limit" fin_s18a
     fin_step "card: text too wide for the frame is refused" fin_s19
     fin_step "caption shows text only inside its from/to window" fin_s20
     fin_step "caption refuses a --from before any --text" fin_s21
@@ -7761,17 +7882,20 @@ SLOWPY
     fin_step "with no clip's sound and no music, a film has no sound track; join --no-sound writes none" fin_s41
     fin_step "a clip's sound stays in step through cuts, cards and crossfades" fin_s42
     fin_step "a scene's fades fade its sound" fin_s43
+    fin_step "scene fades that round to zero leave its picture and sound alone" fin_s43a
     fin_step "sound off and volume change one clip's sound" fin_s44
     fin_step "music averages the level asked, or takes it as a gain" fin_s45
     fin_step "music repeats to fill the film and fades in and out" fin_s46
     fin_step "a level line changes the music for its stretch" fin_s47
     fin_step "music is kept off full scale, and a clipping film gets a note" fin_s48
+    fin_step "float music above full scale is measured before lowering it" fin_s48a
     fin_step "edit refuses a bad music, level, sound or volume word" fin_s49
     fin_step "a shortcut's music is the script's music" fin_s50
     fin_step "music under a long and a short film both end" fin_s51
     fin_step "a clip's speed and hold play and keep the frames asked for" fin_s52
     fin_step "a hold fills the planned frames at a different film rate" fin_s52a
     fin_step "reveal grows and fades in a card's picture" fin_s53
+    fin_step "reveal fades in slow GIFs at the film's rate" fin_s53a
     fin_step "a clip in a window is fitted into the room, any shape" fin_s54
     fin_step "a window has rounded corners and a shadow" fin_s55
     fin_step "edit refuses a bad window or a clip's background" fin_s56
@@ -7822,6 +7946,7 @@ SLOWPY
     fin_step "a clip with no window can zoom" fin_s97
     fin_step "a text can sit at any point" fin_s98
     fin_step "edit refuses a bad place for a text" fin_s99
+    fin_step "a placed text's outline must fit inside the frame" fin_s99a
     fin_step "a ring shows where and when it is told" fin_s100
     fin_step "a ring stays on its point of the picture" fin_s101
     fin_step "edit refuses a bad ring" fin_s102
@@ -11046,10 +11171,11 @@ else
     # so typed capitals came out small and Ctrl+A came out as "a". The terminal
     # writes down the bytes it is sent. Every character on the keyboard, because
     # some stand on two keys and only one of them needs Shift. Then letters with
-    # no key: Ü is one the server pairs with its small form, and Ł is not.
+    # no key: Ü is one the server pairs with its small form, and Ł is not. xdotool
+    # reads those only in a UTF-8 locale, which the gate does not run in.
     gpu_typed=$(printf '%b' "$(printf '\\%03o' $(seq 33 126))")ÜüŁ
     # shellcheck disable=SC2016  # the app's own shell reads these
-    gpu_run "$tmp/gpukeys.err" ./demoreel shot --gpu -o "$tmp/gpukeys.png" \
+    gpu_run "$tmp/gpukeys.err" env LC_ALL=C.UTF-8 ./demoreel shot --gpu -o "$tmp/gpukeys.png" \
         -a 'wait 1' -a "type $gpu_typed" -a 'key ctrl+a shift+Tab b' -a 'hold shift+c 0.05' \
         -a 'type d' -a 'wait 1' -- xterm -u8 -e sh -c 'stty raw -echo; exec cat >"$1"' sh "$tmp/gpukeys.txt" \
         >/dev/null || { cat "$tmp/gpukeys.err" >&2; exit 1; }

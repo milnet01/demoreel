@@ -169,18 +169,17 @@ picture where its sound lands, and the sound takes the same length.
 The music stream `[m]` is built from the music file in this order:
 
 1. **Resampled** to 48000 Hz stereo float.
-2. **Set to its level.** With `normalise on`, one pass of `volumedetect`
+2. **Set to its level.** With `normalise on`, one pass of `astats`
    over the music after step 1's resampling, before the film is made, gives
-   its `mean_volume`
-   and `max_volume`; the gain is `level - mean_volume`. With `normalise off`
-   the gain is `level`.
+   its RMS and peak levels in dB. The gain is the requested level minus the
+   RMS level. With `normalise off` the gain is `level`.
 3. **Kept off full scale.** Any level, the music line's or a `level`
-   line's, whose gain would put the music's `max_volume` above -1 dB is
+   line's, whose gain would put the music's peak above -1 dB is
    lowered until it does not, and stderr gets one note naming the level
-   reached. With `normalise off` this needs the same `volumedetect` pass, so
-   the pass always runs. The measure is what follows the last `n_samples` the
-   filter prints: ffmpeg's log also holds the file's name and tags, and a name
-   holding a line break makes a whole line that looks like the filter's.
+   reached. With `normalise off` this needs the same `astats` pass, so
+   the pass always runs. The filter preserves float peaks above full scale
+   and prints its `Overall` summary when it closes, after any file names
+   and tags that could look like filter output.
 4. **Repeated to fill the film**, when it is shorter: `aloop=loop=-1`
    with `size` the sound's length times 48000, rounded up: samples are counted
    after step 1's resampling. The sound's length is its first sound stream's
@@ -240,7 +239,7 @@ through; a `level` or
 `normalise` other than `on` or `off`; a `level` line's `from` not before
 its `to`, or either past the film's end; two `level` lines that overlap;
 written music fades that do not fit; `volume` on a clip with no sound; a
-`--music-*` option without `--music`. The `volumedetect` pass is part of
+`--music-*` option without `--music`. The `astats` pass is part of
 the checking: it runs before the film's ffmpeg starts, and a music file it
 cannot read stops the run.
 
@@ -395,7 +394,7 @@ guard covers it.
 - **Long silence inside the music file:** it pulls `mean_volume` down, so the
   normalised music sounds louder than the level suggests. README says the
   level is an average over the whole file.
-- **The `volumedetect` pass takes too long** on a very long file: the run
+- **The `astats` pass takes too long** on a very long file: the run
   stops with a message, as `make_film` does when ffmpeg overruns.
 - **The mix clips:** the full-scale note (§ 4.5); the film is still made.
 - **A clip whose sound stream starts later than its picture** in its own
@@ -515,10 +514,10 @@ Rows live in `../reviews/DEMO-0177-film-music-loop-log.md`.
   runs only when its sound is shorter than the film: 8 bytes a sample frame
   at 48000 Hz stereo float, so about 23 MB a minute of film. `memory_cap`
   still bounds the whole ffmpeg.
-- **Time:** one `volumedetect` read of the music file before the film is
+- **Time:** one `astats` read of the music file before the film is
   made, and the sound's encode beside the picture's.
 - **Dependencies:** none new. `aloop`, `amix`, `acrossfade`, `afade`,
-  `anullsrc`, `apad`, `atrim`, `volume` and `volumedetect` are ffmpeg's own
+  `anullsrc`, `apad`, `atrim`, `volume`, `astats` and `volumedetect` are ffmpeg's own
   filters, and AAC is its own encoder.
 
 ## 14. Open questions

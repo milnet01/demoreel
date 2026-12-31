@@ -442,6 +442,8 @@ order:
   cut and the scene keeps its length. It may be given more than once. Each half
   takes `fade-length` seconds, half a second unless the line says otherwise.
   You name the moment; demoreel does not guess where a scene changes.
+  These scene fades are skipped if their length rounds to zero at four
+  decimal places.
 - `crossfade 0.5` — fade from the scene before into this one, over half a
   second, where a plain cut would otherwise be. The two scenes overlap for that
   long, so the film is that much shorter than its scenes added together. A
@@ -663,8 +665,9 @@ you like; the indent is only for your eyes.
   Texts at different places show together, a title at the top over a
   caption at the bottom.
 
-**The film's picture size and frame rate** are the first clip's. `-s` and
-`-r` set them by hand. A film with no clip in it, cards only, is 1600x1000 at
+**The film's picture size and frame rate** are the first clip's. Its size is
+measured as displayed, with square pixels, to the nearest even width. `-s` and `-r` set them by hand.
+A film with no clip in it, cards only, is 1600x1000 at
 30 unless you say, as `record` is. Every other clip is scaled to the film's
 size and brought to its frame rate. A clip whose shape differs from the
 film's, wider or taller, is refused rather than stretched, unless it plays in
@@ -908,7 +911,7 @@ can be given to `poster -t` or a clip's `from`, and picks the same frame.
 - With neither, it takes 12 frames spread evenly over the video, or every
   frame of a video with fewer. A time past the end is an error.
 - `--region x,y,w,h` shows only that rectangle of each frame, in the form
-  `shot --region` takes.
+  `shot --region` takes. The rectangle is measured in the frame's displayed pixels.
 - `--width` is each frame's width in pixels, at least 80: 320 unless you
   say, or the width of what is shown if that is narrower, but not under 80.
   An odd width is rounded down by one.

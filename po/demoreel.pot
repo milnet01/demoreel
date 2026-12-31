@@ -71,6 +71,9 @@ msgstr ""
 msgid "--name takes up to {most} plain letters, digits, dots, underscores and hyphens, starting with a letter, a digit or an underscore, not {name}."
 msgstr ""
 
+msgid "could not write to {path}: {reason}."
+msgstr ""
+
 msgid ""
 "a recording named {name} is already running.\n"
 "  Use --name to tell this run apart from it."
@@ -163,7 +166,7 @@ msgstr ""
 msgid "`demoreel check` tests the programs and the encoder it needs."
 msgstr ""
 
-msgid "could not write to {path}: {reason}."
+msgid "ffmpeg cannot write this recording to {name}. Try a name ending in .mp4."
 msgstr ""
 
 msgid "wf-recorder could not start recording."
@@ -455,6 +458,9 @@ msgid "recording {display} to {output} (until stopped)"
 msgstr ""
 
 msgid "recording {display} to {output} ({seconds}s)"
+msgstr ""
+
+msgid "This run's video is in {path}."
 msgstr ""
 
 msgid "the sound track is silent: the app made no sound that reached demoreel."

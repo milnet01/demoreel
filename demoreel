@@ -6369,7 +6369,8 @@ def probe(path, where):
         out = run_on_file_capped(
             ["ffprobe", "-v", "error", "-select_streams", "v:0",
              "-show_entries",
-             "stream=width,height,avg_frame_rate,r_frame_rate,time_base,start_time,nb_frames,"
+             "stream=width,height,sample_aspect_ratio,pix_fmt,"
+             "avg_frame_rate,r_frame_rate,time_base,start_time,nb_frames,"
              "duration:stream_tags=DURATION:stream_side_data=rotation:"
              "format=duration,format_name,start_time",
              "-of", "json", *probe_input(path)], CALL_TIMEOUT, path)
@@ -6384,15 +6385,22 @@ def probe(path, where):
         rate = float(num) / float(den) if float(den or 0) else 0.0
         starts = [float(part.get("start_time", "nan")) for part in (stream, info["format"])]
         # A stream with no size is one a crafted file can claim, and sizes divide.
-        if int(stream["width"]) <= 0 or int(stream["height"]) <= 0:
+        width, height = int(stream["width"]), int(stream["height"])
+        if width <= 0 or height <= 0:
             raise ValueError
         whole = float(info["format"].get("duration") or 0)
         # ffmpeg turns a phone's clip upright as it reads it, so its size is the
         # turned one everywhere here.
         turned = any(round(float(side.get("rotation", 0))) % 180 == 90
                      for side in stream.get("side_data_list", ()))
-        wide, high = (("height", "width") if turned else ("width", "height"))
-        return {"width": int(stream[wide]), "height": int(stream[high]),
+        decoded = (height, width) if turned else (width, height)
+        sar = stream.get("sample_aspect_ratio", "")
+        if re.fullmatch(r"[1-9]\d*:[1-9]\d*", sar):
+            # Even, as a film's size must be: a DVD's 720x480 at 32:27 comes to 853.3.
+            width = max(2, 2 * round(width * fractions.Fraction(sar.replace(":", "/")) / 2))
+        wide, high = (height, width) if turned else (width, height)
+        return {"width": wide, "height": high, "decoded_size": decoded,
+                "pix_fmt": stream.get("pix_fmt", ""),
                 "rate": rate,
                 "steady": rate > 0 and is_steady(stream, starts, info["format"]),
                 # When the file starts, and how far into it its picture does.
@@ -6408,6 +6416,18 @@ def probe(path, where):
         die(tr("{where}: {path} is not a video or picture ffmpeg can read.",
                where=where, path=path) + (f"\n  {said}" if said else ""))
     return None  # unreachable; die() exits
+
+
+def display_crop(info, region, exact=True):
+    """Crop in decoded pixels so the following scale can size the picture once."""
+    x, y, w, h = region
+    raw_w, raw_h = info["decoded_size"]
+    width, height = info["width"], info["height"]
+    left = min(raw_w - 1, round(x * raw_w / width))
+    top = min(raw_h - 1, round(y * raw_h / height))
+    across = max(1, round((x + w) * raw_w / width) - left)
+    down = max(1, round((y + h) * raw_h / height) - top)
+    return f"crop={across}:{down}:{left}:{top}" + (":exact=1" if exact else "")
 
 
 # How far before a frame's own time a read starts, to be sure of being given it.
@@ -6489,14 +6509,17 @@ def picture_frames(scene, where):
     except (subprocess.TimeoutExpired, ValueError):
         die(tr("{where}: could not count the frames of {path}.", where=where,
                path=scene.path))
-    if frames * scene.info["width"] * scene.info["height"] * 4 > PICTURE_BYTES:
+    width, height = scene.info["decoded_size"]
+    # loop holds the decoded picture before format=rgba makes it 8-bit.
+    bytes_per_pixel = {"rgb48be": 6, "rgba64be": 8}.get(scene.info["pix_fmt"], 4)
+    if frames * width * height * bytes_per_pixel > PICTURE_BYTES:
         die(trn("{where}: {path} is too big an animation to hold in memory "
                 "and play again and again ({count} frame of {size}).\n  Turn it "
                 "into a video and use it as a clip instead.",
                 "{where}: {path} is too big an animation to hold in memory "
                 "and play again and again ({count} frames of {size}).\n  Turn it "
                 "into a video and use it as a clip instead.", frames, where=where,
-                path=scene.path, size=f"{scene.info['width']}x{scene.info['height']}"))
+                path=scene.path, size=f"{width}x{height}"))
     return max(1, frames)
 
 
@@ -6723,7 +6746,8 @@ def text_size(textfile, fontsize, font=None, border=0, room=0):
                                  path=textfile.parent.parent), check_tests_it=True)
     strip = min(max(fontsize * 80, room * 2), TEXT_STRIP_MOST)
     while True:
-        wide, tall = _drawn_size(textfile, fontsize, font, border, strip)
+        left, right, top, bottom = _drawn_box(textfile, fontsize, font, border, strip)
+        wide, tall = right - left + 1, bottom - top + 1
         # A box that reaches the strip's edge was cut off there: measured so,
         # a line twice as wide as the strip suggested a size twice too large
         # (DEMO-0297). ffmpeg draws no wider than 16384. A box cut off reads as
@@ -6737,10 +6761,12 @@ def text_size(textfile, fontsize, font=None, border=0, room=0):
 TEXT_STRIP_MOST = 16384
 
 
-def _drawn_size(textfile, fontsize, font, border, strip):
-    """text_size's one measurement, on a strip `strip` pixels wide, under
-    memory_cap: the text, its size and its font are the caller's (DEMO-0375)."""
+def _drawn_box(textfile, fontsize, font, border, strip, centered=False):
+    """The ink's left, right, top and bottom on a strip `strip` pixels wide.
+    A placed text is measured centred so its bearings and outline are measured
+    on each side of the point it is drawn about."""
     cap = memory_cap()
+    x = f"{strip // 2}-text_w/2" if centered else border
     try:
         drawn, stopped = run_capped(
             ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "info",
@@ -6749,7 +6775,7 @@ def _drawn_size(textfile, fontsize, font, border, strip):
              "-vf", f"drawtext=textfile='{textfile}':expansion=none:"
                     f"{font or text_font()}:fontsize={fontsize}:"
                     f"fontcolor=white:borderw={border}:bordercolor=white:"
-                    f"x={border}:y={border},bbox",
+                    f"x={x}:y={border},bbox",
              "-frames:v", "1", "-f", "null", "-"], CALL_TIMEOUT, cap)
     except subprocess.TimeoutExpired:
         raise TextUnavailable(tr("drawing a line of text took over {seconds}s.",
@@ -6762,8 +6788,8 @@ def _drawn_size(textfile, fontsize, font, border, strip):
         raise TextUnavailable(tr("this machine cannot draw text on a video: ffmpeg "
                                  "needs its drawtext filter and a font.")
                               + "\n  " + last_said(drawn.stderr, lines=2), check_tests_it=True)
-    boxes = re.findall(r" w:(\d+) h:(\d+) ", drawn.stderr)
-    return (int(boxes[-1][0]), int(boxes[-1][1])) if boxes else (0, 0)
+    boxes = re.findall(r" x1:(\d+) x2:(\d+) y1:(\d+) y2:(\d+) ", drawn.stderr)
+    return tuple(map(int, boxes[-1])) if boxes else (0, -1, 0, -1)
 
 
 def advance_width(words, textfile, fontsize, font, border, room):
@@ -7072,8 +7098,19 @@ def check_texts(scene, length, width, height, workdir):
             share = text["y"]
             text["cx"] = round(text["x"] / 100 * width)
             text["y"] = round(share / 100 * height) - fontsize // 2
-            if text["cx"] - wide / 2 < 0 or text["cx"] + wide / 2 > width \
-                    or text["y"] < 0 or text["y"] + max(tall, fontsize) > height:
+            left, right = text["cx"] - wide / 2, text["cx"] + wide / 2
+            if border:
+                strip = min(max(fontsize * 80, width * 2), TEXT_STRIP_MOST)
+                try:
+                    ink_left, ink_right, _, _ = _drawn_box(textfile, fontsize, font, border,
+                                                           strip, centered=True)
+                except TextUnavailable as exc:
+                    die_text_unavailable(exc)
+                offset = text["cx"] - strip // 2
+                left = min(left, ink_left + offset)
+                right = max(right, ink_right + offset + 1)
+            if left < 0 or right > width or text["y"] < border \
+                    or text["y"] + max(tall, fontsize + border) > height:
                 die(tr("{where}: the text {words} at x {x} y {y} reaches past the "
                        "frame's edge. Move it in, or give it a smaller size.",
                        where=where, words=repr(words), x=f"{text['x']:g}",
@@ -7331,6 +7368,13 @@ def check_scene(scene, width, height, rate, workdir):
     zoom and slices by their own checks.
     """
     where = scene.where
+    # A zero duration makes ffmpeg use its default fade length.
+    if not round(scene.fade_in, 4):
+        scene.fade_in = 0.0
+    if not round(scene.fade_out, 4):
+        scene.fade_out = 0.0
+    if not round(scene.fade_length, 4):
+        scene.fade_at = []
     if scene.kind == "card":
         if scene.seconds <= 0:
             die(tr("{where}: a card needs a length above zero.", where=where))
@@ -7646,28 +7690,40 @@ def volume_measured(said):
     return tuple(float(value[1]) if value else None for value in found)
 
 
-# volumedetect's reading of nothing at all (measured): it never says -inf.
+# Keep the silence cutoff used when the music was measured at 16-bit precision.
 SILENCE_DB = -91.0
 
 
 def music_loudness(music):
-    """(mean, peak) of the music in dB, measured as the film will hear it:
-    made stereo first, since a mono file reads 3 dB quieter once it is."""
+    """(mean, peak) of the music in dB, measured in stereo float as the film
+    will hear it. volumedetect would clip samples to 16-bit before measuring."""
     try:
         done = run_on_file_capped(
             ["ffmpeg", "-nostdin", "-hide_banner", *media_input(music.path), "-map",
-             "0:a:0", "-af", f"{SOUND_FORMAT},volumedetect", "-f", "null", "-"],
+             "0:a:0", "-af", f"{SOUND_FORMAT},astats=measure_perchannel=none:"
+             "measure_overall=Peak_level+RMS_level+Number_of_samples", "-f", "null", "-"],
             60 + music.length / 5, music.path)
     except subprocess.TimeoutExpired:
         die(tr("{where}: measuring the sound of {path} took too long, so it was "
                "stopped.", where=music.where, path=music.path))
-    mean, peak = volume_measured(done.stderr)
-    if done.returncode or mean is None or peak is None:
+    prefix = r"^\[Parsed_astats_\d+ @ 0x[0-9a-f]+\] "
+    # The filter closes after anything a file's name or tags can put in the log.
+    summaries = list(re.finditer(rf"({prefix})Overall$", done.stderr, re.MULTILINE))
+    stats = None
+    if summaries:
+        summary = summaries[-1]
+        label = re.escape(summary[1])
+        level = r"(-?\d+(?:\.\d+)?|-inf)"
+        stats = re.match(rf"\n{label}Peak level dB: {level}\n"
+                         rf"{label}RMS level dB: {level}\n"
+                         rf"{label}Number of samples: (\d+(?:\.0+)?)(?=\n|$)",
+                         done.stderr[summary.end():])
+    if done.returncode or not stats or not float(stats[3]):
         said = last_said(done.stderr, lines=1)
         die(tr("{where}: ffmpeg could not measure the sound of {path}.",
                where=music.where, path=music.path)
             + (f"\n  {said}" if said and done.returncode else ""))
-    return mean, peak
+    return float(stats[2]), float(stats[1])
 
 
 def music_loop_most():
@@ -7779,9 +7835,9 @@ def music_graph(music, input_number, total):
     if terms:
         chain.append(f"volume=eval=frame:volume='pow(10,({'+'.join(terms)})/20)'")
     fade_in, fade_out = music.fades
-    if fade_in:
+    if round(fade_in, 4):
         chain.append(f"afade=t=in:st=0:d={fade_in:.4f}")
-    if fade_out:
+    if round(fade_out, 4):
         chain.append(f"afade=t=out:st={total - fade_out:.4f}:d={fade_out:.4f}")
     return f"[{input_number}:a:0]{','.join(chain)}[m]"
 
@@ -7960,11 +8016,16 @@ def scene_graph(scene, length, number, first_input, width, height, rate, skip=0)
     # filled the memory.
     inputs += media_input(scene.path)
     top, room_w, room_h = picture_room(scene, width, height)
+    wide, high = scene.info["width"], scene.info["height"]
+    scale = (f"scale=w='min({room_w},iw)':h='min({room_h},ih)':"
+             "force_original_aspect_ratio=decrease")
+    if (wide, high) != scene.info["decoded_size"]:
+        fit = min(1, room_w / wide, room_h / high)
+        scale = f"scale={max(1, round(wide * fit))}:{max(1, round(high * fit))},setsar=1"
     return inputs, [
         # Fitted into the room left for it, keeping its shape, never enlarged.
         f"[{first_input + 1}:v]loop=loop=-1:size={scene.frames}:start=0,"
-        f"scale=w='min({room_w},iw)':h='min({room_h},ih)':"
-        f"force_original_aspect_ratio=decrease,format=rgba{reveal_filters(scene)}"
+        f"{scale},format=rgba{reveal_filters(scene, fps)}"
         f"[p{number}]",
         f"[{first_input}:v][p{number}]overlay=x='(W-w)/2':"
         f"y='{top}+({room_h}-h)/2':format=auto,{shape}{tail}{out}"]
@@ -8052,8 +8113,11 @@ def split_graph(scene, number, first_input, width, height, rate, ending):
         # spaces its frames by the file's own rate, not by `tb`.
         repeat_last = (f",tpad=stop_mode=clone:stop={part.extra_frames},setpts=N"
                        if part.extra_frames else "")
+        crop = display_crop(part.info, (crop_x, 0, crop_w, part.info["height"]),
+                            exact=part.info["decoded_size"] !=
+                            (part.info["width"], part.info["height"]))
         chains.append(f"[{first_input + i}:v]settb={tb},setpts=N,"
-                      f"crop={crop_w}:{part.info['height']}:{crop_x}:0,"
+                      f"{crop},"
                       f"scale={scene.slice_w}:{height},setsar=1,format=yuv420p{label},"
                       f"tpad=stop_mode=clone:stop=1{repeat_last}[s{number}_{i}]")
     row = "".join(f"[s{number}_{i}]" for i in range(len(scene.slices)))
@@ -8326,6 +8390,8 @@ def ring_graph(scene, number, head, rate):
     if not scene.rings:
         return [], head
     fps, tall = rate_text(rate), scene.info["height"]
+    raw_w, raw_h = scene.info["decoded_size"]
+    x_scale, y_scale = raw_w / scene.info["width"], raw_h / tall
     big, line, edge = RING_TO * tall, RING_LINE * tall, RING_EDGE * tall
     side = 2 * math.ceil((big + edge) / 2) + 4
     off = f"abs(hypot(X-{side / 2},Y-{side / 2})-{big / 2:.3f})"
@@ -8344,10 +8410,11 @@ def ring_graph(scene, number, head, rate):
             f"geq={colour}:a='255*{cover}',loop=loop=-1:size=1,"
             f"trim=end_frame={max(1, round(RING_SECONDS * rate))},"
             f"fade=t=out:st=0:d={RING_SECONDS}:alpha=1,"
-            f"scale=w='max(1,round(iw*{k}))':h='max(1,round(ih*{k}))':eval=frame,"
+            f"scale=w='max(1,round(iw*{x_scale:.9g}*{k}))':"
+            f"h='max(1,round(ih*{y_scale:.9g}*{k}))':eval=frame,"
             f"setpts=PTS+{ring['begin']:.6f}/TB[g{number}_{i}]"]
-        pending_chain = (f"[k{number}_{i}][g{number}_{i}]overlay=x='{ring['x']:g}-w/2':"
-                         f"y='{ring['y']:g}-h/2':eval=frame:eof_action=pass"
+        pending_chain = (f"[k{number}_{i}][g{number}_{i}]overlay=x='{ring['x'] * x_scale:g}-w/2':"
+                         f"y='{ring['y'] * y_scale:g}-h/2':eval=frame:eof_action=pass"
                          f"[k{number}_{i + 1}]")
     chains.append(pending_chain)
     return chains, f"[k{number}_{len(scene.rings)}]tpad=stop_mode=clone:stop=1"
@@ -8380,7 +8447,7 @@ def zoom_filters(scene, w, h, rate, skip=0):
 REVEAL_FROM = 0.82
 
 
-def reveal_filters(scene):
+def reveal_filters(scene, fps):
     """A card picture's reveal: it fades in and grows to its full size over
     `reveal` seconds, slowing as it arrives (a cubic ease-out). Sizes stay
     even, and a reveal longer than its card is cut off with the card.
@@ -8392,7 +8459,7 @@ def reveal_filters(scene):
         return ""
     done = f"clip(t/{scene.reveal:.6f},0,1)"
     grow = f"({REVEAL_FROM}+{1 - REVEAL_FROM:.2f}*(1-pow(1-{done},3)))"
-    return (f",fade=t=in:st=0:d={scene.reveal:.6f}:alpha=1,"
+    return (f",fps={fps}:start_time=0:round=up,fade=t=in:st=0:d={scene.reveal:.6f}:alpha=1,"
             f"scale=w='max(2,trunc(iw*{grow}/2)*2)':"
             f"h='max(2,trunc(ih*{grow}/2)*2)':eval=frame")
 
@@ -8977,7 +9044,7 @@ def cmd_motion(a):
     # colour samples straddle any boundary a fixture could put there. A crop
     # off the 8x8 grid keeps NEW_FRAME's calibration: a 9-in-90 pattern scored
     # 9 at x of 0, 3, 5 and 8. Both measured 2026-10-16.
-    crop = "crop={2}:{3}:{0}:{1}:exact=1,".format(*region) if region else ""
+    crop = display_crop(info, region) + "," if region else ""
     # Each frame is printed to stdout twice over, one each side of the test: "e"
     # for every frame, "n" for a new one. A frame's own metadata, which a picture's
     # text chunk fills, is deleted first, so stdout holds nothing a file wrote. On
@@ -9100,7 +9167,10 @@ def cmd_poster(a):
     check_time(a, info)
     part = new_part(output)
     try:
-        grab_frame(a.input, a.time, info, part)
+        width, height = info["width"], info["height"]
+        look = (f"scale={width}:{height},setsar=1"
+                if (width, height) != info["decoded_size"] else None)
+        grab_frame(a.input, a.time, info, part, look)
         output = move_into_place(part, output)
     finally:
         hold_signals()
@@ -9148,9 +9218,13 @@ def cmd_thumbnail(a):
     check_time(a, info)
     width, height = info["width"], info["height"]
     if width * 9 > height * 16:
-        crop = f"crop={round(height * 16 / 9)}:{height}"
+        across, down = round(height * 16 / 9), height
     else:
-        crop = f"crop={width}:{round(width * 9 / 16)}"
+        across, down = width, round(width * 9 / 16)
+    if (width, height) == info["decoded_size"]:
+        crop = f"crop={across}:{down}"
+    else:
+        crop = display_crop(info, ((width - across) // 2, (height - down) // 2, across, down))
     look = [crop, f"scale={THUMB_WIDTH}:{THUMB_HEIGHT}", "setsar=1"]
     with picture_in_work(output, "thumbnail-") as (part, workdir):
         if a.text is not None:
@@ -9216,10 +9290,10 @@ def sheet_times(a, info):
             die(tr("{option} takes a number of seconds, not {value}.",
                    option="--every", value=f"{a.every:g}"))
         frame, step = frame_on_screen(whole, info)
-        count = math.floor(frame * step / a.every + 1e-9) + 1
         # One past the most a sheet holds is enough for cmd_sheet to refuse it,
-        # and a tiny --every would otherwise make a list without limit.
-        return [i * a.every for i in range(min(count, SHEET_FRAMES + 1))]
+        # and a tiny --every can make the quotient infinite.
+        count = math.floor(min(frame * step / a.every + 1e-9, SHEET_FRAMES)) + 1
+        return [i * a.every for i in range(count)]
     times = []
     for word in a.at.split(","):
         moment = finite_number(word)
@@ -9296,7 +9370,7 @@ def cmd_sheet(a):
     rows = math.ceil(len(times) / columns)
     font = text_font()
     # exact=1 as in motion: an odd corner stays where it was asked for.
-    crop = "crop={2}:{3}:{0}:{1}:exact=1,".format(*region) if region else ""
+    crop = display_crop(info, region) + "," if region else ""
     with picture_in_work(output, "sheet-") as (part, workdir):
         # Asked first, as a film's texts are: a machine that cannot draw text
         # is said so, not left to a failed frame (DEMO-0408).
@@ -9310,7 +9384,7 @@ def cmd_sheet(a):
         # ffmpeg reads small pictures one at a time: given a hundred full
         # frames as a hundred inputs, it failed under a 6 GB address-space
         # cap (measured 2026-10-16, 1920x1080).
-        look = f"{crop}scale={tile}:{tall},pad={tile}:{tall + band}:0:0:black"
+        look = f"{crop}scale={tile}:{tall},setsar=1,pad={tile}:{tall + band}:0:0:black"
         stills, labels = sheet_stills(a.input, times, info,
                                       f"drawtext={font}:fontsize={size}:fontcolor=white:"
                                       f"x=(w-text_w)/2:y={tall}+({band}-text_h)/2")

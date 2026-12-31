@@ -131,7 +131,9 @@ stop agreeing.
   starts as a filter's does (measured). So `motion` reads `metadata=print` on
   stdout, after `metadata=delete`, at `-loglevel error`, and `volume_measured`
   takes only what follows the last `n_samples`, which the filter prints as it
-  closes. Do not go back to reading `showinfo`, or a first match.
+  closes. Music loudness uses the last `astats` summary at close, so float
+  peaks above full scale survive measurement. Do not go back to reading
+  `showinfo`, or a first match.
 - **A run of a file someone else made goes through `run_capped`.** It reads both
   pipes as they fill and keeps the last `OUTPUT_KEPT` bytes of each, and
   `run_on_file_capped` adds `memory_cap`. ffmpeg's log reached 300 MB in Python's
