@@ -17259,6 +17259,9 @@ finishing_checks
 step "one gate step runs by title and leaves nothing running"
 step_tmp="$tmp/by-title"
 mkdir "$step_tmp"
+# The first use of podman in a session, as on GitHub, leaves its own helper
+# running with that caller's environment, so it is not left to the run below.
+! command -v podman >/dev/null || podman ps >/dev/null 2>&1 || true
 rc=0; out=$(TMPDIR="$step_tmp" "$gate_self" --step "stop refuses a state file" 2>"$tmp/mode.err") || rc=$?
 if [ "$rc" != 0 ] || [ "$(grep '^===' <<<"$out")" != $'=== stop refuses a state file whose process is not ours ===\n=== all checks passed ===' ] \
         || ! grep -qF 'stop left the unrelated process alone' <<<"$out"; then
@@ -17267,7 +17270,7 @@ if [ "$rc" != 0 ] || [ "$(grep '^===' <<<"$out")" != $'=== stop refuses a state 
 fi
 for p in $(pgrep -u "$(id -u)"); do
     if grep -qzxF "TMPDIR=$step_tmp" "/proc/$p/environ" 2>/dev/null; then
-        echo "FAIL: --step left process $p running" >&2; exit 1
+        echo "FAIL: --step left process $p running: $(tr '\0' ' ' <"/proc/$p/cmdline")" >&2; exit 1
     fi
 done
 [ -z "$(ls -A "$step_tmp")" ] || { echo "FAIL: --step left files in $step_tmp" >&2; exit 1; }
