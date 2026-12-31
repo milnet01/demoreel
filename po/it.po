@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: it\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed 5fb47a61d7b4e343\n"
+"X-Demoreel-Review: reviewed 2af2ee231044dcb2\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: il testo {words} è sullo schermo con {first} nello stesso punto, e uno ha la fascia e l'altro no. I testi impilati insieme hanno tutti la fascia o nessuno."
@@ -1805,9 +1805,6 @@ msgstr "Continua via email"
 msgid "By email: a new message opens in your mail program, where you can read it again and send it. demoreel's author sees your email address."
 msgstr "Via email: si apre un nuovo messaggio nel programma di posta, dove si può rileggere e inviare. L'autore di demoreel vede l'indirizzo email."
 
-msgid "On GitHub: a new issue opens in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
-msgstr "Su GitHub: si apre una nuova segnalazione nel browser web, dove si può rileggere e inviare. Serve un account GitHub, e tutti possono vedere la segnalazione e il nome utente."
-
 msgid "This is too long to hand over. Shorten it to continue."
 msgstr "È troppo lungo per passarlo. Accorciarlo per continuare."
 
@@ -1837,3 +1834,22 @@ msgstr "ffmpeg non può scrivere questa registrazione in {name}. Provare un nome
 
 msgid "This run's video is in {path}."
 msgstr "Il video di questa esecuzione si trova in {path}."
+
+msgid ""
+"could not read the picture's duration to put its sound in step.\n"
+"  What was recorded is kept in {part}."
+msgstr ""
+"impossibile leggere la durata dell'immagine per sincronizzare il suono con essa.\n"
+"  Ciò che è stato registrato è conservato in {part}."
+
+msgid "On GitHub: a new issue opens in your web browser. Opening the page gives GitHub the text. You can read it again and send it there. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "Su GitHub: si apre una nuova segnalazione nel browser web. Aprendo la pagina, GitHub riceve già il testo. Lì si può rileggere e inviare. Serve un account GitHub, e tutti possono vedere la segnalazione e il nome utente."
+
+msgid "{where}: could not read {path}: {reason}."
+msgstr "{where}: impossibile leggere {path}: {reason}."
+
+msgid "{where}: the text {words} does not fit: its band is too tall for the frame. Give it a smaller size."
+msgstr "{where}: il testo {words} non ci sta: la sua fascia è troppo alta per il fotogramma. Dargli una dimensione minore."
+
+msgid "{where}: the card is too narrow for its picture. Give the film a wider size."
+msgstr "{where}: il cartello è troppo stretto per la sua immagine. Dare al film una larghezza maggiore."

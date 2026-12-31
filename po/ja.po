@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ja\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed 9d1ac698e3b53c23\n"
+"X-Demoreel-Review: reviewed cbd6d203f511d796\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: テキスト {words} は {first} と同時に同じ位置に表示されますが、一方には帯があり、もう一方にはありません。重ねて並べるテキストは、すべて帯ありか、すべて帯なしのどちらかでなければなりません。"
@@ -1799,9 +1799,6 @@ msgstr "メールで続ける"
 msgid "By email: a new message opens in your mail program, where you can read it again and send it. demoreel's author sees your email address."
 msgstr "メール: メールソフトで新しいメッセージが開き、もう一度読んでから送信できます。demoreel の作者にはメールアドレスが見えます。"
 
-msgid "On GitHub: a new issue opens in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
-msgstr "GitHub: ウェブブラウザーで新しい報告が開き、もう一度読んでから送信できます。GitHub のアカウントが必要で、報告とユーザー名は誰でも見られます。"
-
 msgid "This is too long to hand over. Shorten it to continue."
 msgstr "長すぎて渡せません。続けるには短くしてください。"
 
@@ -1831,3 +1828,22 @@ msgstr "ffmpeg はこの録画を {name} に書き込めません。.mp4 で終�
 
 msgid "This run's video is in {path}."
 msgstr "この実行の動画は {path} にあります。"
+
+msgid ""
+"could not read the picture's duration to put its sound in step.\n"
+"  What was recorded is kept in {part}."
+msgstr ""
+"音声を映像に合わせるために必要な映像の長さを読み取れませんでした。\n"
+"  録画された内容は {part} に残してあります。"
+
+msgid "On GitHub: a new issue opens in your web browser. Opening the page gives GitHub the text. You can read it again and send it there. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "GitHub: ウェブブラウザーで新しい報告が開きます。ページを開いた時点で、文章は GitHub に渡ります。そこでもう一度読んでから送信できます。GitHub のアカウントが必要で、報告とユーザー名は誰でも見られます。"
+
+msgid "{where}: could not read {path}: {reason}."
+msgstr "{where}: {path} を読み取れませんでした: {reason}。"
+
+msgid "{where}: the text {words} does not fit: its band is too tall for the frame. Give it a smaller size."
+msgstr "{where}: テキスト {words} が収まりません。帯が高すぎてフレームに入りません。サイズを小さくしてください。"
+
+msgid "{where}: the card is too narrow for its picture. Give the film a wider size."
+msgstr "{where}: カードの幅が狭すぎて、画像が入りません。映像の幅を広げてください。"

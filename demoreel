@@ -61,9 +61,8 @@ BLANK_THRESHOLD = 0.999
 CALL_TIMEOUT = 10
 TYPE_DELAY_MS = 60
 TYPE_SECONDS_PER_CHAR = 2 * TYPE_DELAY_MS / 1000
-# The final copy of a --gpu or --audio take reads and writes the whole file,
-# so its bound grows by a second for each this many bytes: a slow USB disk's
-# pace, well under any internal disk's (DEMO-0393).
+TYPE_CHUNK = 4  # a stop can wait for these keys, about a quarter second
+# The speed of a slow disk, for each pass that writes the final copy.
 SLOWEST_COPY = 5_000_000
 
 # Both backends need this. Unset, wl_display_connect() falls back to the
@@ -118,6 +117,18 @@ class StopRequest:
         select.select([self._read], [], [], timeout)
         return self._requested
 
+
+# Fill missing standard descriptors in order before the stop pipe can take them.
+if __name__ == "__main__":
+    if sys.stdin is None:
+        sys.stdin = open(os.devnull)  # noqa: SIM115 - lives to exit
+        os.set_inheritable(sys.stdin.fileno(), True)
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w")  # noqa: SIM115 - lives to exit
+        os.set_inheritable(sys.stdout.fileno(), True)
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w")  # noqa: SIM115 - lives to exit
+        os.set_inheritable(sys.stderr.fileno(), True)
 
 _stop = StopRequest()
 
@@ -464,7 +475,10 @@ def read_po(text):
 
     for number, raw in enumerate(text.split("\n"), 1):
         line = raw.strip()
-        if not line or line.startswith("#~"):
+        if line.startswith("#~"):
+            flags.clear()
+            continue
+        if not line:
             continue
         if line.startswith("#,"):
             flags |= {flag.strip() for flag in line[2:].split(",")}
@@ -668,15 +682,17 @@ def use_languages(codes):
     if not codes or not here or not (_is_utf8(sys.stdout) and _is_utf8(sys.stderr)):
         return
     folder = Path(here).resolve().parent / "po"
+    catalogs = []
     for code in codes:
         if not CODE_RE.fullmatch(code):
             continue
         try:
-            _catalogs.append(load_catalog(folder / f"{code}.po", code))
+            catalogs.append(load_catalog(folder / f"{code}.po", code))
         except OSError:
             continue
         except CatalogError as exc:
-            note(f"po/{code}.po could not be read ({exc}), so messages are in English.")
+            note(f"po/{code}.po could not be read ({exc}).")
+    _catalogs.extend(catalogs)
 
 
 def _usable(text, singular, plural, argparse_formats):
@@ -806,9 +822,7 @@ class Parser(argparse.ArgumentParser):
         return text
 
     def error(self, message):
-        # argparse quotes what it was given, and a line break there would forge
-        # a line. What else it holds is for _print_message.
-        super().error(message.replace("\n", "\\x0a"))
+        super().error(as_value(message))
 
     def _print_message(self, message, file=None):
         super()._print_message(UNSAFE_IN_MESSAGE.sub(_escaped, message) if message else message,
@@ -883,6 +897,12 @@ def state_dir():
     return d
 
 
+def wayland_runtime_dir():
+    """A private home for cage's socket even without a session runtime folder."""
+    folder = runtime_dir()
+    return state_dir() if folder == Path("/tmp") else folder
+
+
 def run_dirs():
     """The current state directory and, after login, an earlier run's fallback."""
     current = state_dir()
@@ -916,7 +936,7 @@ def proc_stat(pid, field):
     the whole line. Only fields from 3 on can be asked for.
     """
     try:
-        line = Path(f"/proc/{pid}/stat").read_text()
+        line = Path(f"/proc/{pid}/stat").read_text(errors="replace")
     except OSError:
         return None
     try:
@@ -976,9 +996,9 @@ MOST_NAME = 64
 NAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 # The files run_file names in the state directory, each a run's name and one of
 # these. The gate reads them from here to prove no two names share a file. A run
-# also keeps <name>.tmp (write_state), <name>.Xauthority (start_xvfb and
-# start_gpu_display) and <name>.bus.log (start_bus_daemon) there.
-RUN_FILES = (".json", ".lock", ".ffmpeg.log", ".display.log")
+# also keeps <name>.tmp (write_state) and <name>.Xauthority (start_xvfb and
+# start_gpu_display) there.
+RUN_FILES = (".json", ".lock", ".ffmpeg.log", ".display.log", ".bus.log")
 
 
 def run_file(name, ending):
@@ -1149,7 +1169,7 @@ def write_cookie(auth, display, cookie):
         added = subprocess.run(["xauth", "-f", str(auth), "source", "-"],
                                input=f"add {display} MIT-MAGIC-COOKIE-1 {cookie}\n",
                                capture_output=True, text=True, check=False,
-                               timeout=CALL_TIMEOUT)
+                               timeout=CALL_TIMEOUT, start_new_session=True)
         # None: it worked. Text: it failed and said why. "": it timed out,
         # so there is nothing of its own to quote, but it still failed.
         said = last_said(added.stderr, lines=None) if added.returncode else None
@@ -1252,10 +1272,10 @@ def start_gpu_display(width, height, base, logfile):
 
     read_fd, write_fd = os.pipe()
     os.set_inheritable(write_fd, True)
-    inner = (f'printf "%s\\n" "$WAYLAND_DISPLAY" >&{write_fd} && '
-             f"wlr-randr --output HEADLESS-1 --custom-mode {width}x{height} && "
+    inner = ('printf "%s\\n" "$WAYLAND_DISPLAY" && '
+             f"wlr-randr --output HEADLESS-1 --custom-mode {width}x{height} >&2 && "
              f"exec Xwayland -displayfd {write_fd} -auth {shlex.quote(str(auth))} "
-             f"-geometry {width}x{height} -fullscreen -noreset -nolisten tcp")
+             f"-geometry {width}x{height} -fullscreen -noreset -nolisten tcp >&2")
     with open(logfile, "wb") as log:
         # Its own session, so ending it takes Xwayland with it. The log is a
         # file for the reason start_xvfb gives: a pipe nobody drains blocks.
@@ -1264,8 +1284,8 @@ def start_gpu_display(width, height, base, logfile):
             # From cron or SSH the variable is unset, and wlroots then has
             # nowhere to make its socket. wf-recorder finds it there too.
             env=dict(os.environ, WLR_BACKENDS="headless",
-                     XDG_RUNTIME_DIR=str(runtime_dir())),
-            pass_fds=(write_fd,), stdout=subprocess.DEVNULL, stderr=log,
+                     XDG_RUNTIME_DIR=str(wayland_runtime_dir())),
+            pass_fds=(write_fd,), stdout=write_fd, stderr=log,
             start_new_session=True)
     os.close(write_fd)
 
@@ -1537,6 +1557,14 @@ def step_seconds(text):
     return seconds
 
 
+def step_point(x, y):
+    """A pointer position, or ValueError for a negative coordinate."""
+    point = int(x), int(y)
+    if min(point) < 0:
+        raise ValueError
+    return point
+
+
 def parse_step(spec):
     """Read one -a step into (verb, values), or die saying how to write it.
 
@@ -1589,16 +1617,16 @@ def parse_step(spec):
             if len(args) not in (4, 5):
                 raise IndexError
             seconds = step_seconds(args[4]) if len(args) == 5 else DRAG_SECONDS
-            return verb, {"from": (int(args[0]), int(args[1])),
-                          "to": (int(args[2]), int(args[3])), "seconds": seconds,
+            return verb, {"from": step_point(*args[:2]),
+                          "to": step_point(*args[2:4]), "seconds": seconds,
                           "button": button}
         if verb == "click":
             if len(args) not in (0, 2):
                 raise IndexError
-            at = (str(int(args[0])), str(int(args[1]))) if args else None
+            at = step_point(*args) if args else None
             return verb, {"at": at, "button": button}
         if verb == "move":
-            return verb, {"at": (int(args[0]), int(args[1])),
+            return verb, {"at": step_point(args[0], args[1]),
                           "seconds": step_seconds(args[2]) if len(args) == 3 else 0}
         if verb == "key" and not (args and all(map(is_key, args))):
             raise IndexError
@@ -1622,6 +1650,9 @@ def read_limited(path, limit):
     are more than `limit`. Read whole, /dev/zero took demoreel's memory with it
     (DEMO-0376, DEMO-0476)."""
     if path == "-":
+        # The startup /dev/null stream only reserves a missing descriptor.
+        if sys.__stdin__ is None or sys.stdin is None:
+            raise OSError(errno.EBADF, os.strerror(errno.EBADF))
         data = sys.stdin.buffer.read(limit + 1)
     else:
         with open(expanded(path), "rb") as file:
@@ -1646,7 +1677,8 @@ def read_steps(path):
     except (OSError, UnicodeDecodeError) as exc:
         die(tr("could not read the steps file {path}: {reason}.",
                path=path, reason=getattr(exc, "strerror", None) or exc))
-    return [line for line in text.splitlines()
+    lines = (line.removesuffix("\r") for line in text.split("\n"))
+    return [line for line in lines
             if line.strip() and not line.lstrip().startswith("#")]
 
 
@@ -1875,7 +1907,11 @@ def run_action(spec, env, gpu=False):
         with Modifiers(env, verb, gpu) as modifiers:
             for mask, text in modifiers.typed_runs(v["text"]):
                 with modifiers.held(mask):
-                    act("type", "--delay", str(TYPE_DELAY_MS), "--file", "-", stdin_text=text)
+                    for start in range(0, len(text), TYPE_CHUNK):
+                        if _stop.is_set():
+                            return
+                        act("type", "--delay", str(TYPE_DELAY_MS), "--file", "-",
+                            stdin_text=text[start:start + TYPE_CHUNK])
     elif verb == "key" and gpu:
         with Modifiers(env, verb, gpu) as modifiers:
             for keys in v["keys"]:
@@ -2157,7 +2193,7 @@ def start_wf_recorder(env, wayland, framerate, part, logfile, monitor=None):
     # Python's buffer, where select cannot see them: the start line sat there
     # unread until the deadline and the run failed, one run in three.
     proc = subprocess.Popen(cmd, env=dict(env, WAYLAND_DISPLAY=wayland,
-                                          XDG_RUNTIME_DIR=str(runtime_dir())),
+                                          XDG_RUNTIME_DIR=str(wayland_runtime_dir())),
                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, bufsize=0,
                             start_new_session=True)  # as ffmpeg's, DEMO-0115
@@ -2222,9 +2258,12 @@ def finish_audio_video(part, output, logfile):
     """
     if not has_data(part):
         return
-    starts = input_starts(logfile)
     length = stream_length(part, "v:0")
-    if "x11grab" not in starts or "pulse" not in starts or length is None:
+    if length is None:
+        die(tr("could not read the picture's duration to put its sound in step.\n  "
+               "What was recorded is kept in {part}.", part=part))
+    starts = input_starts(logfile)
+    if "x11grab" not in starts or "pulse" not in starts:
         die(tr("could not put the sound in step with the picture: the recorder's "
                "log does not say when each started.\n  What was recorded is kept "
                "in {part}, and the log is {log}.", part=part, log=logfile))
@@ -2264,7 +2303,8 @@ def finish_part(part, output, logfile, ffmpeg_args):
              *ffmpeg_args, "-movflags", "+faststart", "-y", str(done)],
             # Its own session, or a second Ctrl+C ends it and a good take fails.
             capture_output=True, start_new_session=True,
-            timeout=6 * CALL_TIMEOUT + part.stat().st_size / SLOWEST_COPY)
+            # faststart moves the video data after the first write.
+            timeout=6 * CALL_TIMEOUT + 2 * part.stat().st_size / SLOWEST_COPY)
         failed, said = copy.returncode != 0, copy.stderr
     except subprocess.TimeoutExpired as exc:
         # A hung copy. A traceback here would hide the kept part file.
@@ -2543,40 +2583,55 @@ def end_strays(auth, sound):
     if sound is not None:
         marks.add(f"PULSE_SINK={sound.sink}".encode())
     for _ in range(STRAY_PASSES):
-        held = find_strays(marks)
-        if not held:
+        found = False
+        for held in find_strays(marks):
+            found = True
+            end_held(held)
+        if not found:
             break
-        end_held(held)
 
 
 def find_strays(marks):
-    """Pidfds of live strays, including orphans adopted by this run."""
+    """Batches of pidfds of live strays, including orphans adopted by this run."""
     held = []
     for entry in os.scandir("/proc"):
         if not entry.name.isdigit() or int(entry.name) == os.getpid():
             continue
+        while True:
+            try:
+                fd = hold_stray(entry, marks)
+            except OSError as exc:
+                if exc.errno != errno.EMFILE or not held:
+                    break
+                # Even after opening the pidfd, reading environ needs another fd.
+                yield held
+                held = []
+            else:
+                if fd is not None:
+                    held.append(fd)
+                break
+    if held:
+        yield held
+
+
+def hold_stray(entry, marks):
+    """Hold this process while checking its marks; give back its pidfd if ours."""
+    if entry.stat().st_uid != os.getuid():
+        return None
+    fd = os.pidfd_open(int(entry.name))
+    ours = False
+    try:
         try:
-            if entry.stat().st_uid != os.getuid():
-                continue
-            fd = os.pidfd_open(int(entry.name))
-        except OSError:
-            continue  # gone already
-        try:
-            ours = marks.intersection(Path(entry.path, "environ").read_bytes().split(b"\0"))
+            ours = bool(marks.intersection(Path(entry.path, "environ").read_bytes().split(b"\0")))
         except PermissionError:
             # ssh-agent hides its environment. With the run's direct children
             # waited for, only an adopted orphan can still be our child.
-            try:
+            with contextlib.suppress(OSError):
                 ours = os.waitid(os.P_PIDFD, fd, os.WEXITED | os.WNOHANG | os.WNOWAIT) is None
-            except OSError:
-                ours = False  # not our child, or the kernel cannot tell
-        except OSError:
-            ours = False  # gone
-        if ours:
-            held.append(fd)
-        else:
+        return fd if ours else None
+    finally:
+        if not ours:
             os.close(fd)
-    return held
 
 
 def end_held(held):
@@ -3071,6 +3126,13 @@ def prepare(a, recording):
     app = command[3] if tuple(command[:2]) == STARTED_IN and len(command) > 3 else command[0]
     output = own_path(a.output or timestamped_output(Path(app).name, suffix), "output")
     make_parent(output)
+    try:
+        with contextlib.suppress(FileNotFoundError):
+            output.lstat()  # an overlong name is rejected even when nothing is there
+        with signals_held():
+            new_part(output, suffix="", kind="probe").unlink()
+    except OSError as exc:
+        die(tr("could not write to {path}: {reason}.", path=output, reason=exc.strerror))
 
     applog = own_path(a.app_log, "app log") if a.app_log else None
     if applog:
@@ -3146,11 +3208,16 @@ def timestamped_output(name, suffix):
     another run got there first."""
     stem = re.sub(r"[^A-Za-z0-9._-]", "_", name) or "demo"
     when = time.strftime("%Y%m%d-%H%M%S")
-    output = Path.cwd() / f"{stem}-{when}{suffix}"
+    first = f"{stem}-{when}{suffix}"
+    try:
+        folder = Path.cwd()
+    except OSError as exc:
+        die(tr("could not write to {path}: {reason}.", path=first, reason=exc.strerror))
+    output = folder / first
     taken = 1
     while os.path.lexists(output):
         taken += 1
-        output = Path.cwd() / f"{stem}-{when}-{taken}{suffix}"
+        output = folder / f"{stem}-{when}-{taken}{suffix}"
     made_up_outputs.add(output)
     return output
 
@@ -3390,7 +3457,10 @@ def own_path(raw, what):
         raise ValueError(f"own_path takes 'output' or 'app log', not {what!r}")
     # Joined, not folded: ".." after a link climbs from where the link leads,
     # as the kernel does, so walk_links is the one to take it (DEMO-0398).
-    path = Path.cwd() / expanded(raw)
+    try:
+        path = expanded(raw).absolute()
+    except OSError as exc:
+        die(tr("could not write to {path}: {reason}.", path=raw, reason=exc.strerror))
     refuse_control_characters(path, what)
     # `--app-log >(cmd)` names one of this run's own descriptors. /dev/fd and
     # /proc/self are the system's, but inside a container /proc/self belongs to
@@ -4097,18 +4167,20 @@ def cmd_record(a):
 
     logpath = run_file(a.name, ".ffmpeg.log")
     displaylog = run_file(a.name, ".display.log")
+    buslog = run_file(a.name, ".bus.log")
     # The app's own output goes to our stderr, or to --app-log, but never to
     # our stdout: this command prints the finished path and nothing else, and a
     # caller writing `out=$(demoreel record ...)` must not collect the app's
     # chatter along with it. Worth keeping somewhere when the app says whether
     # what it drew was the real thing — a wrong-but-not-blank recording passes
     # every check this tool can make.
-    appout = open_app_log(applog)
+    appout = sys.stderr
     server = app = recorder = log = auth = sound = part = bus = None
     checks = Checks()
     ran_through = False
     try:
         write_state(statefile, state)
+        appout = open_app_log(applog)
         # Only now: asking ffmpeg took up to 0.2s at load 21, before the run
         # could be stopped, and a stop sent in that time missed it (DEMO-0165).
         with contextlib.suppress(CannotTell):
@@ -4179,7 +4251,7 @@ def cmd_record(a):
             note(tr("the sound track is silent: the app made no sound that reached "
                     "demoreel."))
     summarise(output)
-    for stale in (logpath, displaylog):
+    for stale in (logpath, displaylog, buslog):
         stale.unlink(missing_ok=True)  # only worth keeping when something failed
     # With the path it ended at, which `stop` prints: a made-up name can change.
     # The video is in place by now, so a failure here still ends on its path
@@ -4341,6 +4413,8 @@ def cmd_shot(a):
             try:
                 failed = save_checked_picture(screen, region, part)
                 if not failed:
+                    # Once the picture lands, teardown must still print its path.
+                    hold_signals()
                     output = move_into_place(part, output)
             finally:
                 part.unlink(missing_ok=True)
@@ -4653,6 +4727,7 @@ WINDOW_STDERR_KEPT = 1024 * 1024
 WINDOW_SIZES = ("1280x720", "1280x800", "1920x1080")
 # How long the window waits before running a Stop again that came too early.
 WINDOW_STOP_RETRY_MS = 200
+WINDOW_SIGNAL_POLL_MS = 100
 # How long typing pauses before a screen reader is told what it came to.
 WINDOW_DESCRIBE_MS = 700
 # How long a look at the folder takes before the window says it is waiting for
@@ -4838,9 +4913,12 @@ def window_error_for_report(error):
     """An error as a report shows it: its last part where it is long, so that it
     leaves room in the link; each line harmless and visible, as a terminal's is;
     and the home folder, often a person's name, as ~."""
+    error = error.replace(FIRST_STRONG_ISOLATE, "").replace(POP_DIRECTIONAL_ISOLATE, "")
     home = os.path.expanduser("~").rstrip("/")
     if home:
-        error = re.sub(re.escape(home) + r"""(?=[/\s"',:;)\]]|\.?(?:\s|$))""", "~", error)
+        folders = {home, os.path.realpath(home).rstrip("/")} - {""}
+        pattern = "|".join(map(re.escape, sorted(folders, key=len, reverse=True)))
+        error = re.sub(rf"""(?:{pattern})(?=[/\s"',:;)\]]|\.?(?:\s|$))""", "~", error)
     cut = len(error) > NEW_ISSUE_MOST
     kept = "\n".join(map(as_value, error[-NEW_ISSUE_MOST:].splitlines()))
     # Measured as an email holds it, whose line breaks are the longer.
@@ -4860,8 +4938,9 @@ def window_issue_link(words, details):
     """The address of a new GitHub issue holding what the person wrote, titled
     by its first line, with the details under it as plain text."""
     body = words.strip()
-    if details.strip():
-        body += f"\n\n~~~~\n{details.strip()}\n~~~~\n"
+    if details := details.strip():
+        fence = "~" * max(4, 1 + max(map(len, re.findall(r"~+", details)), default=0))
+        body += f"\n\n{fence}\n{details}\n{fence}\n"
     return NEW_ISSUE + "?" + urllib.parse.urlencode(
         {"title": window_report_title(words), "body": body},
         quote_via=urllib.parse.quote, errors="replace")
@@ -5228,10 +5307,12 @@ def window_class(QtCore, QtGui, QtWidgets):
             own = window_step_problem(self.step.text()) if self.step.text().strip() else None
             self.describe(self.step, own or "")
             self.describe(self.steps, "" if own else step_problem or "")
-            self.equivalent.setText(shlex.join(
+            equivalent = shlex.join(
                 ["demoreel", "record", *self.options(),
-                 *(word for step in steps for word in ("-a", step)), "--", *argv])
-                if argv else "")
+                 *(word for step in steps for word in ("-a", step)), "--", *argv]) if argv else ""
+            # Qt counts UTF-16 code units, so a character may need two places.
+            self.equivalent.setMaxLength(len(equivalent.encode("utf-16-le", "surrogatepass")) // 2)
+            self.equivalent.setText(equivalent)
             self.copy.setEnabled(bool(argv))
             self.needs_app.setVisible(not argv and not problem)
             self.record.setEnabled(bool(argv) and folder_problem is None and not step_problem
@@ -5382,9 +5463,10 @@ def window_class(QtCore, QtGui, QtWidgets):
                          tr("If no mail program opened, copy your words and send them to {email} "
                             "yourself.", email=REPORT_EMAIL)),
                         (tr("Continue on GitHub"), window_issue_link,
-                         tr("On GitHub: a new issue opens in your web browser, where you can read "
-                            "it again and send it. It needs a GitHub account, and everyone can see "
-                            "the issue and your username."),
+                         tr("On GitHub: a new issue opens in your web browser. Opening the page "
+                            "gives GitHub the text. You can read it again and send it there. "
+                            "It needs a GitHub account, and everyone can see the issue and your "
+                            "username."),
                          tr("If no web browser opened, copy your words and open {address} "
                             "yourself.", address=NEW_ISSUE)))]
 
@@ -5478,7 +5560,7 @@ def window_class(QtCore, QtGui, QtWidgets):
                 return
             self.status.setText(tr("Stopping…"))
             self.stop_child = self.child(["stop", self.run_name])
-            self.stop_child.finished.connect(self.stop_ended)
+            self.stop_child.finished.connect(functools.partial(self.stop_ended, self.run_name))
             self.stop_child.errorOccurred.connect(self.stop_failed)
             self.stop_child.start()
 
@@ -5495,12 +5577,13 @@ def window_class(QtCore, QtGui, QtWidgets):
             # translators: {reason} is the system's own, such as "No such file or directory".
             self.status.setText(tr("The recording could not be stopped: {reason}", reason=why))
 
-        def stop_ended(self, exit_code, exit_status):
+        def stop_ended(self, name, exit_code, exit_status):
             self.stop_child.deleteLater()
             self.stop_child = None
             if (exit_code != 0 or exit_status != QtCore.QProcess.ExitStatus.NormalExit) \
-                    and self.record_child is not None:
-                QtCore.QTimer.singleShot(WINDOW_STOP_RETRY_MS, self.stop_run)
+                    and self.record_child is not None and self.run_name == name:
+                QtCore.QTimer.singleShot(WINDOW_STOP_RETRY_MS,
+                                         lambda: self.run_name == name and self.stop_run())
             elif self.closing:
                 self.close()
 
@@ -5655,10 +5738,8 @@ def cmd_window(a):
     if not hasattr(QtGui, "QAccessibleAnnouncementEvent"):
         die(tr("the window needs PySide6 6.8 or later, for its screen-reader "
                "announcements; this one is {version}.", version=QtCore.qVersion()))
-    # main's handlers run only when Python runs, which Qt's loop rarely lets
-    # happen: left in place, they would make the window deaf to all three.
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(sig, signal.SIG_DFL)
+        signal.signal(sig, _request_stop)
     app = QtWidgets.QApplication(sys.argv[:1])
     # The installed menu entry's name: a Wayland taskbar finds the window's
     # icon through it, and an X11 one takes the icon from the window.
@@ -5677,6 +5758,16 @@ def cmd_window(a):
         window = window_class(QtCore, QtGui, QtWidgets)(window_record_parser(),
                                                          os.path.realpath(__file__))
         window.show()
+        # Qt's loop must enter Python for the signal handler to run.
+        timer = QtCore.QTimer(window)
+
+        def close_on_signal():
+            if _stop.is_set():
+                timer.stop()
+                window.close()
+
+        timer.timeout.connect(close_on_signal)
+        timer.start(WINDOW_SIGNAL_POLL_MS)
         app.exec()
 
 
@@ -6176,11 +6267,15 @@ def parse_script(text):
     move its row of slices. Returns (scenes, music or None).
     """
     scenes, music, above = [], None, None
-    for number, raw in enumerate(text.splitlines(), 1):
+    for number, raw in enumerate(re.split(r"\r\n?|\n", text), 1):
         line = raw.strip()
-        if not line or line.startswith("#"):
+        has_nul = "\0" in line
+        if not has_nul and (not line or line.startswith("#")):
             continue
         where = tr("line {number}", number=number)
+        if has_nul:
+            die(tr("{where} cannot be read: {reason}.", where=where, reason="embedded NUL byte")
+                + f"\n  {as_value(line)}")
         try:
             words = shlex.split(line)
         except ValueError as exc:
@@ -6360,11 +6455,23 @@ def picture_end(stream, picture_at, whole):
     return ends if 0 < ends < whole else whole
 
 
+def require_media_file(path, where):
+    """Refuse a missing or inaccessible media file before probing it."""
+    try:
+        regular = stat.S_ISREG(expanded(path).stat().st_mode)
+    except (FileNotFoundError, NotADirectoryError, ValueError):
+        regular = False
+    except OSError as exc:
+        die(tr("{where}: could not read {path}: {reason}.", where=where,
+               path=path, reason=exc.strerror))
+    if not regular:
+        die(tr("{where}: there is no file {path}", where=where, path=path))
+
+
 def probe(path, where):
     """What ffprobe says of a video or a picture: its size, frame rate, length
     and format. Dies if it cannot be read, naming the scene that asked."""
-    if not expanded(path).is_file():
-        die(tr("{where}: there is no file {path}", where=where, path=path))
+    require_media_file(path, where)
     try:
         out = run_on_file_capped(
             ["ffprobe", "-v", "error", "-select_streams", "v:0",
@@ -6745,8 +6852,9 @@ def text_size(textfile, fontsize, font=None, border=0, room=0):
                                  "XDG_RUNTIME_DIR at a plainer one.",
                                  path=textfile.parent.parent), check_tests_it=True)
     strip = min(max(fontsize * 80, room * 2), TEXT_STRIP_MOST)
+    content = f"textfile='{textfile}'"
     while True:
-        left, right, top, bottom = _drawn_box(textfile, fontsize, font, border, strip)
+        left, right, top, bottom = _drawn_box(content, fontsize, font, border, strip)
         wide, tall = right - left + 1, bottom - top + 1
         # A box that reaches the strip's edge was cut off there: measured so,
         # a line twice as wide as the strip suggested a size twice too large
@@ -6761,7 +6869,7 @@ def text_size(textfile, fontsize, font=None, border=0, room=0):
 TEXT_STRIP_MOST = 16384
 
 
-def _drawn_box(textfile, fontsize, font, border, strip, centered=False):
+def _drawn_box(content, fontsize, font, border, strip, centered=False):
     """The ink's left, right, top and bottom on a strip `strip` pixels wide.
     A placed text is measured centred so its bearings and outline are measured
     on each side of the point it is drawn about."""
@@ -6772,7 +6880,7 @@ def _drawn_box(textfile, fontsize, font, border, strip, centered=False):
             ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "info",
              "-f", "lavfi", "-i",
              f"color=black:s={strip}x{fontsize * 3}:d=1",
-             "-vf", f"drawtext=textfile='{textfile}':expansion=none:"
+             "-vf", f"drawtext={content}:expansion=none:"
                     f"{font or text_font()}:fontsize={fontsize}:"
                     f"fontcolor=white:borderw={border}:bordercolor=white:"
                     f"x={x}:y={border},bbox",
@@ -6850,6 +6958,8 @@ def measured_text(words, where, workdir, fontsize, room, name=None, border=0):
 # do not stop one: a card lasting 1e9 seconds wrote until the disk was full.
 FILM_SECONDS_MOST = 24 * 60 * 60
 FILM_RATE_MOST = 1000
+# Film dimensions go to ffmpeg as signed 32-bit integers.
+FILM_INTEGER_DIGITS = 10
 # The most files the film's sound is made from: the clips that keep theirs, the
 # sound lines and the music, each opened at once by one ffmpeg. Each held about
 # 1.2 MB, and at 1100 an ffmpeg under the usual limit of 1024 open files failed
@@ -7102,8 +7212,8 @@ def check_texts(scene, length, width, height, workdir):
             if border:
                 strip = min(max(fontsize * 80, width * 2), TEXT_STRIP_MOST)
                 try:
-                    ink_left, ink_right, _, _ = _drawn_box(textfile, fontsize, font, border,
-                                                           strip, centered=True)
+                    ink_left, ink_right, _, _ = _drawn_box(f"textfile='{textfile}'", fontsize,
+                                                          font, border, strip, centered=True)
                 except TextUnavailable as exc:
                     die_text_unavailable(exc)
                 offset = text["cx"] - strip // 2
@@ -7159,6 +7269,10 @@ def place_stack(scene, lines, width, height):
         offsets.append(total)
         total += round(line["fontsize"] * CAPTION_BAND) if banded else line["fontsize"]
         if total > height - 2 * margin:
+            if number == 0:
+                die(tr("{where}: the text {words} does not fit: its band is too "
+                       "tall for the frame. Give it a smaller size.",
+                       where=line.get("where", scene.where), words=repr(line["words"])))
             die(tr("{where}: the text {words} does not fit: with the texts "
                    "stacked above it, on screen at the same time, it is taller "
                    "than the frame. Give them a smaller size, or show them at "
@@ -7234,12 +7348,13 @@ def check_slides(scene, length):
     for slide in scene.slides:
         where = slide["where"]
         most = count - scene.show + 1
-        number = int(slide["number"]) if slide["number"].isdecimal() else 0
+        written = slide["number"]
+        number = int(written) if len(written) <= FILM_INTEGER_DIGITS and written.isdecimal() else 0
         if not 1 <= number <= most:
             # translators: slide is an edit-script word and stays in English.
             die(tr("{where}: slide takes the number of a slice that leaves a full set on "
                    "screen: from 1 to {most}, not {value}.", where=where, most=most,
-                   value=repr(slide["number"])))
+                   value=repr(written)))
         if number == first:
             die(tr("{where}: slide {number} moves to the slice already first.",
                    where=where, number=number))
@@ -7272,16 +7387,22 @@ def check_split(scene, length, width, height, workdir):
     frame and every slide stops on a slice's edge."""
     count = len(scene.slices)
     written = str(count) if scene.show is None else scene.show
-    if not written.isdecimal() or not 1 <= int(written) <= count:
+    show = int(written) if len(written) <= FILM_INTEGER_DIGITS and written.isdecimal() else 0
+    if not 1 <= show <= count:
         # translators: show is an edit-script word and stays in English.
         die(tr("{where}: show is how many slices fill the frame, a whole number from "
                "1 to {most}, not {value}.", where=scene.where, most=count,
                value=repr(written)))
-    scene.show = int(written)
+    scene.show = show
     scene.slice_w = 2 * math.ceil(width / scene.show / 2)
     white, dark = split_border(width)
-    room = scene.slice_w - 2 * (white + 2 * dark)
-    for part in scene.slices:
+    margin = white + 2 * dark
+    room = scene.slice_w - 2 * margin
+    check_slides(scene, length)
+    # At rest the rightmost slice loses the extra width of the row.
+    right_edges = {scene.show - 1, *(slide["after"] + scene.show - 1 for slide in scene.slides)}
+    edge_room = scene.slice_w - 2 * max(margin, scene.show * scene.slice_w - width)
+    for i, part in enumerate(scene.slices):
         centre = finite_number(part.centre)
         if centre is None or not 0 <= centre <= 100:
             # translators: centre is an edit-script word and stays in English.
@@ -7293,8 +7414,7 @@ def check_split(scene, length, width, height, workdir):
         crop_x = max(0, min(round(centre / 100 * file_w - crop_w / 2), file_w - crop_w))
         part.crop = crop_w, crop_x // 2 * 2
         if part.label is not None:
-            check_label(part, room, height, workdir)
-    check_slides(scene, length)
+            check_label(part, max(0, edge_room) if i in right_edges else room, height, workdir)
 
 
 def cut_to_frames(scene, step, rate):
@@ -7352,7 +7472,8 @@ def cut_to_frames(scene, step, rate):
         # Cut past its picture's end, where only its sound runs on: its last frame.
         if first * own > part.info["picture_end"] - own / 2:
             seek, _ = pause_seek(part.path, part.info, first * own, own)
-            part.seek = seek or part.seek
+            if seek is not None:
+                part.seek = seek
         part.read = None if last is None else (last + 0.5) * own - part.seek
         shown = max(first, round(part.info["picture_end"] / own))
         part.extra_frames = max(0, round((scene.start + length) / own) - shown)
@@ -7403,8 +7524,8 @@ def check_scene(scene, width, height, rate, workdir):
                    "window, and this clip has no window.", where=where))
         if scene.window is not None and not WINDOW_LOW <= scene.window <= 100:
             refuse_window(where, f"{scene.window:g}")
-        if scene.window is not None:
-            scene.background = scene.background or CARD_BACKGROUND
+        if scene.window is not None and scene.background is None:
+            scene.background = CARD_BACKGROUND
         # A push grows a window. A zoom works on a whole frame too (DEMO-0286 § 4.1).
         if scene.window is None and scene.push:
             # translators: {word} is push, and window an edit-script word;
@@ -7437,9 +7558,9 @@ def check_scene(scene, width, height, rate, workdir):
         length = length / scene.speed + scene.hold
         check_length(where, length)
         check_rings(scene, length)
+        fade_room = max(0.0, scene.fade_length - TIME_SLACK)
         for moment in scene.fade_at:
-            if not (scene.fade_length <= scene_time(scene, moment)
-                    <= length - scene.fade_length):
+            if not fade_room <= scene_time(scene, moment) <= length - fade_room:
                 die(tr("{where}: `fade-at {moment}` needs "
                        "{seconds} seconds of the scene on each "
                        "side, and the scene runs from {start} to {end}.",
@@ -7466,10 +7587,14 @@ def check_scene(scene, width, height, rate, workdir):
         check_split(scene, length, width, height, workdir)
     if scene.zoom is not None:
         check_zoom(scene, length)
-    if scene.kind == "card" and scene.path is not None \
-            and picture_room(scene, width, height)[2] < 2:
-        die(tr("{where}: its texts leave no room for the picture between them. "
-               "Give them a smaller size.", where=where))
+    if scene.kind == "card" and scene.path is not None:
+        _, room_w, room_h = picture_room(scene, width, height)
+        if room_w < 2:
+            die(tr("{where}: the card is too narrow for its picture. Give the film "
+                   "a wider size.", where=where))
+        if room_h < 2:
+            die(tr("{where}: its texts leave no room for the picture between them. "
+                   "Give them a smaller size.", where=where))
     if scene.window is not None:
         scene.box = scene_window_box(scene, width, height)
         # A placed text takes no room, so only stacked ones can be to blame.
@@ -7490,7 +7615,7 @@ def film_shape(scenes, size, rate):
     first = probe(clips[0].path, clips[0].where) if clips else None
     if size:
         match = SIZE_RE.match(size)
-        if not match:
+        if not match or any(len(part) > FILM_INTEGER_DIGITS for part in match.groups()):
             die(tr("--size takes a width and a height in pixels, like 1600x1000, "
                    "not {size}.", size=repr(size)))
         width, height = int(match[1]), int(match[2])
@@ -7517,7 +7642,7 @@ def film_shape(scenes, size, rate):
     return width, height, float(rate_text(rate))
 
 
-def text_filters(scene, width, height):
+def text_filters(scene, width, rate):
     """The filters that draw a scene's texts, each in its own time."""
     if not scene.texts:
         return []
@@ -7530,6 +7655,7 @@ def text_filters(scene, width, height):
         red, green, blue = rgb(scene.background)
         dark = 0.299 * red + 0.587 * green + 0.114 * blue < 140
     filters = []
+    half_frame = 0.5 / rate
     for text in scene.texts:
         begin, finish, size = text["begin"], text["finish"], text["fontsize"]
         colour = ("0x" + text["colour"][1:] if "colour" in text
@@ -7545,7 +7671,8 @@ def text_filters(scene, width, height):
                      f"shadowcolor=0x{text['shadow'][1:]}"]
         fade_in, fade_out = text.get("fade_in", 0), text.get("fade_out", 0)
         slide = text.get("slide_in", 0)
-        when = f"enable='gte(t,{begin:.4f})*lt(t,{finish:.4f})'"
+        # Use the nearest film frame for each edge of the text's window.
+        when = f"enable='gte(t,{begin - half_frame:.6f})*lt(t,{finish - half_frame:.6f})'"
         top = text["y"]
         # A sliding text starts SLIDE_RISE of its size low and rises into
         # place, easing out (a cubic), as it fades in. Its band comes with it:
@@ -7602,8 +7729,9 @@ def fade_filters(scene, length, fade="fade"):
         filters.append(f"{fade}=t=in:st=0:d={scene.fade_in:.4f}")
     for moment in scene.fade_at:
         at, half = scene_time(scene, moment), scene.fade_length
-        filters.append(f"{fade}=t=out:st={at - half:.4f}:d={half:.4f}:"
-                       f"enable='between(t,{at - half:.4f},{at:.4f})'")
+        start = max(0.0, at - half)
+        filters.append(f"{fade}=t=out:st={start:.4f}:d={half:.4f}:"
+                       f"enable='between(t,{start:.4f},{at:.4f})'")
         filters.append(f"{fade}=t=in:st={at:.4f}:d={half:.4f}:"
                        f"enable='gt(t,{at:.4f})*lte(t,{at + half:.4f})'")
     if scene.fade_out:
@@ -7648,8 +7776,7 @@ def sound_info(path, where):
     (DEMO-0191); the file's stands in where the stream gives none, in its
     own tag either. Dies if ffprobe cannot read it, naming the line or option that
     asked."""
-    if not expanded(path).is_file():
-        die(tr("{where}: there is no file {path}", where=where, path=path))
+    require_media_file(path, where)
     try:
         out = run_on_file_capped(
             ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
@@ -7953,7 +8080,7 @@ def scene_graph(scene, length, number, first_input, width, height, rate, skip=0)
             if scene.hold else "")
     shape = (f"fps={fps},scale={width}:{height},setsar=1,format=yuv420p,{hold}"
              f"trim=end_frame={max(1, round(length * rate)) - skip}")
-    tail = ",".join([*text_filters(scene, width, height),
+    tail = ",".join([*text_filters(scene, width, rate),
                      *fade_filters(scene, length)])
     tail = f",{tail}" if tail else ""
     out = f"[v{number}]"
@@ -9374,10 +9501,8 @@ def cmd_sheet(a):
     with picture_in_work(output, "sheet-") as (part, workdir):
         # Asked first, as a film's texts are: a machine that cannot draw text
         # is said so, not left to a failed frame (DEMO-0408).
-        label = workdir / "label.txt"
-        label.write_text(f"{max(times):.3f}", encoding="utf-8")
         try:
-            text_size(label, size, font, room=tile)
+            _drawn_box("text='0.000'", size, font, 0, min(tile, TEXT_STRIP_MOST))
         except TextUnavailable as exc:
             die_text_unavailable(exc)
         # Each frame is cut, scaled and labelled as it is taken, so the last
@@ -9428,16 +9553,24 @@ def finishing_problems():
         why = tr("missing {programs}", programs=", ".join(missing)) + install_hint(missing)
         return why, tr("needs ffmpeg first")
     videos = x264_problem(tr("this ffmpeg has no libx264, which every video uses."))
-    workdir = Path(tempfile.mkdtemp(prefix="check-", dir=state_dir()))
+    state = state_dir()
+    workdir = None
     try:
-        (workdir / "text.txt").write_text("demoreel")
-        wide, _ = text_size(workdir / "text.txt", 40)
+        try:
+            workdir = Path(tempfile.mkdtemp(prefix="check-", dir=state))
+            textfile = workdir / "text.txt"
+            textfile.write_text("demoreel")
+        except OSError as exc:
+            return videos, tr("could not write to {path}: {reason}.",
+                              path=exc.filename or state, reason=exc.strerror)
+        wide, _ = text_size(textfile, 40)
         words = None if wide else tr(
             "ffmpeg drew nothing for a line of text: no font was found.")
     except TextUnavailable as exc:
         words = exc.reason
     finally:
-        shutil.rmtree(workdir, ignore_errors=True)
+        if workdir is not None:
+            shutil.rmtree(workdir, ignore_errors=True)
     return videos, words
 
 
@@ -9842,15 +9975,6 @@ def build_parser():
 
 
 def main():
-    # Started with stdout or stderr closed, Python leaves it None, and the first
-    # event or note would end the run (DEMO-0396). Opening /dev/null also fills
-    # the descriptor, which the next file opened would otherwise take, and
-    # children write there. stdout first, so with stdin open each takes its
-    # own number.
-    if sys.stdout is None:
-        sys.stdout = open(os.devnull, "w")  # noqa: SIM115 - lives to exit
-    if sys.stderr is None:
-        sys.stderr = open(os.devnull, "w")  # noqa: SIM115 - lives to exit
     # The language is chosen before the parser exists: argparse translates its
     # group titles as the parser is built (§ 4.6).
     use_languages(chosen_languages(os.environ))

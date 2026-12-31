@@ -529,7 +529,7 @@ All in `ci.sh`, in the `--packages` step, run inside each container of
   recommends check, plus a grep of the `PKGBUILD`.
 - INV-7 — `./ci.sh --version-lockstep` on the host, plus `--version` in
   every container.
-- INV-9 — `--packages --out`, which the `release` job runs. The gate runs the
+- INV-9 — `--packages --out`, which the `build` job runs. The gate runs the
   same `makepkg --verifysource` against a locally made tarball.
 - INV-10 — a `ci.sh` grep of the workflow files, in the full gate.
 - INV-11, INV-12 — by hand, once, when `obs-submit.sh` is first built: each

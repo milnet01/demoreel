@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ar\n"
 "Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
-"X-Demoreel-Review: reviewed e1b163daff981bdc\n"
+"X-Demoreel-Review: reviewed 266635bbd78caa9d\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: النص {words} يظهر مع {first} في المكان نفسه، وأحدهما له شريط والآخر بلا شريط. النصوص المكدّسة معًا لها كلها شريط أو لا شريط لأيٍّ منها."
@@ -1829,9 +1829,6 @@ msgstr "المتابعة بالبريد الإلكتروني"
 msgid "By email: a new message opens in your mail program, where you can read it again and send it. demoreel's author sees your email address."
 msgstr "بالبريد الإلكتروني: تُفتح رسالة جديدة في برنامج البريد، حيث يمكنك قراءتها مرة أخرى وإرسالها. يرى مؤلف demoreel عنوان بريدك الإلكتروني."
 
-msgid "On GitHub: a new issue opens in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
-msgstr "على GitHub: يُفتح بلاغ جديد في متصفح الويب، حيث يمكنك قراءته مرة أخرى وإرساله. يلزم حساب على GitHub، ويمكن للجميع رؤية البلاغ واسم المستخدم الخاص بك."
-
 msgid "This is too long to hand over. Shorten it to continue."
 msgstr "هذا أطول من أن يُمرَّر. اختصره للمتابعة."
 
@@ -1861,3 +1858,22 @@ msgstr "يتعذّر على ffmpeg كتابة هذا التسجيل في {name}.
 
 msgid "This run's video is in {path}."
 msgstr "فيديو هذا التشغيل موجود في {path}."
+
+msgid ""
+"could not read the picture's duration to put its sound in step.\n"
+"  What was recorded is kept in {part}."
+msgstr ""
+"تعذّرت قراءة مدة الصورة لمزامنة الصوت معها.\n"
+"  ما سُجِّل محفوظ في {part}."
+
+msgid "On GitHub: a new issue opens in your web browser. Opening the page gives GitHub the text. You can read it again and send it there. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "على GitHub: يُفتح بلاغ جديد في متصفح الويب. بمجرد فتح الصفحة يصل النص إلى GitHub. يمكنك قراءته مرة أخرى وإرساله هناك. يلزم حساب على GitHub، ويمكن للجميع رؤية البلاغ واسم المستخدم الخاص بك."
+
+msgid "{where}: could not read {path}: {reason}."
+msgstr "{where}: تعذّرت قراءة {path}: {reason}."
+
+msgid "{where}: the text {words} does not fit: its band is too tall for the frame. Give it a smaller size."
+msgstr "{where}: النص {words} لا يتّسع: شريطه أطول من أن يسعه الإطار. صغّر حجمه."
+
+msgid "{where}: the card is too narrow for its picture. Give the film a wider size."
+msgstr "{where}: البطاقة أضيق من أن تتسع لصورتها. اجعل حجم الفيلم أعرض."

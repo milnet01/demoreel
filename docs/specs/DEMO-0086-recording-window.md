@@ -229,10 +229,11 @@ entry is ignored, as it says. Flatpak apps are
 there because Flatpak puts its `exports/share` directories in
 `XDG_DATA_DIRS`. An entry is listed when it is `Type=Application`, not
 `NoDisplay=true`, `Hidden=true` or `Terminal=true`, and its `Exec` parses. A
-terminal program has no window of its own to record. Only a regular file
-is read, so a pipe named `.desktop` cannot hold the list. The first file found
-for a desktop-file id wins, as the spec orders them. A name is looked up in
-the Desktop Entry Specification's order, `lang_COUNTRY@MODIFIER`,
+terminal program has no window of its own to record. The recording list can
+include apps from any desktop, so `OnlyShowIn` and `NotShowIn` do not filter it.
+Only a regular file is read, so a pipe named `.desktop` cannot hold the list.
+The first file found for a desktop-file id wins, as the spec orders them. A
+name is looked up in the Desktop Entry Specification's order, `lang_COUNTRY@MODIFIER`,
 `lang_COUNTRY`, `lang@MODIFIER`, `lang`, and the list is sorted in the
 order of the user's language (`QCollator`), not by code point.
 

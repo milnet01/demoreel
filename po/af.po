@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: af\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed b514141acf9a03cf\n"
+"X-Demoreel-Review: reviewed a360841faf1e28cd\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: die teks {words} is saam met {first} op dieselfde plek op die skerm, en een het 'n band en die ander nie. Tekste wat saam gestapel is, het almal 'n band of geeneen nie."
@@ -1805,9 +1805,6 @@ msgstr "Gaan voort per e-pos"
 msgid "By email: a new message opens in your mail program, where you can read it again and send it. demoreel's author sees your email address."
 msgstr "Per e-pos: 'n nuwe boodskap maak in die e-posprogram oop, waar dit weer gelees en gestuur kan word. Die skrywer van demoreel sien die e-posadres."
 
-msgid "On GitHub: a new issue opens in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
-msgstr "Op GitHub: 'n nuwe verslag maak in die webblaaier oop, waar dit weer gelees en gestuur kan word. 'n GitHub-rekening is nodig, en almal kan die verslag en die gebruikersnaam sien."
-
 msgid "This is too long to hand over. Shorten it to continue."
 msgstr "Dit is te lank om oor te dra. Maak dit korter om voort te gaan."
 
@@ -1837,3 +1834,22 @@ msgstr "ffmpeg kan nie hierdie opname na {name} skryf nie. Probeer 'n naam wat o
 
 msgid "This run's video is in {path}."
 msgstr "Hierdie lopie se video is in {path}."
+
+msgid ""
+"could not read the picture's duration to put its sound in step.\n"
+"  What was recorded is kept in {part}."
+msgstr ""
+"kon nie die beeld se tydsduur lees om die klank gelyk daarmee te sit nie.\n"
+"  Wat opgeneem is, word in {part} gehou."
+
+msgid "On GitHub: a new issue opens in your web browser. Opening the page gives GitHub the text. You can read it again and send it there. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "Op GitHub: 'n nuwe verslag maak in die webblaaier oop. Sodra die bladsy oopmaak, kry GitHub reeds die teks. Dit kan daar weer gelees en gestuur word. 'n GitHub-rekening is nodig, en almal kan die verslag en die gebruikersnaam sien."
+
+msgid "{where}: could not read {path}: {reason}."
+msgstr "{where}: kon nie {path} lees nie: {reason}."
+
+msgid "{where}: the text {words} does not fit: its band is too tall for the frame. Give it a smaller size."
+msgstr "{where}: die teks {words} pas nie: sy band is te hoog vir die raam. Gee dit 'n kleiner grootte."
+
+msgid "{where}: the card is too narrow for its picture. Give the film a wider size."
+msgstr "{where}: die kaart is te smal vir sy prent. Gee die film 'n groter breedte."

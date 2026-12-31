@@ -158,10 +158,10 @@ characters U+202A–U+202E and U+2066–U+2069. demoreel inserts its own isolate
 (§ 4.5); a catalog may not.
 
 **A refused catalog is refused whole.** demoreel runs as if it did not exist
-and writes one English note, once per run:
+and writes one English note for it:
 
 ```
-demoreel: po/de.po could not be read (line 212: unknown escape sequence), so messages are in English.
+demoreel: po/de.po could not be read (line 212: unknown escape sequence).
 ```
 
 The note names the file, the line where there is one, and the kind of error,
@@ -580,9 +580,8 @@ the same template.
 
 - **No catalog for the chosen language** — English, silently. This is the
   common case for every language not shipped.
-- **A catalog is unreadable, hostile or too big** — refused whole, one note,
-  English (INV-10). The note is English so that it reads even when the
-  catalog it names is the broken one.
+- **A catalog is unreadable, hostile or too big** — refused whole, with one
+  English note (INV-10). Messages use the next available catalog or English.
 - **A catalog lacks a message in a shipped tree** — the gate forbids it
   (INV-5); in a tree edited by hand after install, the next catalog or English
   supplies it (INV-4).

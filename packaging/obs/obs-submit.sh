@@ -54,9 +54,10 @@ git -C "$root" rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null \
 # This is the one list of them: the staging below reads copies made from it,
 # so a file left off it is not there to stage. demoreel-rpmlintrc is optional.
 shipped=(packaging/demoreel.spec packaging/debian-control packaging/obs/debian
-         packaging/obs/demoreel.dsc packaging/obs/demoreel-rpmlintrc)
-drift=$(git -C "$root" diff --name-only "$tag" -- "${shipped[@]}"
-        git -C "$root" ls-files --others --exclude-standard -- "${shipped[@]}")
+         packaging/obs/demoreel.dsc)
+rpmlintrc=packaging/obs/demoreel-rpmlintrc
+drift=$(git -C "$root" diff --name-only "$tag" -- "${shipped[@]}" "$rpmlintrc"
+        git -C "$root" ls-files --others --exclude-standard -- "${shipped[@]}" "$rpmlintrc")
 [ -z "$drift" ] || die "these differ from $tag, which OBS would build them as:
 $drift
 Commit them in a release, or run from a checkout of $tag."
@@ -90,10 +91,10 @@ grep -q "^sha256sums=('$sum')$" "$stage/PKGBUILD" \
 # What says they are release.yml's, from the signed commit, is the tag's
 # signature and each file's build record.
 "$root/ci.sh" --verify-tag "$tag" || die "the tag $tag did not pass"
+commit=$(git -C "$root" rev-parse "refs/tags/$tag^{commit}")
 if ! $check_records; then
     echo "obs-submit: dry run from a folder, so no build record was checked for its files."
 else
-    commit=$(git -C "$root" rev-parse "refs/tags/$tag^{commit}")
     for f in "$tarball" PKGBUILD; do
         gh attestation verify "$stage/$f" --repo milnet01/demoreel \
             --source-ref "refs/tags/$tag" --source-digest "$commit" \
@@ -102,23 +103,21 @@ else
     done
 fi
 
-for f in "${shipped[@]}"; do
-    [ ! -e "$root/$f" ] || (cd "$root" && cp -R --parents "$f" "$recipes/")
-done
+if git -C "$root" cat-file -e "$commit:$rpmlintrc"; then shipped+=("$rpmlintrc"); fi
+git -C "$root" archive "$commit" -- "${shipped[@]}" | tar -xf - -C "$recipes"
 packaging=$recipes/packaging
 
 # The .rpm recipe, with the version it otherwise gets from rpmbuild --define.
 { printf '%%define ver %s\n' "$v"; cat "$packaging/demoreel.spec"; } > "$stage/demoreel.spec"
 # Optional, and absent on purpose: openSUSE's rpmlint scores the package
 # below its limit without one (DEMO-0068 loop log, row impl-obs).
-[ -e "$packaging/obs/demoreel-rpmlintrc" ] \
-    && cp "$packaging/obs/demoreel-rpmlintrc" "$stage/"
+[ -e "$recipes/$rpmlintrc" ] && cp "$recipes/$rpmlintrc" "$stage/"
 
 # The .deb recipe. Its control file is written from debian-control, so the
 # dependency list has one home; the changelog and .dsc get their version here.
 field() { sed -n "s/^$1: //p" "$packaging/debian-control"; }
 maintainer=$(field Maintainer)
-date=$(git -C "$root" log -1 --format=%aD "$tag")
+date=$(git -C "$root" log -1 --format=%aD "$commit")
 fill() { sed -e "s|@VERSION@|$v|g" -e "s|@MAINTAINER@|$maintainer|g" -e "s|@DATE@|$date|g" "$1"; }
 mkdir "$stage/debian"
 cp -R "$packaging/obs/debian/." "$stage/debian/"

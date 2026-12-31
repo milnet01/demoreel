@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: he\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"X-Demoreel-Review: reviewed af00ef1ce8807bc5\n"
+"X-Demoreel-Review: reviewed 50086859644b43c9\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}: הטקסט {words} מוצג יחד עם {first} באותו מקום, ולאחד יש פס ולשני אין. לטקסטים שנערמים יחד יש פס לכולם או לאף אחד."
@@ -1805,9 +1805,6 @@ msgstr "המשך בדוא\"ל"
 msgid "By email: a new message opens in your mail program, where you can read it again and send it. demoreel's author sees your email address."
 msgstr "בדוא\"ל: הודעה חדשה נפתחת בתוכנת הדואר, ושם אפשר לקרוא שוב ולשלוח. כתובת הדוא\"ל גלויה למפתח של demoreel."
 
-msgid "On GitHub: a new issue opens in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
-msgstr "ב-GitHub: דיווח חדש נפתח בדפדפן, ושם אפשר לקרוא שוב ולשלוח. נדרש חשבון GitHub, וכולם יכולים לראות את הדיווח ואת שם המשתמש."
-
 msgid "This is too long to hand over. Shorten it to continue."
 msgstr "הטקסט ארוך מכדי להעביר אותו. יש לקצר אותו כדי להמשיך."
 
@@ -1837,3 +1834,22 @@ msgstr "ffmpeg אינו יכול לכתוב את ההקלטה הזאת אל {nam
 
 msgid "This run's video is in {path}."
 msgstr "הסרטון של ההרצה הזאת נמצא ב־{path}."
+
+msgid ""
+"could not read the picture's duration to put its sound in step.\n"
+"  What was recorded is kept in {part}."
+msgstr ""
+"לא ניתן לקרוא את משך התמונה כדי לסנכרן איתה את הקול.\n"
+"  מה שהוקלט נשמר ב־{part}."
+
+msgid "On GitHub: a new issue opens in your web browser. Opening the page gives GitHub the text. You can read it again and send it there. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "ב-GitHub: דיווח חדש נפתח בדפדפן. פתיחת הדף כבר מוסרת את הטקסט ל-GitHub. שם אפשר לקרוא אותו שוב ולשלוח. נדרש חשבון GitHub, וכולם יכולים לראות את הדיווח ואת שם המשתמש."
+
+msgid "{where}: could not read {path}: {reason}."
+msgstr "{where}: לא ניתן לקרוא את {path}: {reason}."
+
+msgid "{where}: the text {words} does not fit: its band is too tall for the frame. Give it a smaller size."
+msgstr "{where}: הטקסט {words} לא נכנס: הפס שלו גבוה מדי לפריים. יש לתת לו גודל קטן יותר."
+
+msgid "{where}: the card is too narrow for its picture. Give the film a wider size."
+msgstr "{where}: הכרטיס צר מדי לתמונה שלו. יש לתת לסרט רוחב גדול יותר."

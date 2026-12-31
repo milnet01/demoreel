@@ -25,7 +25,9 @@ function __demoreel_running
     set -l exe (command -v -- $typed); or return
     # A relative PATH entry answers ./demoreel, which opens the folder's.
     string match -q '/*' -- $exe; or return
-    python3 -I -B -c 'import importlib.machinery as m, importlib.util as u, sys
+    set -l python (command -v python3); or return
+    string match -q '/*' -- $python; or return
+    "$python" -I -B -c 'import importlib.machinery as m, importlib.util as u, sys
 l = m.SourceFileLoader("demoreel", sys.argv[1])
 d = u.module_from_spec(u.spec_from_loader("demoreel", l))
 l.exec_module(d)

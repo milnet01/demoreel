@@ -109,8 +109,8 @@ new_folders() {
 for entry in "${files[@]}"; do
     read -r from place mode <<<"$entry"
     made+=$'\n'$(new_folders "$place")
-    install -Dm"$mode" "$src/$from" "$root/$place"
     placed+=$place$'\n'
+    install -Dm"$mode" "$src/$from" "$root/$place"
 done
 # A file an earlier install placed and this version no longer has.
 while read -r place; do

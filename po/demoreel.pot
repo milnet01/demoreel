@@ -173,6 +173,11 @@ msgid "wf-recorder could not start recording."
 msgstr ""
 
 msgid ""
+"could not read the picture's duration to put its sound in step.\n"
+"  What was recorded is kept in {part}."
+msgstr ""
+
+msgid ""
 "could not put the sound in step with the picture: the recorder's log does not say when each started.\n"
 "  What was recorded is kept in {part}, and the log is {log}."
 msgstr ""
@@ -714,7 +719,7 @@ msgstr ""
 msgid "Continue on GitHub"
 msgstr ""
 
-msgid "On GitHub: a new issue opens in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
+msgid "On GitHub: a new issue opens in your web browser. Opening the page gives GitHub the text. You can read it again and send it there. It needs a GitHub account, and everyone can see the issue and your username."
 msgstr ""
 
 msgid "If no web browser opened, copy your words and open {address} yourself."
@@ -893,6 +898,9 @@ msgstr ""
 msgid "{where}: a split shows {low} to {most} videos, each on a slice line, and this one has {count}."
 msgstr ""
 
+msgid "{where}: could not read {path}: {reason}."
+msgstr ""
+
 msgid "{where}: there is no file {path}"
 msgstr ""
 
@@ -1016,6 +1024,9 @@ msgstr ""
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr ""
 
+msgid "{where}: the text {words} does not fit: its band is too tall for the frame. Give it a smaller size."
+msgstr ""
+
 msgid "{where}: the text {words} does not fit: with the texts stacked above it, on screen at the same time, it is taller than the frame. Give them a smaller size, or show them at different times."
 msgstr ""
 
@@ -1109,6 +1120,9 @@ msgid "{where}: a background is a colour written #RRGGBB, like {example}, two to
 msgstr ""
 
 msgid "{where}: its fades come to {fades} seconds, and the scene is only {seconds} long."
+msgstr ""
+
+msgid "{where}: the card is too narrow for its picture. Give the film a wider size."
 msgstr ""
 
 msgid "{where}: its texts leave no room for the picture between them. Give them a smaller size."

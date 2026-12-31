@@ -23,6 +23,7 @@
 #
 # ./ci.sh --obs-check checks each published OBS target and counts it in the queue.
 set -euo pipefail
+unset CDPATH
 cd "$(dirname "$0")"
 # Where this script is, from here: a relative $0 such as demoreel/ci.sh names
 # nothing once the line above has moved into its folder.
@@ -183,6 +184,7 @@ POTPY
 
 if [ "${1:-}" = "--pot" ]; then
     mkdir -p po
+    trap 'rm -f po/demoreel.pot.tmp' EXIT
     pot_text > po/demoreel.pot.tmp
     mv po/demoreel.pot.tmp po/demoreel.pot
     echo "wrote po/demoreel.pot"
@@ -430,9 +432,11 @@ ADDPY
         echo "nothing written: these languages failed: ${failing[*]}" >&2
         exit 1
     fi
-    for catalog in "$scratch"/*.po; do
-        cp "$catalog" "po/$(basename "$catalog").tmp"
-        mv "po/$(basename "$catalog").tmp" "po/$(basename "$catalog")"
+    staged=$(mktemp -d po/.catalogs.XXXXXX)
+    trap 'rm -rf "$scratch" "$staged"' EXIT
+    cp "$scratch"/*.po "$staged/"
+    for catalog in "$staged"/*.po; do
+        mv "$catalog" "po/${catalog##*/}"
     done
     echo "added the message to every catalog in po/"
     exit 0
@@ -839,11 +843,23 @@ if [ "${1:-}" = "--release-images" ]; then
             podman pull --quiet "$image" >/dev/null
             # An image from a list has two digests here. Only the list's can be
             # read as a list, and it is the one every architecture shares.
+            candidates=$(podman image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image")
+            [ -n "$candidates" ] || { echo "$image has no repository digest" >&2; exit 1; }
             list=''
-            while read -r named; do
-                if podman manifest inspect "$named" >/dev/null 2>&1; then list=${named#*@}; fi
-            done < <(podman image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image")
-            [ -n "$list" ] || list=$(podman image inspect --format '{{.Digest}}' "$image")
+            while IFS= read -r named; do
+                if detail=$(podman manifest inspect "$named" 2>&1 >/dev/null); then
+                    list=${named#*@}
+                    break
+                fi
+                case $detail in
+                *"is not a multi-architecture image (manifest type "*|*"is not a manifest list but a single image."*) ;;
+                *) printf 'could not inspect %s:\n%s\n' "$named" "$detail" >&2; exit 1 ;;
+                esac
+            done <<< "$candidates"
+            if [ -z "$list" ]; then
+                list=$(podman image inspect --format '{{.Digest}}' "$image")
+                echo "note: $image has no manifest list, so its pin is for one architecture" >&2
+            fi
             printf '%s %s\n' "$distro" "$list"
         done
     } > "$images_new"
@@ -859,9 +875,11 @@ fi
 # dated snapshot, whose files never change and which another server delivers.
 # Then use what was read, so no later install fetches from a mirror mid-update.
 zypper_refresh() {
-    local try
+    local try repos=${ZYPPER_REPOS:-/etc/zypp/repos.d}
+    sed -Ei 's,^baseurl=http://((download|codecs)\.opensuse\.org/),baseurl=https://\1,' "$repos"/*.repo \
+        || return 1
     for try in 1 2 3; do
-        zypper -q -n --gpg-auto-import-keys refresh >/dev/null && return 0
+        zypper -q -n refresh >/dev/null && return 0
         echo "note: zypper could not read the repositories (try $try of 3)" >&2
         case $try in
         1) sleep "${ZYPPER_RETRY_WAIT:-120}" ;;
@@ -872,7 +890,7 @@ zypper_refresh() {
     return 1
 }
 zypper_snapshot() {
-    local base=http://download.opensuse.org snap
+    local base=https://download.opensuse.org snap
     snap=$(curl -fsSL -m 60 "$base/history/list") || return 1
     snap=${snap%%$'\n'*}    # newest first
     [[ $snap =~ ^[0-9]{8}$ ]] || return 1
@@ -1208,6 +1226,11 @@ check_sums() {
         diff <(echo "$listed") <(echo "$present") >&2 || true
         return 1
     fi
+    if [ "$#" -gt 0 ] && [ "$listed" != "$(printf '%s\n' "$@" | sort)" ]; then
+        echo "expected the four files for this release:" >&2
+        printf '  %s\n' "$@" >&2
+        return 1
+    fi
     # --strict: without it a line that is no checksum is passed over, and the
     # file it names is not checked.
     sha256sum -c --strict --quiet SHA256SUMS
@@ -1365,11 +1388,12 @@ DEPSPY
         echo "note: another gate run is using $cache; waiting for it" >&2
         flock -w 3600 "$cache_lock" || { echo "the package cache stayed in use for an hour" >&2; return 1; }
     fi
-    # The hashes are kept where no container can reach them. The host made the
-    # tarball and the PKGBUILD, so they are hashed before any container, which
-    # runs as root and could rewrite them, mounts the folder (DEMO-0068 § 4.4).
-    built=$(cd "$work" && sha256sum "demoreel-$v.tar.gz" PKGBUILD)
+    # Check the host's inputs before trusting any subsequent container tests.
+    built=$(cd "$work" && sha256sum "demoreel-$v.tar.gz" PKGBUILD test.sh deps-*)
     run_wave debian build fedora build arch build
+    if [ "$failed" = 0 ] && ! same_as_built "$work" "$built"; then
+        failed=1
+    fi
     # The packages, once the containers that build them have stopped.
     if [ "$failed" = 0 ]; then
         built+=$'\n'$(cd "$work" && sha256sum "demoreel_$v-1_all.deb" "demoreel-$v-1.noarch.rpm")
@@ -1525,8 +1549,14 @@ fi
 # DEMO-0084 § 4.4. May these files go on this release? A release holding
 # SHA256SUMS has a whole set, because SHA256SUMS goes last. Replacing one is a
 # decision, and deleting its SHA256SUMS is how it is made.
+release_assets() {  # tag
+    local v=${1#v}
+    printf '%s\n' "demoreel_${v}-1_all.deb" "demoreel-$v-1.noarch.rpm" "demoreel-$v.tar.gz" PKGBUILD
+}
+
 release_ready() {  # tag folder
-    local names
+    local names assets=()
+    [[ $1 =~ ^v[0-9][0-9A-Za-z._+-]*$ ]] || { echo "expected a version tag, got $1" >&2; return 1; }
     names=$(gh release view "$1" --repo "${GITHUB_REPOSITORY:-milnet01/demoreel}" \
             --json assets --jq '.assets[].name') || {
         echo "could not read what $1 already has" >&2; return 1; }
@@ -1535,7 +1565,8 @@ release_ready() {  # tag folder
         echo "To replace them: gh release delete-asset $1 SHA256SUMS --yes, then re-run." >&2
         return 1
     fi
-    ( cd "$2" && check_sums ) || { echo "the files to attach fail their SHA256SUMS" >&2; return 1; }
+    mapfile -t assets < <(release_assets "$1")
+    ( cd "$2" && check_sums "${assets[@]}" ) || { echo "the files to attach fail their SHA256SUMS" >&2; return 1; }
     echo "$1 can take these files"
 }
 
@@ -1543,12 +1574,10 @@ release_ready() {  # tag folder
 # After a failure part-way there is no SHA256SUMS on the page, which marks the
 # set as unfinished, and a re-run replaces whatever did arrive.
 release_attach() {  # tag folder
-    local repo=${GITHUB_REPOSITORY:-milnet01/demoreel} f upload_first=()
+    local repo=${GITHUB_REPOSITORY:-milnet01/demoreel} upload_first=()
     release_ready "$1" "$2"
-    for f in "$2"/*; do
-        [ "${f##*/}" = SHA256SUMS ] || upload_first+=("$f")
-    done
-    gh release upload "$1" "${upload_first[@]}" --clobber --repo "$repo"
+    mapfile -t upload_first < <(release_assets "$1")
+    gh release upload "$1" "${upload_first[@]/#/"$2/"}" --clobber --repo "$repo"
     gh release upload "$1" "$2/SHA256SUMS" --clobber --repo "$repo"
     echo "$1 has its files"
 }
@@ -1575,7 +1604,9 @@ if [ "${1:-}" = "--release-check" ]; then
     trap 'rm -rf "$work"; git update-ref -d "$fetched_ref" 2>/dev/null || true' EXIT
     git fetch --quiet --no-tags origin "+refs/tags/$tag:$fetched_ref"
     fetched=$(git rev-parse "$fetched_ref")
-    if own=$(git rev-parse -q --verify "refs/tags/$tag") && [ "$own" != "$fetched" ]; then
+    if ! own=$(git rev-parse -q --verify "refs/tags/$tag"); then
+        echo "note: this clone has no local $tag tag to compare with GitHub's" >&2
+    elif [ "$own" != "$fetched" ]; then
         echo "$tag has moved: GitHub's is $fetched, and this clone's is $own" >&2
         exit 1
     fi
@@ -1657,10 +1688,9 @@ sys.exit(1 if over else 0)
 PERFPY
 }
 
-perf_measure() {  # results file. Refuses on a busy machine, whose figures mean nothing
-    local work; work=$(mktemp -d)
-    python3 - "$PWD/demoreel" "$work" "$1" <<'PERFPY' || { rm -rf "$work"; return 1; }
-import os, platform, shutil, statistics, subprocess, sys, time
+perf_measure() {  # work folder and results file
+    python3 - "$PWD/demoreel" "$1" "$2" <<'PERFPY'
+import os, platform, shutil, signal, statistics, subprocess, sys, time
 
 DR, work, results = sys.argv[1:]
 RUNS, BUSY_LOAD = 3, 10
@@ -1765,8 +1795,11 @@ def window_once():
             begun = time.monotonic()
             proc = subprocess.Popen([DR, "window"], env=env, stdin=subprocess.DEVNULL,
                                     stdout=subprocess.DEVNULL, stderr=err)
-            shown = None
-            while shown is None and proc.poll() is None and time.monotonic() - begun < 30:
+            shown, waited = None, 0
+            while shown is None and time.monotonic() - begun < 30:
+                waited, status, used = os.wait4(proc.pid, os.WNOHANG)
+                if waited:
+                    break
                 found = subprocess.run(["xdotool", "search", "--onlyvisible", "--name",
                                         "^demoreel$"], env=env, capture_output=True)
                 if found.stdout.strip():
@@ -1775,8 +1808,10 @@ def window_once():
                     time.sleep(0.05)
             if shown is not None:
                 time.sleep(WINDOW_IDLE)
-            proc.terminate()
-            _, _, used = os.wait4(proc.pid, 0)
+            if not waited:
+                os.kill(proc.pid, signal.SIGTERM)
+                _, status, used = os.wait4(proc.pid, 0)
+            proc.returncode = os.waitstatus_to_exitcode(status)
     finally:
         xvfb.terminate()
         xvfb.wait()
@@ -1829,7 +1864,6 @@ with open(results, "w", encoding="utf-8") as f:
     for name, wall, cpu, peak in rows:
         f.write(f"{name}\t{wall:.2f}\t{cpu:.2f}\t{peak:.0f}\n")
 PERFPY
-    rm -rf "$work"
 }
 
 if [ "${1:-}" = "--perf-compare" ]; then
@@ -1840,17 +1874,19 @@ fi
 
 if [ "${1:-}" = "--perf" ]; then
     [ -f "$PERF_BASELINE" ] || { echo "no $PERF_BASELINE: make it with ./ci.sh --perf-baseline" >&2; exit 2; }
-    perf_now=$(mktemp)
-    trap 'rm -f "$perf_now"' EXIT
-    perf_measure "$perf_now"
+    perf_work=$(mktemp -d)
+    trap 'rm -rf "$perf_work"' EXIT
+    perf_now=$perf_work/results
+    perf_measure "$perf_work" "$perf_now"
     perf_compare "$PERF_BASELINE" "$perf_now"
     exit
 fi
 
 if [ "${1:-}" = "--perf-baseline" ]; then
-    perf_now=$(mktemp)
-    trap 'rm -f "$perf_now"' EXIT
-    perf_measure "$perf_now"
+    perf_work=$(mktemp -d)
+    trap 'rm -rf "$perf_work"' EXIT
+    perf_now=$perf_work/results
+    perf_measure "$perf_work" "$perf_now"
     cp "$perf_now" "$PERF_BASELINE.new"
     mv "$PERF_BASELINE.new" "$PERF_BASELINE"
     echo "wrote $PERF_BASELINE; commit it"
@@ -1864,7 +1900,7 @@ fi
 docs_mode() {
     local globs path g matched seen=false
     IFS='|' read -r -a globs <<<"$DOCS_GLOB"
-    while IFS= read -r path; do
+    while IFS= read -r path || [ -n "$path" ]; do
         [ -z "$path" ] && continue
         seen=true
         matched=false
@@ -3073,6 +3109,8 @@ JSONPY
     run poster A.mp4 -o "$ft/out/notime.png"
     expect_refused "poster without -t"
     assert_absent "poster without -t" "$ft/out/notime.png"
+    run poster "$(printf '%0256d' 0).mp4" -t 1 -o "$ft/out/long-name.png"
+    expect_refused "poster with a file name too long for the filesystem" "File name too long"
     echo "poster refused the wrong endings, a late time and a missing -t"
 
     # ---- thumbnail --------------------------------------------------------
@@ -3516,6 +3554,9 @@ NOOPY
     assert_colour "see-through picture: the opaque half is red" "$ft/out/m3.mp4" 5 0.42 0.5 255 0 0 70
     assert_colour "see-through picture: the clear half shows the background" "$ft/out/m3.mp4" 5 0.578 0.5 16 20 24 8
     echo "the picture was fitted, centred and left see-through where it is"
+    run card -d 1 small.png -s 100x2000 -o "$ft/out/no-room.mp4"
+    expect_refused "card too narrow for its picture" "too narrow for its picture"
+    assert_absent "card too narrow for its picture" "$ft/out/no-room.mp4"
 
     }
     fin_s18() {
@@ -3629,6 +3670,17 @@ PICTURECAP
     text_on  "back to back: first frame of the second text" "$ft/out/n4.mp4" 30 "$ft/A.mp4" 30
     text_off "back to back: after the second" "$ft/out/n4.mp4" 50 "$ft/A.mp4" 50
     echo "text showed on frames 10 to 29 only, and back-to-back texts were accepted"
+    ff -f lavfi -i 'color=gray:s=320x240:r=30:d=3' "${x264[@]}" "$ft/text-time.mp4"
+    printf 'clip text-time.mp4 speed 3\n  text "one" to 2\n' > "$ft/text-time.txt"
+    run edit text-time.txt -o "$ft/out/text-to.mp4"
+    expect_ok "speed 3 with text to 2"
+    text_on "speed 3: text on the frame before to 2" "$ft/out/text-to.mp4" 19 "$ft/text-time.mp4" 0
+    text_off "speed 3: no text on the frame at to 2" "$ft/out/text-to.mp4" 20 "$ft/text-time.mp4" 0
+    printf 'clip text-time.mp4 speed 3\n  text "one" from 2\n' > "$ft/text-time.txt"
+    run edit text-time.txt -o "$ft/out/text-from.mp4"
+    expect_ok "speed 3 with text from 2"
+    text_off "speed 3: no text on the frame before from 2" "$ft/out/text-from.mp4" 19 "$ft/text-time.mp4" 0
+    text_on "speed 3: text on the frame at from 2" "$ft/out/text-from.mp4" 20 "$ft/text-time.mp4" 0
 
     }
     fin_s21() {
@@ -3689,6 +3741,11 @@ PICTURECAP
     expect_ok "caption --fade-in 1 --fade-out 1"
     assert_dark "caption --fade-in: first frame" "$ft/out/d4.mp4" 0 "$ft/A.mp4" 0
     assert_dark "caption --fade-out: last frame" "$ft/out/d4.mp4" 59 "$ft/A.mp4" 59
+    ff -i "$ft/A.mp4" -vf fps=30 "${x264[@]}" "$ft/fade30.mp4"
+    run trim fade30.mp4 --from 1.333 --to 2.333 --fade-at 1.833 --fade-at 1.867 \
+        -o "$ft/out/fade30.mp4"
+    expect_ok "fade-at half a second from either end of a cut, to thousandths"
+    assert_len "fade-at near the cut ends" "$ft/out/fade30.mp4" 31 30
     echo "the three fades darkened the frames named and left every length alone"
 
     # ---- edit -------------------------------------------------------------
@@ -3817,6 +3874,8 @@ SCRIPT
     # README: "Everything is checked before anything is made. A mistake in the
     # last line of a script stops the run at once, and the message names the
     # line."
+    run_reading edit - -o "$ft/out/closed.mp4" <&-
+    expect_refused "edit with stdin closed" "could not read the script -"
     base='clip A.mp4 from 1 to 3
   text "One" from 1 to 2
 
@@ -3847,6 +3906,15 @@ card 1
         assert_eq "edit with a bad last line left the folder as it was" "$before" "$(snap)"
     done
     echo "three bad last lines were named by line number and stopped the run before any encode"
+    local named
+    named=$(printf 'clip\342\200\250name.mp4')
+    cp "$ft/A.mp4" "$ft/$named"
+    printf '# comment\r\nclip "%s"\r\n' "$named" > "$ft/separator.txt"
+    run edit separator.txt -o "$ft/out/separator.mp4"
+    expect_ok "edit keeps U+2028 inside a quoted file name"
+    printf 'bad\r\n' >> "$ft/separator.txt"
+    run edit separator.txt -o "$ft/out/separator-bad.mp4"
+    refused_naming_line "edit counts the lines around U+2028" separator-bad.mp4 3
 
     }
     fin_s26() {
@@ -5204,6 +5272,25 @@ PIECETIME
     expect_refused "a folder that cannot be made"
     grep -q 'could not write to' "$fe" && ! grep -q Traceback "$fe" \
         || { show_err; fail "a folder that cannot be made: not said in words"; }
+    python3 - "$DR" "$ft" <<'DELETEDCWDPY'
+import os, subprocess, sys
+from pathlib import Path
+script, folder = Path(sys.argv[1]), Path(sys.argv[2])
+gone = folder / "gone"
+gone.mkdir()
+os.chdir(gone)
+gone.rmdir()
+absolute = folder / "out" / "from-gone.png"
+for output in (absolute, Path("relative.png")):
+    result = subprocess.run([script, "poster", folder / "A.mp4", "-t", "0.1", "-o", output],
+                            capture_output=True, text=True, timeout=30)
+    if output == absolute:
+        if result.returncode != 0 or not absolute.is_file():
+            sys.exit(f"absolute -o from a deleted folder failed: {result.stderr}")
+    elif result.returncode != 1 or "could not write to relative.png" not in result.stderr \
+            or "Traceback" in result.stderr:
+        sys.exit(f"relative -o from a deleted folder was not refused cleanly: {result.stderr}")
+DELETEDCWDPY
     echo "a script is not written over, and the folder's failure is one line"
     }
     # stderr_clean WHAT [TEXT...]: stderr holds no raw control code, C1 code or
@@ -5256,6 +5343,14 @@ CLEANPY
     run edit s.txt -o "$ft/out/n.mp4"
     expect_refused "a line that cannot be split"
     stderr_clean "the raw line that cannot be split" '\x1b[31m'
+    printf '# a clip\nclip "a\000b.mp4"\n' > "$ft/s.txt"
+    run edit s.txt -o "$ft/out/n.mp4"
+    expect_refused "a NUL in a clip path" "line 2 cannot be read"
+    stderr_clean "the raw line with a NUL" 'a\x00b.mp4'
+    printf 'card 1\ntext hi font "a\000b"\n' > "$ft/s.txt"
+    run edit s.txt -o "$ft/out/n.mp4"
+    expect_refused "a NUL in a font name" "line 2 cannot be read"
+    stderr_clean "the font line with a NUL" 'a\x00b'
     # A real file: a newline in its name would forge a line, on the path that works.
     name="n${nl}demoreel: forged line.mp4"
     cp "$ft/A.mp4" "$ft/$name"
@@ -5287,10 +5382,9 @@ CLEANPY
     FIN_PATH="$ft/tail:$PATH" run poster A.mp4 -t 0.1 -o "$ft/out/tail.png"
     expect_refused "poster with an ffmpeg that fails"
     stderr_clean "ffmpeg's own words" '  demoreel: forged' '\x1b[31mred\x9b'
-    # argparse quotes what it was given.
-    run trim A.mp4 --to 1 "x${esc}[31m${nl}demoreel: forged"
+    run trim A.mp4 --to 1 "x${esc}[31m${nl}demoreel: forged${fsi}end"
     [ "$rc" -eq 2 ] || fail "an unknown argument: exit $rc"
-    stderr_clean "argparse's error" '\x1b[31m'
+    stderr_clean "argparse's error" '\x1b[31m' '\u2068end'
     # Each layer on its own, since through a message the next one hides it.
     python3 - "$DR" <<'LAYERSPY' || exit 1
 import importlib.machinery, importlib.util, sys
@@ -6473,6 +6567,7 @@ CLAIMPY
 window 10
 window 101
 window big
+window 50 background ""
 window 50 background red
 window 50 background #ff0000,
 window 50 background #ff0000,red
@@ -6633,6 +6728,9 @@ CASES
 3|320x240|clip A.mp4\n  text "a" band off\n  text "b"
 CASES
     echo "$n bad stacks and slide-ins were refused, naming the line"
+    printf 'clip A.mp4\n  text "A" size 50\n' | ed too-tall.mp4
+    expect_refused "a single banded text too tall for the frame" "its band is too tall"
+    assert_absent "a single banded text too tall for the frame" "$ft/out/too-tall.mp4"
     }
     fin_s65() {
     # DEMO-0153 INV-8.
@@ -7007,6 +7105,12 @@ CASES
     printf 'split show 3\n  slice C1.mp4 label "%s" size 2\n  slice C2.mp4\n  slice C3.mp4\n' "$xs" > "$ft/s.txt"
     run edit s.txt -o "$ft/out/fits.mp4"; expect_ok "the same label, small enough to fit"
     echo "a label moved with its slice, and one too wide was refused"
+    printf 'split to 0.1\n' > "$ft/edge.txt"
+    printf '  slice A.mp4\n%.0s' {1..7} >> "$ft/edge.txt"
+    printf '  slice A.mp4 label "M" size 9\n' >> "$ft/edge.txt"
+    run edit edge.txt -s 196x148 -o "$ft/out/edge.mp4"
+    expect_refused "the last slice loses 12 pixels at the frame edge" "its slice has room for 2"
+    assert_absent "a label that would be clipped at rest" "$ft/out/edge.mp4"
     }
     fin_s91h() {
     # DEMO-0536. The flat grey clips leave only the boxes dark inside each slice.
@@ -7232,6 +7336,17 @@ SPLIT
 4|split\n  slice C1.mp4\n  slice C2.mp4\n  zoom 2
 CASES
     echo "$n bad split lines were each refused, naming the line, before any encode"
+    local digits
+    digits=$(printf '%04500d' 0 | tr 0 9)
+    printf 'split show %s\n  slice C1.mp4\n  slice C2.mp4\n' "$digits" > "$ft/large.txt"
+    run edit large.txt -o "$ft/out/large.mp4"
+    expect_refused "split with a 4500-digit show" "show is how many slices fill the frame"
+    printf 'split show 1\n  slice C1.mp4\n  slice C2.mp4\n  slide %s at 1\n' "$digits" > "$ft/large.txt"
+    run edit large.txt -o "$ft/out/large.mp4"
+    expect_refused "slide with a 4500-digit slice number" "slide takes the number of a slice"
+    run edit large.txt -s "${digits}x240" -o "$ft/out/large.mp4"
+    expect_refused "--size with a 4500-digit width" "--size takes a width and a height"
+    assert_absent "a number too long to convert" "$ft/out/large.mp4"
     }
     # DEMO-0286. Each script on stdin, `line|script`, is refused naming its line,
     # before any encode.
@@ -7843,6 +7958,14 @@ SCRIPTS
         assert_eq "the picture $file shows at 2.8 is its last" 1 "$(px px "$ft/out/short.png" 0 .5 .5 \
             | awk '{ print ($3 > $1) }')"
     done
+    ff -f lavfi -i 'color=blue:s=320x240:r=30:d=0.033' -f lavfi -i 'sine=duration=5' \
+        "${x264[@]}" -c:a aac "$ft/one-picture.mp4"
+    assert_eq "the split fixture has just one frame" 1 "$(v_frames "$ft/one-picture.mp4")"
+    printf 'split from 2 to 4\n  slice one-picture.mp4\n  slice one-picture.mp4\n' > "$ft/one-picture.txt"
+    run edit one-picture.txt -r 30 -o "$ft/out/one-picture.mp4"
+    expect_ok "a split cut past both slices' only frame"
+    assert_len "both slices hold their only frame through the cut" "$ft/out/one-picture.mp4" 61 30
+    assert_colour "the last split frame holds the blue picture" "$ft/out/one-picture.mp4" 60 .25 .5 0 0 255 10
     # A file cut off early holds less than it states, and is still said to fail.
     ff -f lavfi -i testsrc2=s=320x240:r=30:d=2 -f lavfi -i sine=duration=3 \
         -vf "select='not(between(n,10,20))'" -fps_mode passthrough -pix_fmt yuv420p \
@@ -7860,6 +7983,9 @@ SCRIPTS
     SHIM_MODE=nodraw FIN_PATH="$ft/shim:$PATH" run sheet A.mp4 --every 2 -o "$ft/out/nd.png"
     expect_refused "sheet with no drawtext" "cannot draw text"
     assert_absent "sheet with no drawtext" "$ft/out/nd.png"
+    mkdir -m 700 "$ft/run:1"
+    XDG_RUNTIME_DIR="$ft/run:1" run sheet A.mp4 --at 1 -o "$ft/out/colon.png"
+    expect_ok "sheet with a colon in XDG_RUNTIME_DIR"
     cat > "$ft/slow.py" <<'SLOWPY'
 import importlib.machinery, importlib.util, sys
 loader = importlib.machinery.SourceFileLoader("demoreel", sys.argv[1])
@@ -8073,25 +8199,37 @@ chain_run() {
         chain_tag_checks "$ct/tag"
     GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 PATH="$ct/bin:$PATH" GH_STUB="$ct/gh" \
         OSC_STUB="$ct/osc" chain_obs_checks "$ct/tag"
-    PATH="$ct/bin:$PATH" GH_STUB="$ct/gh" chain_attach_checks "$ct/attach"
+    PATH="$ct/bin:$PATH" GH_STUB="$ct/gh" chain_attach_checks "$ct/attach" "$ct/tag/repo"
     GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 PATH="$ct/bin:$PATH" GH_STUB="$ct/gh" \
         chain_hook_checks "$ct/hook"
 }
 
 # An install from source that fails part way leaves nothing --uninstall misses
-# (DEMO-0410). The copy of install.sh lacks one file it places, so it stops
-# after making folders; no root is needed under a prefix in scratch.
+# (DEMO-0410). A stand-in install stops while writing the manual page.
 chain_install_checks() {
-    local at=$1 src=$1/src prefix=$1/prefix rc=0 left
+    local at=$1 src=$1/src prefix=$1/prefix rc=0 left real_install
     step "an install from source that fails part way is undone by --uninstall"
     mkdir -p "$src/packaging" "$prefix"
     cp packaging/install.sh "$src/packaging/"
     printf 'script\n' > "$src/demoreel"
     printf 'page\n' > "$src/demoreel.1"
-    PREFIX=$prefix "$src/packaging/install.sh" >/dev/null 2>&1 || rc=$?
-    # The control: the install did fail, after making folders, or nothing here is tested.
-    [ "$rc" != 0 ] && [ -d "$prefix/share/man/man1" ] || {
-        echo "FAIL: the broken install did not stop after making folders (exit $rc)" >&2; exit 1; }
+    mkdir "$1/bin"
+    cat > "$1/bin/install" <<'INSTALLSTUB'
+#!/usr/bin/env bash
+if [[ ${2##*/} == demoreel.1 ]]; then
+    mkdir -p "$(dirname "$3")"
+    printf 'partial page\n' > "$3"
+    exit 1
+fi
+exec "$REAL_INSTALL" "$@"
+INSTALLSTUB
+    chmod +x "$1/bin/install"
+    real_install=$(command -v install)
+    PATH="$1/bin:$PATH" REAL_INSTALL="$real_install" PREFIX=$prefix \
+        "$src/packaging/install.sh" >/dev/null 2>&1 || rc=$?
+    if [ "$rc" = 0 ] || [ ! -f "$prefix/share/man/man1/demoreel.1" ]; then
+        echo "FAIL: the broken install did not leave a partial manual page (exit $rc)" >&2; exit 1
+    fi
     PREFIX=$prefix "$src/packaging/install.sh" --uninstall || {
         echo "FAIL: --uninstall failed after a failed install" >&2; exit 1; }
     left=$(cd "$prefix" && find . -mindepth 1 | sort)
@@ -8155,6 +8293,9 @@ case "$1 $2" in
         shift
     done
     mkdir -p "$dir"
+    if [ "${GH_STUB_EDIT_RECIPE:-}" = 1 ]; then
+        printf '\n# edited during download\n' >> packaging/demoreel.spec
+    fi
     if [ "${#patterns[@]}" = 0 ]; then
         cp "$GH_STUB"/assets/* "$dir/"
     else
@@ -8196,7 +8337,7 @@ checkout)
     mkdir -p "$2/$3/.osc"
     printf old > "$2/$3/demoreel-rpmlintrc"
     printf old > "$2/$3/demoreel-0.0.1.tar.gz" ;;
-commit) ls > "$OSC_STUB/committed" ;;
+commit) ls > "$OSC_STUB/committed"; cp demoreel.spec "$OSC_STUB/spec" ;;
 update|addremove) ;;
 *) echo "stand-in osc: not expected: $*" >&2; exit 1 ;;
 esac
@@ -8358,6 +8499,13 @@ chain_tag_checks() {
     (cd "$repo" && git rev-parse 'v1.2.0^{commit}') > "$GH_STUB/built_from"
     (cd "$repo" && ./ci.sh --release-check v1.2.0) >/dev/null || {
         echo "FAIL: a good release was refused" >&2; exit 1; }
+    local tag_before out
+    tag_before=$(git -C "$repo" rev-parse refs/tags/v1.2.0)
+    git -C "$repo" update-ref -d refs/tags/v1.2.0
+    out=$(cd "$repo" && ./ci.sh --release-check v1.2.0 2>&1)
+    grep -qF 'this clone has no local v1.2.0 tag' <<<"$out" || {
+        echo "FAIL: --release-check did not report the missing local tag: $out" >&2; exit 1; }
+    git -C "$repo" update-ref refs/tags/v1.2.0 "$tag_before"
     [ -z "$(cd "$repo" && git for-each-ref refs/demoreel-release-check)" ] || {
         echo "FAIL: --release-check left its scratch ref behind" >&2; exit 1; }
     # Built while the tag stood on another commit, and moved back since.
@@ -8434,8 +8582,14 @@ chain_obs_checks() {
     chain_expect_refusal "a submit with no gh" "gh is not installed" \
         env PATH="$path_without_gh" packaging/obs/obs-submit.sh
     [ ! -e "$stub/calls" ] || { echo "FAIL: osc was called anyway:" >&2; cat "$stub/calls" >&2; exit 1; }
-    (cd "$repo" && packaging/obs/obs-submit.sh) >/dev/null 2>&1 || {
+    (cd "$repo" && GH_STUB_EDIT_RECIPE=1 packaging/obs/obs-submit.sh) >/dev/null 2>&1 || {
         echo "FAIL: a good release was refused" >&2; exit 1; }
+    (
+        cd "$repo"
+        { printf '%%define ver 1.2.0\n'; git show v1.2.0:packaging/demoreel.spec; } \
+            | diff - "$stub/spec"
+    ) || { echo "FAIL: OBS staged a recipe that differs from the tag" >&2; exit 1; }
+    git -C "$repo" restore packaging/demoreel.spec
     grep -qx 'demoreel-1.2.0.tar.gz' "$stub/committed" || {
         echo "FAIL: the release's tarball was not committed:" >&2; cat "$stub/committed" >&2; exit 1; }
     ! grep -qE 'demoreel-0.0.1|demoreel-rpmlintrc' "$stub/committed" || {
@@ -8546,6 +8700,8 @@ chain_hook_checks() {
         git add notes.md
         git commit -qm notes
     )
+    out=$(printf 'README.md\ndemoreel' | "$gate_self" --docs-mode)
+    [ -z "$out" ] || { echo "FAIL: an unterminated code path chose \"$out\"" >&2; exit 1; }
     out=$(cd "$repo" && ./ci.sh --docs-mode-between HEAD~2 HEAD~1)
     [ -z "$out" ] || { echo "FAIL: a rename to .md chose \"$out\", not the full gate" >&2; exit 1; }
     out=$(cd "$repo" && ./ci.sh --docs-mode-between HEAD~1 HEAD)
@@ -8882,7 +9038,15 @@ chain_attach_checks() {
     mkdir -p "$files" "$page"
     printf 'one\n' > "$files/demoreel_1-1_all.deb"
     printf 'two\n' > "$files/PKGBUILD"
-    (cd "$files" && sha256sum demoreel_1-1_all.deb PKGBUILD > SHA256SUMS)
+    printf 'three\n' > "$files/demoreel-1.tar.gz"
+    (cd "$files" && sha256sum demoreel_1-1_all.deb PKGBUILD demoreel-1.tar.gz > SHA256SUMS)
+    chain_expect_refusal "a release without an RPM" "expected the four files for" \
+        ./ci.sh --release-ready v1 "$files"
+    printf 'four\n' > "$files/demoreel-1-1.noarch.rpm"
+    (cd "$files" && sha256sum demoreel_1-1_all.deb PKGBUILD demoreel-1.tar.gz demoreel-1-1.noarch.rpm > SHA256SUMS)
+    chain_expect_refusal "files for another release" "expected the four files for" \
+        ./ci.sh --release-attach v2 "$files"
+    [ -z "$(ls -A "$page")" ] || { echo "FAIL: files for another release were uploaded" >&2; exit 1; }
     : > "$GH_STUB/calls"
     ./ci.sh --release-attach v1 "$files" >/dev/null
     [ -e "$page/SHA256SUMS" ] && [ -e "$page/PKGBUILD" ] && [ -e "$page/demoreel_1-1_all.deb" ] || {
@@ -8919,7 +9083,8 @@ chain_attach_checks() {
     chain_expect_refusal "files that fail their sums" "fail their SHA256SUMS" \
         ./ci.sh --release-ready v1 "$files"
     # A line that is no checksum is not passed over.
-    (cd "$files" && sha256sum demoreel_1-1_all.deb > SHA256SUMS && echo "short  PKGBUILD" >> SHA256SUMS)
+    (cd "$files" && sha256sum demoreel_1-1_all.deb demoreel-1.tar.gz demoreel-1-1.noarch.rpm > SHA256SUMS \
+        && echo "short  PKGBUILD" >> SHA256SUMS)
     chain_expect_refusal "sums with a line that checks nothing" "fail their SHA256SUMS" \
         ./ci.sh --release-ready v1 "$files"
     echo "SHA256SUMS last, a whole set refused, and a re-run recovers"
@@ -8954,6 +9119,47 @@ chain_attach_checks() {
     )
     echo "pins past their age draw a note, and new ones none"
 
+    step "refreshing release pins distinguishes a single image from a registry error"
+    (
+        scratch=$1/refresh
+        mkdir -p "$scratch/packaging" "$scratch/bin"
+        cp ci.sh "$scratch/"
+        printf 'kept\n' > "$scratch/packaging/release-images"
+        cat > "$scratch/bin/podman" <<'IMAGESTUB'
+#!/usr/bin/env bash
+case "$1 $2" in
+'pull --quiet') ;;
+'image inspect') case $4 in
+    *RepoDigests*) printf 'example.invalid/image@sha256:%064d\n' 1 ;;
+    *Digest*) printf 'sha256:%064d\n' 2 ;;
+    *) exit 2 ;;
+    esac ;;
+'manifest inspect') case $PIN_SCENARIO in
+    list) echo '{"manifests": []}' ;;
+    single) echo "Error: $3 is not a multi-architecture image (manifest type application/vnd.oci.image.manifest.v1+json)" >&2; exit 125 ;;
+    registry) echo "Error: registry returned 429" >&2; exit 125 ;;
+    esac ;;
+*) exit 2 ;;
+esac
+IMAGESTUB
+        chmod +x "$scratch/bin/podman"
+        if out=$(PATH="$scratch/bin:$PATH" PIN_SCENARIO=registry "$scratch/ci.sh" --release-images 2>&1) \
+            || [[ $out != *'registry returned 429'* ]] \
+            || ! grep -qx kept "$scratch/packaging/release-images"; then
+            echo "FAIL: registry failure did not keep the existing pins: $out" >&2; exit 1
+        fi
+        out=$(PATH="$scratch/bin:$PATH" PIN_SCENARIO=single "$scratch/ci.sh" --release-images 2>&1)
+        grep -qF 'no manifest list' <<<"$out" || {
+            echo "FAIL: a single image did not draw a note: $out" >&2; exit 1; }
+        grep -qxF "$(printf 'debian sha256:%064d' 2)" "$scratch/packaging/release-images" || {
+            echo "FAIL: the single-image digest was not pinned" >&2; exit 1; }
+        out=$(PATH="$scratch/bin:$PATH" PIN_SCENARIO=list "$scratch/ci.sh" --release-images 2>&1)
+        ! grep -qF 'no manifest list' <<<"$out" || {
+            echo "FAIL: a manifest list drew the single-image note: $out" >&2; exit 1; }
+        grep -qxF "$(printf 'debian sha256:%064d' 1)" "$scratch/packaging/release-images" || {
+            echo "FAIL: the manifest list digest was not pinned" >&2; exit 1; }
+    )
+
     step "a package changed after its build is refused"
     # What decides that the tested files are the attached ones: it must refuse.
     local hashed
@@ -8962,6 +9168,29 @@ chain_attach_checks() {
     same_as_built "$1" "$hashed" 2>/dev/null || { echo "FAIL: an unchanged file was refused" >&2; exit 1; }
     printf 'changed\n' > "$1/file"
     ! same_as_built "$1" "$hashed" >/dev/null 2>&1 || { echo "FAIL: a changed file passed" >&2; exit 1; }
+    local build_bin=$1/build-bin input out
+    mkdir "$build_bin"
+    cat > "$build_bin/podman" <<'BUILDSTUB'
+#!/usr/bin/env bash
+if [ "$1" = run ]; then
+    for arg in "$@"; do
+        case $arg in *:/w:*) work=${arg%%:*} ;; esac
+    done
+    if [ "${*: -2:1}" = build ]; then
+        case ${*: -3:1} in
+        debian) touch "$work/demoreel_${*: -1}-1_all.deb"; printf '\n' >> "$work/$CHANGED_INPUT" ;;
+        fedora) touch "$work/demoreel-${*: -1}-1.noarch.rpm" ;;
+        esac
+    fi
+fi
+BUILDSTUB
+    chmod +x "$build_bin/podman"
+    for input in test.sh deps-debian; do
+        if out=$(cd "$2" && PATH="$build_bin:$PATH" XDG_CACHE_HOME="$1/cache" CHANGED_INPUT="$input" \
+            ./ci.sh --packages 2>&1) || [[ $out != *"$input: FAILED"* || $out == *"debian test"* ]]; then
+            echo "FAIL: changed package input $input did not stop the gate before testing: $out" >&2; exit 1
+        fi
+    done
     echo "a file changed after its build is refused"
 
     step "openSUSE's install keeps signature checks on"
@@ -8981,7 +9210,7 @@ chain_attach_checks() {
 #!/usr/bin/env bash
 n=$(( $(cat "$ZR/count" 2>/dev/null || echo 0) + 1 ))
 echo "$n" > "$ZR/count"
-echo refresh >> "$ZR/calls"
+printf 'zypper %s\n' "$*" >> "$ZR/calls"
 [ "$n" -gt "$ZR_FAILS" ]
 ZYPPERSTUB
     # A stand-in curl answers with the list of snapshots, or as ZR_LIST says.
@@ -9001,15 +9230,15 @@ SLEEPSTUB
     held=$(pkg_container_script | sed -n '/^zypper_[a-z]* ()/,/^}/p')
     unset -f zypper_refresh zypper_snapshot
     eval "$held"
-    local case fails list want_rc want_url want_calls base=http://download.opensuse.org
+    local case fails list want_rc want_url want_calls base=https://download.opensuse.org
     for case in "1|20261221\n20261220\n|0|$base/tumbleweed/repo/oss/" \
                 "2|20261221\n20261220\n|0|$base/history/20261221/tumbleweed/repo/oss/" \
                 "2|<html>\n|0|$base/tumbleweed/repo/oss/" \
                 "9|20261221\n|1|$base/history/20261221/tumbleweed/repo/oss/"; do
         IFS='|' read -r fails list want_rc want_url <<<"$case"
         rm -f "$zr/count"
-        printf '[repo-oss]\nbaseurl=%s\n' "$base/tumbleweed/repo/oss/" > "$zr/oss.repo"
-        printf '[repo-update]\nbaseurl=%s\n' "$base/update/tumbleweed/" > "$zr/update.repo"
+        printf '[repo-oss]\nbaseurl=http://download.opensuse.org/tumbleweed/repo/oss/\n' > "$zr/oss.repo"
+        printf '[repo-update]\nbaseurl=http://download.opensuse.org/update/tumbleweed/\n' > "$zr/update.repo"
         rc=0; (unset ZYPPER_RETRY_WAIT
                PATH="$zr:$PATH" ZR=$zr ZR_FAILS=$fails ZR_LIST=$list ZYPPER_REPOS=$zr \
                zypper_refresh) 2>/dev/null || rc=$?
@@ -9018,13 +9247,13 @@ SLEEPSTUB
             && grep -qxF "baseurl=$base/update/tumbleweed/" "$zr/update.repo" || {
             echo "FAIL: $fails failed refreshes, list '$list': exit $rc after" \
                  "$(cat "$zr/count") tries, reading $(tail -n1 "$zr/oss.repo")" >&2; exit 1; }
-        want_calls=$'refresh\nsleep 120\nrefresh'
+        want_calls=$'zypper -q -n refresh\nsleep 120\nzypper -q -n refresh'
         if [ "$fails" -gt 1 ]; then
             want_calls+=$'\n'"curl -fsSL -m 60 $base/history/list"
             if [[ $list == '<html>'* ]]; then
                 want_calls+=$'\nsleep 120'
             fi
-            want_calls+=$'\nrefresh'
+            want_calls+=$'\nzypper -q -n refresh'
         fi
         diff -u <(printf '%s\n' "$want_calls") "$zr/calls" >&2 || {
             echo "FAIL: $fails failed refreshes, list '$list': wrong waits or snapshot lookup" >&2; exit 1; }
@@ -9061,6 +9290,12 @@ for line in re.findall(r"^ *(?:- )?run: *(.*)", release, flags=re.M):
          f"a step holding the release job's grants runs something else: {line}")
 need("continue-on-error" not in text, "no step here may continue on error")
 ci = pathlib.Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
+ci_head = ci.partition("\njobs:\n")[0]
+need("github.event.repository.default_branch) && github.sha" in ci_head,
+     "FAIL: default-branch commits share a CI concurrency group")
+gate = pathlib.Path("ci.sh").read_text(encoding="utf-8")
+need("if $DOCS_ONLY; then\n    gate_finish 'documentation checks passed'" in gate,
+     "FAIL: the documentation gate does not count skipped checks on exit")
 mode_job, _, gate_jobs = ci.partition("\n  ci:\n")
 need(ci.count("$(./ci.sh --github-mode)") == 1 and "$(./ci.sh --github-mode)" in mode_job
      and "git diff" not in ci and "actions: read" in mode_job and "actions:" not in gate_jobs,
@@ -9133,6 +9368,8 @@ CHAINPY
     for tool in bash zsh fish python3 cut timeout; do
         command -v "$tool" >/dev/null && ln -sf "$(command -v "$tool")" "$at/tools/$tool"
     done
+    mkdir "$at/folder/interpreter"
+    ln -s "$(command -v python3)" "$at/folder/interpreter/python3"
     path_without_demoreel=$at/tools:$(tr ':' '\n' <<<"$PATH" | while read -r dir; do
         [ -e "$dir/demoreel" ] || printf '%s\n' "$dir"; done | paste -sd:)
     for shell in bash zsh fish; do
@@ -9162,6 +9399,10 @@ CHAINPY
                 echo "bash offered a run's name unquoted, so Enter would run it:" >&2
                 echo "$offered_names" >&2; bad=1; }
         fi
+        offered_names=$(cd "$at/folder" && XDG_RUNTIME_DIR="$at/xdg" PATH="interpreter:$at/bin:$PATH" \
+            offered "$shell" "demoreel stop " </dev/null)
+        ! grep -q chainlive <<<"$offered_names" || {
+            echo "FAIL: $shell's Tab on stop used a relative python3" >&2; bad=1; }
         # DEMO-0373. A relative PATH entry names the folder's demoreel as
         # ./demoreel, which is a path the completion must not open.
         rm -f "$canary"
@@ -9305,7 +9546,7 @@ cleanup() {
     # An interrupted Ubuntu leg leaves its container running. Stopped by name:
     # the container outlives the podman client.
     [ -z "${parity_name:-}" ] || podman rm -f -t 0 "$parity_name" >/dev/null 2>&1 || true
-    [ -z "${parity_pid:-}" ] || kill -- "-$parity_pid" 2>/dev/null || true
+    [ -z "${parity_pid:-}" ] || [ -e "$tmp/parity.rc" ] || kill -- "-$parity_pid" 2>/dev/null || true
     # So does an interrupted packages step, which numbers its own by this gate.
     ! command -v podman >/dev/null \
         || podman ps -aq --filter "name=^demoreel-pkg-$$-" 2>/dev/null \
@@ -9394,7 +9635,9 @@ done
 # Run from the folder above, by a relative path: the list is read from the
 # script itself, which $0 no longer named after the cd.
 here=${PWD##*/}
-rc=0; out=$(cd .. && DEMOREEL_MODE_PROBE=1 timeout -k 2s 5s "$here/${gate_self##*/}" --help 2>"$tmp/mode.err") || rc=$?
+mkdir -p "$tmp/cdpath/$here"
+rc=0; out=$(cd .. && CDPATH="$tmp/cdpath" DEMOREEL_MODE_PROBE=1 \
+    timeout -k 2s 5s "$here/${gate_self##*/}" --help 2>"$tmp/mode.err") || rc=$?
 [ "$rc" = 2 ] && grep -qx -- '  --finishing' "$tmp/mode.err" || {
     echo "FAIL: ci.sh run by a relative path from the folder above did not list the modes:" >&2
     cat "$tmp/mode.err" >&2; exit 1; }
@@ -9426,6 +9669,48 @@ for perf_case in "cpu:OVER: trim: CPU time" "mem:OVER: join: peak memory"; do
     case $perf_out in *"${perf_case#*:}"*) ;;
         *) echo "--perf did not name ${perf_case#*:}:" >&2; echo "$perf_out" >&2; exit 1 ;;
     esac
+done
+(
+    cd "$perf_t"
+    python3 - "$gate_self" <<'PERFWINDOW'
+import os, pathlib, re, signal, subprocess, sys, time
+from unittest.mock import Mock, patch
+
+source = pathlib.Path(sys.argv[1]).read_text()
+exec(re.search(r"^def window_once\(\):.*?(?=^def first_line)", source, re.M | re.S)[0])
+work, DR = os.getcwd(), sys.executable
+start = subprocess.Popen
+
+def popen(args, **kwargs):
+    if args[0] == "Xvfb":
+        os.write(kwargs["pass_fds"][0], b"99\n")
+        return Mock()
+    child = start([DR, "-c", "raise SystemExit('window startup failed')"], **kwargs)
+    os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT)
+    return child
+
+with patch.object(subprocess, "Popen", popen):
+    try:
+        window_once()
+    except (SystemExit, ChildProcessError) as error:
+        if "window startup failed" not in str(error):
+            sys.exit(f"FAIL: --perf hid the window's startup error: {type(error).__name__}: {error}")
+    else:
+        sys.exit("FAIL: --perf accepted a window that crashed at startup")
+PERFWINDOW
+)
+mkdir "$perf_t/bin" "$perf_t/scratch"
+cat > "$perf_t/bin/python3" <<'PERFINT'
+#!/usr/bin/env bash
+kill -INT "$PPID" "$$"
+PERFINT
+chmod +x "$perf_t/bin/python3"
+for mode in --perf --perf-baseline; do
+    rc=0
+    PATH="$perf_t/bin:$PATH" TMPDIR="$perf_t/scratch" "$gate_self" "$mode" || rc=$?
+    if [ "$rc" != 130 ] || [ -n "$(ls -A "$perf_t/scratch")" ]; then
+        echo "FAIL: interrupted $mode left temporary files or exited with $rc" >&2; exit 1
+    fi
 done
 echo "--perf passed at the limit and failed just over it, on each of the two figures"
 
@@ -9830,7 +10115,7 @@ done
 echo "all present and valid UTF-8"
 
 if $DOCS_ONLY; then
-    gate_end 'documentation checks passed'
+    gate_finish 'documentation checks passed'
     exit 0
 fi
 
@@ -10858,6 +11143,24 @@ for from in /dev/zero -; do
 done
 echo "an endless file and 3 MB on standard input were refused"
 
+rc=0
+./demoreel record --steps - -o "$tmp/closed.mp4" -- xclock <&- > /dev/null 2>"$tmp/closed.err" || rc=$?
+if [ "$rc" != 1 ] || ! grep -qF 'could not read the steps file -' "$tmp/closed.err"; then
+    echo "--steps - with stdin closed exited $rc: $(cat "$tmp/closed.err")" >&2
+    exit 1
+fi
+
+python3 - "$tmp" <<'STEPSLINESPY'
+import runpy, sys
+from pathlib import Path
+d = runpy.run_path("demoreel")
+steps = Path(sys.argv[1], "lines.steps")
+text = "one\u2028two\x85three\ffour"
+steps.write_bytes(f"# a comment\r\n\r\ntype {text}\r\nkey Return\n".encode())
+got = d["read_steps"](str(steps))
+assert got == [f"type {text}", "key Return"], f"--steps split or changed typed text: {got!r}"
+STEPSLINESPY
+
 step "a window title that is not UTF-8 does not end the run"
 # DEMO-0094. xdotool prints a title as its bytes, and a Latin-1 WM_NAME failed
 # to decode as text, which ended the run in a traceback (measured: getwindowname
@@ -10990,15 +11293,24 @@ def spy(argv, **kwargs):
     return types.SimpleNamespace(returncode=0, stderr=b"", stdout=b"")
 d.subprocess = types.SimpleNamespace(run=spy, TimeoutExpired=subprocess.TimeoutExpired)
 d.run_action("type " + "x" * 5000, {})
-(argv, timeout, given), = calls
-if any("xxxx" in str(arg) for arg in argv) or argv[-2:] != ["--file", "-"] \
-        or given != b"x" * 5000:
-    raise SystemExit(f"the typed text is not on stdin alone: argv {[str(arg)[:12] for arg in argv]}, "
-                     f"stdin {given[:8] if given else given!r}")
-delay = int(argv[argv.index("--delay") + 1]) / 1000
-if timeout < 5000 * delay:
-    raise SystemExit(f"5000 characters at {delay}s each are allowed only {timeout}s")
-print(f"5000 characters at {delay}s each are allowed {timeout}s, on stdin")
+if b"".join(given for _, _, given in calls) != b"x" * 5000:
+    raise SystemExit("the type step did not send all 5000 characters on stdin")
+for argv, timeout, given in calls:
+    if any("xxxx" in str(arg) for arg in argv) or argv[-2:] != ["--file", "-"]:
+        raise SystemExit(f"the typed text is not on stdin alone: argv {[str(arg)[:12] for arg in argv]}")
+    delay = int(argv[argv.index("--delay") + 1]) / 1000
+    if timeout < len(given) * delay:
+        raise SystemExit(f"{len(given)} characters at {delay}s each are allowed only {timeout}s")
+calls.clear()
+def stopping(argv, **kwargs):
+    d._stop.set()
+    return spy(argv, **kwargs)
+d.subprocess.run = stopping
+d.run_action("type " + "x" * 500, {})
+sent = [len(given) for _, _, given in calls]
+if len(sent) != 1 or not 0 < sent[0] * delay <= 0.5:
+    raise SystemExit(f"stop during typing let {sent} characters through at {delay}s each")
+print("all 5000 characters reach stdin at their pace, and a stop cuts typing short")
 TYPEPY
 
 step "a window titled only by _NET_WM_NAME is found"
@@ -11161,6 +11473,42 @@ gpu_run() {  # ERRFILE COMMAND...
 
 step "a --gpu run that stalls is made again only while the card is busy"
 # Stand-ins for the card's load and for demoreel, so this needs no card.
+python3 - "$tmp" <<'GPUREPORTPY'
+import os, runpy, sys
+from pathlib import Path
+from unittest.mock import patch
+top = Path(sys.argv[1])
+bindir = top / "gpu-report"
+bindir.mkdir()
+for name, source in {
+    "cage": (f"#!{sys.executable}\nimport os, stat, sys\n"
+             "assert stat.S_ISFIFO(os.fstat(1).st_mode), 'cage stdout is not the report pipe'\n"
+             "os.execvpe(sys.argv[2], sys.argv[2:], dict(os.environ, WAYLAND_DISPLAY='wayland-test'))\n"),
+    "wlr-randr": "#!/bin/sh\necho resize\n",
+    "Xwayland": (f"#!{sys.executable}\nimport os, sys\n"
+                 "fd = int(sys.argv[sys.argv.index('-displayfd') + 1])\n"
+                 "assert fd >= 10, fd\n"
+                 "print('Xwayland noise', flush=True)\n"
+                 "os.write(fd, b'42\\n')\n"),
+}.items():
+    (bindir / name).write_text(source)
+    (bindir / name).chmod(0o755)
+start = runpy.run_path("demoreel")["start_gpu_display"]
+log = top / "gpu-report.log"
+fds = [os.open(os.devnull, os.O_RDONLY) for _ in range(10)]
+try:
+    with patch.dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}"), patch.dict(
+            start.__globals__, new_auth_file=lambda _: "", lock_display=lambda *a, **kw: None):
+        try:
+            proc, display, _, wayland = start(320, 240, top / "gpu", log)
+        except SystemExit as exc:
+            raise AssertionError(f"GPU startup with high descriptors: {log.read_text()}") from exc
+        assert proc.wait(timeout=10) == 0, log.read_text()
+        assert (display, wayland) == (":42", "wayland-test"), (display, wayland, log.read_text())
+finally:
+    for fd in fds:
+        os.close(fd)
+GPUREPORTPY
 gpu_tries() {  # LOAD GOOD_TRY MESSAGE [FLAG]: prints the exit status and the tries made
     (
         card=$1 good=$2 message=$3; shift 3
@@ -12320,6 +12668,17 @@ def check_steps(window):
     got = run_with(window, standin)
     if got and ("--steps" in got["argv"] or got["stdin"]):
         bad.append(f"with no steps, the run was still handed {got}")
+    for letter in ("a", "b"):
+        add_step(window, "type some text")
+        window.step.setText("type " + letter * 20000)
+    expected = shlex.join(["demoreel", "record", *window.options(),
+                           "-a", "type " + "a" * 20000, "-a", "type " + "b" * 20000,
+                           "--", "xclock"])
+    window.copy.click()
+    for what, actual in (("shown", window.equivalent.text()),
+                         ("copied", QtGui.QGuiApplication.clipboard().text())):
+        if actual != expected:
+            bad.append(f"the command {what} has {len(actual)} characters, expected {len(expected)}")
 
 
 def check_focus(window):
@@ -12438,6 +12797,9 @@ def check_report(window):
     for send, seen in ((email, "sees your email address"), (issue, "your username")):
         if not says(found, seen) or seen not in send.accessibleDescription():
             bad.append(f"{send.text()!r} does not say who sees what")
+    seen = "Opening the page gives GitHub the text"
+    if not says(found, seen) or seen not in issue.accessibleDescription():
+        bad.append("the report does not say GitHub gets the text when the page opens")
     if email.isEnabled() or issue.isEnabled():
         bad.append("an empty idea can be sent")
     words.setPlainText("x" * d.NEW_ISSUE_MOST)
@@ -12485,7 +12847,8 @@ def check_report(window):
             + chr(92) + "x1b[31m" + chr(92) + "u202e" + "red in ~"):
         bad.append(f"the error came through as {details.toPlainText()[-300:]!r}")
     words.setPlainText("  A shorter & better idea?\nWith a #second line, é.\n")
-    details.setPlainText("only this\nand this")
+    description = "only this\n~~~~\n~~~~~\n@somebody"
+    details.setPlainText(description)
     for send, address in ((email, "ant.schemel@gmail.com"), (issue, d.NEW_ISSUE)):
         send.click()
         if window.findChild(QtWidgets.QDialog) is None or not says(found, address):
@@ -12497,10 +12860,11 @@ def check_report(window):
     for link, to, holds in (
             (opened[0], "mailto:ant.schemel@gmail.com", {
                 "subject": f"demoreel: {first}",
-                "body": f"{first}\r\nWith a #second line, é.\r\n\r\nonly this\r\nand this"}),
+                "body": f"{first}\r\nWith a #second line, é.\r\n\r\n"
+                        + description.replace("\n", "\r\n")}),
             (opened[-1], d.NEW_ISSUE, {
                 "title": first,
-                "body": f"{first}\nWith a #second line, é.\n\n~~~~\nonly this\nand this\n~~~~\n"})):
+                "body": f"{first}\nWith a #second line, é.\n\n~~~~~~\n{description}\n~~~~~~\n"})):
         parts = urllib.parse.urlsplit(link)
         asked = dict(urllib.parse.parse_qsl(parts.query, strict_parsing=True))
         if (parts._replace(query="").geturl(), asked) != (to, holds):
@@ -12561,6 +12925,22 @@ def check_stop_fails(window):
     settle(lambda: window.record_child is None and window.stop_child is None, 10)
     if window.isVisible():
         bad.append("a window closed during its run stayed open once the stop had returned")
+
+    from unittest.mock import Mock, patch
+    for when in ("before scheduling", "after scheduling"):
+        with patch.multiple(window, record_child=object(), stop_child=None, closing=False,
+                            run_name="first", child=Mock()):
+            with patch.object(QtCore.QTimer, "singleShot") as timer:
+                window.stop_run()
+                finished = window.stop_child.finished.connect.call_args.args[0]
+                if when == "before scheduling":
+                    window.run_name = "second"
+                finished(1, QtCore.QProcess.ExitStatus.NormalExit)
+                window.run_name = "second"
+                if timer.called:
+                    timer.call_args.args[1]()
+                if window.child.call_count != 1:
+                    bad.append(f"a failed Stop targeted the next run when it changed {when}")
 
 
 def check_crash(window):
@@ -12734,6 +13114,17 @@ def check_apps(window):
 
 def check(*_):
     window = next(w for w in QtWidgets.QApplication.topLevelWidgets() if hasattr(w, "said"))
+    if mode.startswith("SIG"):
+        import signal
+        ran.append(mode)
+
+        def expired():
+            bad.append(f"{mode} did not close the window")
+            QtWidgets.QApplication.quit()
+
+        QtCore.QTimer.singleShot(5000, expired)
+        QtCore.QTimer.singleShot(0, lambda: os.kill(os.getpid(), signal.Signals[mode]))
+        return real_exec()
     if mode == "folder":
         os.stat, os.path.isdir, os.path.exists, QtCore.QDir.exists = early_functions
     settle(window.apps.isEnabled)
@@ -12801,6 +13192,7 @@ def slot_raised(*error):
 
 
 sys.excepthook = slot_raised
+real_exec = QtWidgets.QApplication.exec
 QtWidgets.QApplication.exec = check
 try:
     d.cmd_window(None)
@@ -12866,6 +13258,16 @@ if [ -n "$have_pyside" ]; then
         XDG_DATA_HOME="$tmp/window-data"
     left=$(find "$tmp/window-config" "$tmp/window-data" -mindepth 1)
     [ -z "$left" ] || { echo "the window left files behind: $left" >&2; exit 1; }
+    for sig in SIGINT SIGTERM SIGHUP; do
+        mkdir -p "$tmp/window-$sig"
+        status=0
+        window_check "$sig" ./demoreel LC_ALL=C.UTF-8 TMPDIR="$tmp/window-$sig" || status=$?
+        left=$(find "$tmp/window-$sig" -maxdepth 1 -name 'demoreel-window-*')
+        if [ "$status" -ne 0 ] || [ -n "$left" ]; then
+            echo "the window on $sig exited $status and left '${left##*/}'" >&2
+            exit 1
+        fi
+    done
     echo "the window, a changed field and a cancelled file dialog wrote nothing"
 else
     skipped "PySide6 cannot be imported, so the window was not built to see what it writes"
@@ -13010,6 +13412,33 @@ if [ -n "$have_pyside" ]; then
 else
     skipped "PySide6 cannot be imported, so no report was written"
 fi
+python3 - "$tmp" <<'WINDOWREPORTPY'
+import importlib.machinery, importlib.util, os, sys
+from pathlib import Path
+loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+home = Path(sys.argv[1], "report-home")
+target = home.with_name("report-target")
+target.mkdir()
+home.symlink_to(target, target_is_directory=True)
+os.environ["HOME"] = str(home)
+bad = []
+paths = f"{home}/a, {target}/b, {home}-other/c"
+if d.window_error_for_report(paths) != f"~/a, ~/b, {home}-other/c":
+    bad.append("the report did not mask both spellings of home and preserve the sibling")
+for code in ("he", "ar"):
+    d.use_languages([code])
+    message = d.tr("could not write to {path}: {reason}.", path=home / "b", reason="test")
+    if d.FIRST_STRONG_ISOLATE not in message:
+        sys.exit(f"the {code} control message had no isolates")
+    report = d.window_error_for_report(message)
+    expected = message.replace(d.FIRST_STRONG_ISOLATE, "").replace(d.POP_DIRECTIONAL_ISOLATE, "")
+    if report != expected.replace(str(home), "~"):
+        bad.append(f"the {code} report did not drop the message's direction isolates")
+if bad:
+    sys.exit("\n".join(bad))
+WINDOWREPORTPY
 
 step "the window: a run or a stop that goes wrong"
 # DEMO-0384, DEMO-0403, DEMO-0404, DEMO-0414. A stop that cannot start is
@@ -13305,6 +13734,7 @@ step "a run reports cleanly: an error clears the countdown, --events with stdout
 python3 - "$tmp" <<'REPORTPY'
 import importlib.machinery, importlib.util, os, pty, select, subprocess, sys
 from pathlib import Path
+from unittest.mock import patch
 
 tmp = sys.argv[1]
 failed = []
@@ -13367,6 +13797,19 @@ os.environ["PATH"], d.CALL_TIMEOUT = saved_path, saved_timeout
 
 # A sampler that fails: --settle 0 must not ask it, and --settle 1 must still
 # fail on it. Whether --settle 0's picture is drawn yet is not the question.
+def copy(cmd, *, timeout, **kwargs):
+    needed = 6 * d.CALL_TIMEOUT + 2 * part.stat().st_size / d.SLOWEST_COPY
+    if timeout < needed:
+        failed.append(f"a two-pass copy needs {needed:g}s but gets {timeout:g}s")
+    Path(cmd[-1]).write_bytes(b"x")
+    return subprocess.CompletedProcess(cmd, 0, b"", b"")
+
+part = Path(tmp, "faststart.part.mp4")
+with part.open("wb") as f:
+    f.truncate(40_000_000)
+with patch.object(subprocess, "run", copy):
+    d.finish_part(part, Path(tmp, "faststart.mp4"), Path(tmp, "faststart.log"), ["-c", "copy"])
+
 asked = []
 def broken(*args, **kwargs):
     asked.append(args)
@@ -13405,6 +13848,19 @@ set -e
     exit 1
 }
 echo "record --events with stdout closed finishes its video"
+if ! python3 -c '
+import os, runpy, stat
+pipe = os.pipe
+def checked_pipe():
+    for fd in range(3):
+        assert stat.S_ISCHR(os.fstat(fd).st_mode), fd
+    return pipe()
+os.pipe = checked_pipe
+runpy.run_path("demoreel", run_name="__main__")
+' --version <&- >&- 2>&-; then
+    echo "a standard descriptor was still closed when demoreel opened its stop pipe" >&2
+    exit 1
+fi
 
 step "a held key is let go when a stop cuts the hold short"
 # DEMO-0098. `hold KEY SECONDS` presses a key and waits. If a stop ends the
@@ -13955,6 +14411,22 @@ done
 echo "a key xdotool does not know fails the run and ends the display"
 
 step "a stop during the steps is not a failed step"
+python3 - <<'TYPESTOPPY'
+import runpy, subprocess
+from unittest.mock import patch
+d = runpy.run_path("demoreel")
+run = d["run_action"]
+text = "A longer line of text. " * 10
+typed = []
+def xdotool(env, *args, stdin_text=None):
+    assert args[0] == "type" and args[-2:] == ("--file", "-"), args
+    typed.append(stdin_text)
+    d["_stop"].set()
+    return subprocess.CompletedProcess(args, 0, "", "")
+with patch.dict(run.__globals__, xdotool=xdotool):
+    run("type " + text, {})
+assert len(typed) == 1 and 0 < len(typed[0]) < len(text) and text.startswith(typed[0]), typed
+TYPESTOPPY
 # A terminal's Ctrl+C goes to the whole foreground group. xdotool in that group
 # dies with it, and a step's result now counts, so it must have a session of its
 # own, as the recorder and the display do.
@@ -14063,6 +14535,25 @@ with d.open_app_log(pipe) as log:
     log.write(b"said")
 late.join(10)
 assert got == [b"said"], got
+name = os.environ["GATE_RUN"] + "pipe"
+opened = d.open_app_log
+def while_starting(path):
+    assert any(run["name"] == name and not run["recording"] for run in d.live_runs()), \
+        "stop could not find the run while it opened its log pipe"
+    os.kill(os.getpid(), signal.SIGTERM)
+    return opened(path)
+d.open_app_log = while_starting
+args = d.build_parser().parse_args(["record", "-n", name, "-o", pipe + ".mp4",
+                                    "--app-log", pipe, "--", "true"])
+try:
+    d.cmd_record(args)
+except SystemExit as exc:
+    assert "could not write to" in str(exc.code) and pipe in str(exc.code), exc.code
+else:
+    raise AssertionError("SIGTERM did not end the run while it opened its log pipe")
+finally:
+    d.open_app_log = opened
+    d._stop.clear()
 # The log naming the video's own file would empty the last good take.
 take = os.path.join(sys.argv[1], "take.mp4")
 with open(take, "wb") as file:
@@ -14337,7 +14828,7 @@ echo "an app that cannot start ends the display, and a stuck pointer also ends i
 
 step "record checks the ending before launch and the take after stopping"
 ffmpeg -nostdin -v error -f lavfi -i testsrc2=s=64x48:r=1:d=3 -c:v libx264 -threads 1 -y "$tmp/playable.mkv"
-for case_name in ending flush killed sync; do
+for case_name in audio ending flush killed sync success; do
     XDG_RUNTIME_DIR="$tmp/take-state" python3 - "$tmp" "$case_name" <<'TAKEPY'
 import contextlib, errno, importlib.machinery, importlib.util, io, os, subprocess, sys
 from pathlib import Path
@@ -14353,6 +14844,20 @@ def record(name):
     d.cmd_record(args)
 
 d.private_sound = Mock(return_value=None)
+if case == "audio":
+    part, log = top / "cut.part.mp4", top / "cut.ffmpeg.log"
+    part.write_bytes(b"\x00\x00\x00\x14ftypisom\x00\x00\x02\x00isom")
+    log.write_text("Input #0, x11grab, from ':1':\n  start: 1.000\n"
+                   "Input #1, pulse, from 'default':\n  start: 1.100\n")
+    try:
+        d.finish_audio_video(part, top / "cut.mp4", log)
+    except SystemExit as exc:
+        said = str(exc.code)
+    else:
+        raise AssertionError("a cut audio take was reported as finished")
+    assert "could not read the picture's duration" in said and str(part) in said, said
+    assert part.stat().st_size and not (top / "cut.mp4").exists(), said
+    sys.exit()
 if case == "ending":
     d.launch = Mock(side_effect=RuntimeError("launched"))
     late = []
@@ -14368,12 +14873,16 @@ if case == "ending":
     sys.exit()
 
 # A readable video alone cannot say whether the last frames made it.
-d.launch = Mock(return_value=(Mock(poll=lambda: None), None, ":private", None, {}, None, None))
+def launch(a, command, width, height, base, displaylog, appout, sound):
+    Path(f"{base}.bus.log").write_text("private bus log")
+    return Mock(poll=lambda: None), None, ":private", None, {}, None, Mock()
+d.launch = launch
 d.place_window = d.settle = d.run_countdown = d.check_at_end = d.end_run = Mock()
 take = (top / "playable.mkv").read_bytes()
 def start(a, env, display, wayland, width, height, part, log, sound):
     part.write_bytes(take)
-    end = {"flush": "exit 1", "killed": "kill -KILL $$", "sync": "exit 0"}[case]
+    end = {"flush": "exit 1", "killed": "kill -KILL $$",
+           "sync": "exit 0", "success": "exit 0"}[case]
     proc = subprocess.Popen(["sh", "-c", 'read -r key || [ "$key" = q ] || exit 2; ' + end],
                             stdin=subprocess.PIPE)
     return proc, None, 0
@@ -14382,13 +14891,20 @@ if case == "sync":
     d.sync_part = Mock(side_effect=OSError(errno.ENOSPC, "disk full"))
 output = top / (case + ".mkv")
 out, err = io.TextIOWrapper(io.BytesIO()), io.StringIO()
+buslog = d.state_dir() / f"{os.environ['GATE_RUN']}{output.name}.bus.log"
 with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
     try:
         record(output.name)
     except SystemExit as exc:
         said = err.getvalue() + str(exc.code)
     else:
+        if case == "success":
+            assert out.buffer.getvalue() == os.fsencode(output) + b"\n", err.getvalue()
+            assert not buslog.exists(), f"a successful recording left its private bus log: {buslog}"
+            sys.exit()
         raise AssertionError(f"{case}: reported success with a cut .mkv")
+assert case != "success", said
+assert buslog.is_file(), f"a failed recording removed its private bus log: {buslog}"
 assert output.read_bytes() == take and not out.tell(), (case, said)
 if case == "sync":
     assert "disk full" in said and f"video is in {output}" in said, "sync: kept video not reported"
@@ -14685,6 +15201,23 @@ except Exception as exc:  # noqa: BLE001
 os.pidfd_open = opened
 if not swept(proc):
     failed.append("a stray held by a pidfd past 1023 was left running")
+
+auth = Path(f"/nonexistent/demoreel-fd-limit-{os.getpid()}.auth")
+children = [stray(auth) for _ in range(6)]
+before = resource.getrlimit(resource.RLIMIT_NOFILE)
+limit = max(map(int, os.listdir("/proc/self/fd"))) + 3
+try:
+    resource.setrlimit(resource.RLIMIT_NOFILE, (limit, before[1]))
+    d.end_strays(auth, None)
+finally:
+    resource.setrlimit(resource.RLIMIT_NOFILE, before)
+    left = [proc.pid for proc in children if proc.poll() is None]
+    for proc in children:
+        if proc.pid in left:
+            proc.kill()
+        proc.wait()
+if left:
+    failed.append(f"the descriptor limit left {len(left)} of {len(children)} marked strays running")
 
 # DEMO-0411. A sink's pid is judged only in the namespace that wrote it.
 dead = subprocess.Popen(["true"])
@@ -15214,6 +15747,18 @@ print("a second run under a claimed name said:",
 RACEPY
 
 step "stop refuses a state file whose process is not ours"
+python3 - <<'PROCCOMMPY'
+import os, runpy
+from pathlib import Path
+start = runpy.run_path("demoreel")["proc_starttime"]
+expected = start(os.getpid())
+Path("/proc/self/comm").write_bytes(b"name ) \xd0")
+try:
+    got = start(os.getpid())
+except UnicodeDecodeError as exc:
+    raise AssertionError("a process name that is not UTF-8 broke the start-time check") from exc
+assert expected and got == expected, (expected, got)
+PROCCOMMPY
 # A run killed with SIGKILL never reaches the cleanup in its `finally` block,
 # so its state file outlives it -- and Linux recycles pids. Before the run's
 # start time was recorded alongside the pid, stop asked only whether SOME
@@ -15245,6 +15790,24 @@ kill "$victim" 2>/dev/null || true
 wait "$victim" 2>/dev/null || true
 rm -f "$statedir/${GATE_RUN}stale.json"
 echo "stop left the unrelated process alone"
+python3 - <<'PROCSTATPY'
+import ctypes, importlib.machinery, importlib.util, os, sys
+from pathlib import Path
+loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+pid = os.getpid()
+before = d.proc_starttime(pid)
+assert before is not None, "the control process has no start time"
+assert ctypes.CDLL(None).prctl(15, "яяяяяяяя".encode(), 0, 0, 0) == 0, "PR_SET_NAME failed"
+raw = Path(f"/proc/{pid}/stat").read_bytes()
+assert b"\xd1)" in raw, "the kernel did not cut the Cyrillic name mid-character"
+try:
+    after = d.proc_starttime(pid)
+except UnicodeDecodeError:
+    sys.exit("reading the start time rejected the cut Cyrillic process name")
+assert after == before, f"a cut Cyrillic process name changed the start time: {before!r} to {after!r}"
+PROCSTATPY
 
 step "the virtual display refuses a client with no cookie, and the cookie stays private"
 # The display is private or the tool has no point. Measured before this guard
@@ -15522,8 +16085,9 @@ grep -q 'not a directory you own' "$tmp/planted.err" || {
 # The owner half is the one that stops another user who made the name first. It runs
 # on a stand-in for lstat, in place of a second user, and nothing here touches /tmp.
 python3 - "$tmp/stateowner" <<'STATEPY'
-import importlib.machinery, importlib.util, os, stat, sys
+import importlib.machinery, importlib.util, os, stat, sys, tempfile
 from pathlib import Path
+from unittest.mock import Mock, patch
 loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
 d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
 loader.exec_module(d)
@@ -15573,6 +16137,26 @@ if logind.is_dir() and real_lstat(logind).st_uid == me:
     assert d.runtime_dir() == Path("/tmp"), d.runtime_dir()
     owners.clear()
     assert d.runtime_dir() == logind, d.runtime_dir()
+
+with tempfile.TemporaryFile(dir=top) as output:
+    output.write(b"Output #0\n")
+    output.seek(0)
+    proc = Mock(stdout=output)
+
+    def reported(fd, count):
+        os.close(fd)
+        return "wayland-0\n42\n"
+
+    with patch.multiple(d, runtime_dir=lambda: Path("/tmp"), state_dir=lambda: top,
+                        new_auth_file=Mock(), read_reported=reported, lock_display=Mock()):
+        with patch.object(d.subprocess, "Popen", return_value=proc) as opened:
+            d.start_gpu_display(320, 240, top / "gpu", top / "gpu.log")
+            _, log = d.start_wf_recorder({}, "wayland-0", 1, top / "video.mp4", top / "wf.log")
+            log.close()
+    wrong = [(args[0], options["env"]["XDG_RUNTIME_DIR"])
+             for (args,), options in opened.call_args_list
+             if options["env"]["XDG_RUNTIME_DIR"] != str(top)]
+    assert not wrong, f"GPU children used a shared runtime directory: {wrong}"
 STATEPY
 if [ ! -d "/run/user/$(id -u)" ] || [ ! -O "/run/user/$(id -u)" ]; then
     skipped "this machine has no /run/user folder of the caller's, so taking one did not run"
@@ -15609,7 +16193,8 @@ else:
     os.environ["XDG_RUNTIME_DIR"] = saved
 
 # DEMO-0388. Extra words are refused, naming the step; the right count is read.
-for step in ("wait 2 3", "move 1 2 3 4", "move 1 2 soon", "hold a 1 2"):
+for step in ("wait 2 3", "move 1 2 3 4", "move 1 2 soon", "hold a 1 2",
+             "move -1 2", "click 1 -2 right", "drag 1 2 -3 4"):
     try:
         d.parse_step(step)
     except SystemExit as exc:
@@ -15849,6 +16434,34 @@ for bad in ("\x85", "\x9b", "\u2028", "\u2029", "\u202e", "\u2066", "\udc9b"):
     refused("control", t / f"a{bad}b.mp4")
 goes_to(t / "a\udcffb.mp4", t / "a\udcffb.mp4")
 goes_to(t / "a b'c%d.mp4", t / "a b'c%d.mp4")
+
+cwd = Path.cwd()
+gone = t / "gone"
+gone.mkdir()
+os.chdir(gone)
+gone.rmdir()
+try:
+    try:
+        goes_to(t / "absolute.mp4", t / "absolute.mp4")
+        refused("could not write to", "relative.mp4")
+    except FileNotFoundError as exc:
+        raise AssertionError("a removed working directory caused a traceback") from exc
+finally:
+    os.chdir(cwd)
+
+readonly = t / "readonly"
+readonly.mkdir(mode=0o500)
+long_name = "x" * os.pathconf(t, "PC_NAME_MAX") + ".png"
+parser = d.build_parser()
+for path, reason in ((readonly / "out.png", "Permission denied"),
+                     (t / long_name, "File name too long")):
+    args = parser.parse_args(["shot", "-o", str(path), "--", "xclock"])
+    try:
+        d.prepare(args, recording=False)
+    except SystemExit as exc:
+        assert str(path) in str(exc.code) and reason in str(exc.code), exc.code
+    else:
+        raise AssertionError(f"prepare accepted {path}: expected {reason}")
 
 # A link planted after the walk: demoreel opens the app log itself, and does
 # not follow one at the last name. /dev/null and an ordinary file still open.
@@ -16434,6 +17047,26 @@ echo "--option-places found --region in every place, and --not-an-option in none
 finishing_checks
 
 step "a gate stopped by a signal leaves no finishing check running"
+{
+    declare -f cleanup
+    cat <<'PARITYTEST'
+signals=$tmp/parity-signals
+tmp=$tmp/parity-ended
+mkdir "$tmp"
+echo 0 > "$tmp/parity.rc"
+parity_name='' parity_pid=12345 GATE_RUN='' statedir=''
+stop_children() { :; }
+pgrep() { return 1; }
+podman() { :; }
+kill() { printf '%s\n' "$*" >> "$signals"; }
+cleanup
+[ ! -e "$signals" ] || { echo "FAIL: cleanup signalled the finished parity group" >&2; exit 1; }
+mkdir "$tmp"
+cleanup
+grep -qxF -- '-- -12345' "$signals" || {
+    echo "FAIL: cleanup missed the running parity group" >&2; exit 1; }
+PARITYTEST
+} | tmp="$tmp" bash -euo pipefail
 fin_mode_failed=0
 rc=0; out=$("$gate_self" --finishing fin_s60 2>"$tmp/mode.err") || rc=$?
 fin_ran=$(sed -n '/^=== finishing:/d; /^=== finishing checks passed ===$/d; s/^=== \(.*\) ===$/\1/p' <<<"$out")
@@ -16574,6 +17207,16 @@ cmp -s "$tmp/demoreel.pot" po/demoreel.pot || {
     echo "po/demoreel.pot is not what the source extracts: run ./ci.sh --pot" >&2
     diff po/demoreel.pot "$tmp/demoreel.pot" | head -20 >&2 || true
     exit 1; }
+mkdir -p "$tmp/bad-pot/po"
+cp ci.sh "$tmp/bad-pot/"
+printf 'tr(message)\n' > "$tmp/bad-pot/demoreel"
+printf 'kept\n' > "$tmp/bad-pot/po/demoreel.pot"
+if out=$("$tmp/bad-pot/ci.sh" --pot 2>&1) || [[ $out != *"must be a string literal"* ]]; then
+    echo "FAIL: --pot did not refuse a computed message: $out" >&2; exit 1
+fi
+if [ -e "$tmp/bad-pot/po/demoreel.pot.tmp" ] || ! grep -qx kept "$tmp/bad-pot/po/demoreel.pot"; then
+    echo "FAIL: a failed --pot changed or left a template" >&2; exit 1
+fi
 echo "po/demoreel.pot holds every message the source has"
 
 step "translation: nothing translated at import time"
@@ -16643,6 +17286,24 @@ step "translation: every catalog reads"
 # A catalog a run refuses costs its whole language, with only a note on
 # stderr to say so. The gate refuses it first: § 4.3's grammar, a charset,
 # Language: matching the file name, and a name that is a language code.
+python3 - <<'OBSOLETEPY'
+import importlib.machinery, importlib.util
+loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+entries = d.read_po('''#, fuzzy
+#~ msgid "old"
+#~ msgstr "old translation"
+
+msgid "live"
+msgstr "live translation"
+
+#, fuzzy
+msgid "draft"
+msgstr "draft translation"
+''')
+assert [(e["msgid"], e["fuzzy"]) for e in entries] == [("live", False), ("draft", True)], entries
+OBSOLETEPY
 pseudo_copy "$tmp/tr/cat" zz
 catalog_check reads "$cat_base"
 refused reads "$cat_base" "another Language" '"Language: zz\n"' '"Language: yy\n"' \
@@ -17146,6 +17807,17 @@ for argv, msg in ((NOTHING, NOTHING_MSG), (OWN, "-o is ")):
 broken = "msgid\n"
 if "could not be read" not in run(broken, NOTHING).stderr.decode():
     bad.append("control: the unreadable catalog was not reported under the pseudo-locale")
+(here / "po" / "yy.po").write_text(good.replace("Language: zz", "Language: yy"), encoding="utf-8")
+r = run(broken, NOTHING, {**pseudo, "LANGUAGE": "zz:yy"})
+err = r.stderr.decode()
+if (r.returncode != rc_nothing or "po/zz.po could not be read" not in err
+        or "⟦" + NOTHING_MSG not in err or "messages are in English" in err):
+    bad.append(f"a refused catalog followed by a good one gave a wrong note or fallback: {err!r}")
+r = run(good.replace(f'msgid "{NOTHING_MSG}"',
+                     f'#, fuzzy\n#~ msgid "old"\n#~ msgstr "old"\n\nmsgid "{NOTHING_MSG}"'),
+        NOTHING)
+if r.returncode != rc_nothing or "⟦" + NOTHING_MSG not in r.stderr.decode():
+    bad.append(f"an obsolete entry made a live translation fuzzy: {r.stderr!r}")
 expect("LC_ALL=C LANGUAGE=zz", run(broken, NOTHING, {**english, "LANGUAGE": "zz"}),
        rc_nothing, NOTHING_MSG)
 expect("LANGUAGE=en:zz", run(broken, NOTHING, {**plain, "LANG": "en_GB.UTF-8",

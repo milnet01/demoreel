@@ -249,7 +249,7 @@ downloaded from GitHub; and the limit in § 6's last bullet.
 
 - **INV-5** — Every attached file, `SHA256SUMS` included, has a build
   record from `release.yml` at that release's tag.
-  *Test:* `./ci.sh --release-check <tag>` (§ 4.5 step 3) after each
+  *Test:* `./ci.sh --release-check <tag>` (§ 4.5 step 5) after each
   release.
   *Breaks when:* the attest step is skipped, names a narrower set of
   files, or runs after a file was changed.

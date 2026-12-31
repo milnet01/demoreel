@@ -6,7 +6,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: zh_CN\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Demoreel-Review: reviewed c52fb39dd202f4ce\n"
+"X-Demoreel-Review: reviewed 2bbebe5fea2835b1\n"
 
 msgid "{where}: the text {words} is on screen with {first} at the same place, and one has a band and the other not. Texts stacked together all have a band or none do."
 msgstr "{where}：文字 {words} 与 {first} 同时显示在同一位置，但一个有底条，另一个没有。叠在一起的文字要么都有底条，要么都没有。"
@@ -1799,9 +1799,6 @@ msgstr "通过电子邮件继续"
 msgid "By email: a new message opens in your mail program, where you can read it again and send it. demoreel's author sees your email address."
 msgstr "通过电子邮件：这会在邮件程序中打开一封新邮件，您可以在那里再读一遍并发送。demoreel 的作者会看到您的电子邮件地址。"
 
-msgid "On GitHub: a new issue opens in your web browser, where you can read it again and send it. It needs a GitHub account, and everyone can see the issue and your username."
-msgstr "在 GitHub 上：这会在网页浏览器中打开一个新议题，您可以在那里再读一遍并发送。需要 GitHub 账号，所有人都能看到该议题和您的用户名。"
-
 msgid "This is too long to hand over. Shorten it to continue."
 msgstr "内容太长，无法传送。请缩短后继续。"
 
@@ -1831,3 +1828,22 @@ msgstr "ffmpeg 无法将此录像写入 {name}。请尝试以 .mp4 结尾的名�
 
 msgid "This run's video is in {path}."
 msgstr "本次运行的视频在 {path}。"
+
+msgid ""
+"could not read the picture's duration to put its sound in step.\n"
+"  What was recorded is kept in {part}."
+msgstr ""
+"无法读取画面的时长，因此无法让声音与之同步。\n"
+"  已录制的内容保存在 {part} 中。"
+
+msgid "On GitHub: a new issue opens in your web browser. Opening the page gives GitHub the text. You can read it again and send it there. It needs a GitHub account, and everyone can see the issue and your username."
+msgstr "在 GitHub 上：这会在网页浏览器中打开一个新议题。打开页面时，文字就已经交给了 GitHub。您可以在那里再读一遍并发送。需要 GitHub 账号，所有人都能看到该议题和您的用户名。"
+
+msgid "{where}: could not read {path}: {reason}."
+msgstr "{where}：无法读取 {path}：{reason}。"
+
+msgid "{where}: the text {words} does not fit: its band is too tall for the frame. Give it a smaller size."
+msgstr "{where}：文字 {words} 放不下：它的底条对画面来说太高。请把文字调小。"
+
+msgid "{where}: the card is too narrow for its picture. Give the film a wider size."
+msgstr "{where}：卡片太窄，放不下它的图片。请把影片尺寸的宽度调大。"

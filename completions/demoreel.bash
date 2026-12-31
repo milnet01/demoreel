@@ -24,12 +24,14 @@ _demoreel_commands="record shot check stop window $_demoreel_finishing"
 # a root shell would be a file no package owns. A command typed with a path can
 # be a stranger's script, so it is not run at all.
 _demoreel_running() {
-    local exe
+    local exe python
     [[ $1 == */* ]] && return
     exe=$(command -v -- "$1") || return
     # A function or an alias answers with its bare name, which opens the folder's.
     [[ $exe == /* ]] || return
-    python3 -I -B -c 'import importlib.machinery as m, importlib.util as u, sys
+    python=$(command -v python3) || return
+    [[ $python == /* ]] || return
+    "$python" -I -B -c 'import importlib.machinery as m, importlib.util as u, sys
 l = m.SourceFileLoader("demoreel", sys.argv[1])
 d = u.module_from_spec(u.spec_from_loader("demoreel", l))
 l.exec_module(d)

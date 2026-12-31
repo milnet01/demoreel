@@ -311,10 +311,10 @@ them.
 **Send an idea or a problem** opens a new email in your mail program, or a new
 issue on GitHub in your web browser, with your words, demoreel's version and your
 system filled in. After a recording that failed, **Report this problem** adds the
-error. You see all of it first and can delete any of it, and nothing is posted or
-mailed until you send it there. By email, demoreel's author sees your address. On
-GitHub you need an account, and the issue and your username are public; opening
-the page already hands GitHub the text.
+error, with your home folder shown as `~`. You see all of it first and can delete
+any of it, and nothing is posted or mailed until you send it there. By email,
+demoreel's author sees your address. On GitHub you need an account. The issue and
+your username are public. Opening the page already hands GitHub the text.
 
 It needs PySide6 6.8 or later, the Qt toolkit for Python. Every other command
 runs without it. The Debian, Ubuntu, Fedora and openSUSE packages bring it,
@@ -419,7 +419,8 @@ demoreel edit film.txt -o film.mp4
 The script is a text file of at most 1 MB, or `-` to read it from standard
 input. Each line is
 one scene, played in the order written. A blank line, or a line starting with
-`#`, is ignored. A `#` anywhere else is an ordinary character. A file named in a script is looked for from the folder you run
+`#`, is ignored. A `#` anywhere else is an ordinary character. A line with a
+NUL byte is refused. A file named in a script is looked for from the folder you run
 demoreel in. A line is split into words the way a shell splits one: a name or
 a text with a space in it goes in single or double quotes, and inside double
 quotes `\"` is a quote mark.
@@ -561,7 +562,8 @@ picture, text, or both.
 
 - A file name after the seconds puts that picture on the card:
   `card 6.9 spin.png`. It is scaled to fit and centred, never stretched and
-  never enlarged. A see-through picture shows the background through it. An
+  never enlarged. A card too narrow for its picture is refused.
+  A see-through picture shows the background through it. An
   animated picture (`.gif`, or an animated `.png`) plays at its own speed and
   starts again when it ends, until the card is over. It is held in memory to
   do that, so a very large animation is refused: make it a video and use it as
@@ -651,7 +653,8 @@ you like; the indent is only for your eyes.
   only where that font's file is, and refused where none has. An emoji that only
   a colour font has is refused. A font the line names is never swapped, so it is
   refused too.
-- A text shows from its `from` up to its `to` and not on the frame at `to`.
+- A text's `from` and `to` use the nearest film frames. It shows on the
+  `from` frame and is off on the `to` frame.
 - Texts at one place that are on screen at the same time are stacked, one
   line above another in the order the script writes them, so a heading and a
   line under it can share a card and arrive one after another. Texts that
@@ -660,8 +663,9 @@ you like; the indent is only for your eyes.
   when another arrives or leaves. Lines on bands touch; lines without one
   are three tenths of the taller one's height apart. The stack sits where
   one text of its height would, and the picture on a card is fitted below a
-  stack at the top. A stack's lines all have a band or none do, and a stack
-  taller than the frame less a twentieth at the top and bottom is refused.
+  stack at the top. A stack's lines all have a band or none do. A stack or
+  single line, including its band, must fit within the frame less a
+  twentieth of its height at the top and bottom.
   Texts at different places show together, a title at the top over a
   caption at the bottom.
 
@@ -993,7 +997,7 @@ you would only find out by watching it.
 
 | Option | What it does |
 |---|---|
-| `-o`, `--output` | Where to write the video. Before the app starts, demoreel checks that ffmpeg can write one H.264 video file with that ending (such as `.mp4` or `.mkv`), with AAC sound for `--audio`. Without `-o`, the file lands in the current folder, named after the app and the time. A link of your own at this path keeps writing to its target, and a `..` after a link goes up from where the link leads, as the system's own tools do. A file of yours replaced keeps its permissions. Another user's link or file on the path is refused, as is anything that is not an ordinary file, and a path holding a line break. |
+| `-o`, `--output` | Where to write the file. Before the app starts, demoreel checks that the folder is writable and the name fits. For a recording, it also checks that ffmpeg can write one H.264 video file with that ending (such as `.mp4` or `.mkv`), with AAC sound for `--audio`. Without `-o`, the file lands in the current folder, named after the app and the time. A link of your own at this path keeps writing to its target, and a `..` after a link goes up from where the link leads, as the system's own tools do. A file of yours replaced keeps its permissions. Another user's link or file on the path is refused, as is anything that is not an ordinary file, and a path holding a line break. |
 | `-d`, `--duration` | How many seconds to record, counted from when the scripted steps finish — so a run with `-a` steps lasts longer than this. `-d 0` means "keep going until I say stop, or until the app closes itself, whichever comes first". |
 | `-s`, `--size` | The size of the picture, like `1280x800`. Both numbers must be above zero, and even for a video. |
 | `-r`, `--framerate` | Frames per second, above zero. |
@@ -1045,7 +1049,8 @@ demoreel record --audio -o demo.mp4 -d 30 -- my-app
 ### Scripted steps
 
 `-a` takes one step at a time, and they run in the order you write them, while
-the recording is going. A step with a word too many is refused, not cut short:
+the recording is going. A step with an extra word is refused.
+Pointer coordinates must be zero or greater.
 
 - `wait 2` — pause for two seconds
 - `move 400 300` — move the pointer there at once. A third number makes it glide
@@ -1057,7 +1062,8 @@ the recording is going. A step with a word too many is refused, not cut short:
   nothing before your first step.
 - `type hello there` — type some text. Everything after `type` and one space is
   typed exactly as written, quotes and spaces included. Only your own shell's
-  quoting around the whole step is removed.
+  quoting around the whole step is removed. Stopping the recording cuts typing
+  short.
 - `key Return` — press a key, or keys together, as in `key ctrl+s`
 - `hold w 3` — hold a key down for three seconds, for an app that moves while
   a key is held. It is let go however the step ends, a stop included, unless
@@ -1071,8 +1077,9 @@ the recording is going. A step with a word too many is refused, not cut short:
 **Typing something private? Use `--steps`, not `-a`.** Anything you put on the
 command line can be read by other people using that computer, for as long as the
 command runs. `--steps` reads the same steps from a file, or from standard input
-with `--steps -`, so they never appear there. One step per line; a blank line
-and a line starting with `#` are skipped. It cannot be mixed with `-a`.
+with `--steps -`, so they never appear there. Use one step per line (LF or
+CRLF). Blank lines and lines starting with `#` are skipped. It cannot be mixed
+with `-a`.
 
 ```bash
 printf 'wait 2\ntype my secret\nkey Return\n' | demoreel record --steps - -- kate
@@ -1099,9 +1106,8 @@ quietly fell back to low-detail graphics — that recording is not blank, does n
 error, and passes every check here. If your app prints a line proving it loaded
 the real thing, keep the log and check it.
 
-Your `--app-log` file is yours: demoreel never removes it. Its own internal
-logs, from the recorder and the display, are separate — kept when a run fails so
-there is something to read, and removed when it succeeds.
+Your `--app-log` file is yours: demoreel never removes it. demoreel keeps its
+recorder, display and private D-Bus logs on failure and removes them on success.
 
 ### `--settle`: skipping a black startup screen
 
@@ -1349,8 +1355,9 @@ sudo ./packaging/install.sh --uninstall
 It removes the `demoreel` command, the folder `/usr/local/share/demoreel/`,
 the manual page, the three completion files, the menu entry and its icon, and
 a file an earlier
-version installed that this one dropped. A folder the install made goes once
-it is empty. Folders other programs share stay.
+version installed that this one dropped. It also removes files left by an
+install that stopped part way. A folder the install made goes once it is
+empty. Folders other programs share stay.
 
 ## Any Claude Code session must be able to drive it
 
@@ -1579,8 +1586,9 @@ Tumbleweed with a KDE desktop on Wayland.
   still works. File permissions on the socket are not an alternative — `Xvfb`
   listens on an abstract socket too, which has none. On `--gpu` the compositor
   has a socket of its own, which `wf-recorder` reads the picture through. `cage`
-  makes it in your private runtime folder (`/run/user/<uid>`, mode `0700`), so
-  only programs running as you can reach it.
+  makes it in your private runtime folder (`/run/user/<uid>` on most machines).
+  If none is available, it uses demoreel's private run folder. Only programs
+  running as you can reach the socket.
 - **The privacy promise is measured, not just argued.** Every other claim here
   has a measurement behind it; this one rested on the reasoning that nothing of
   the user's session is on the display, so nothing of it can be in frame. Tested
