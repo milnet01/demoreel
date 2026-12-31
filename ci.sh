@@ -11081,14 +11081,15 @@ step "scripted actions reach the app"
 # `type` types the rest of its step exactly. Splitting it like a shell command
 # dropped the quotes, collapsed the spaces and died on the apostrophe
 # (DEMO-0101).
-typed="it's \"quoted\" 'twice'  here, Über"
+typed="it's \"quoted\" 'twice'  here, über"
 # The shell also names the window holding the keyboard. xterm takes keys
 # without focus, but a winit app takes none (DEMO-0206). Unfocused, X answers
 # PointerRoot, which has no name.
-# LC_ALL=C, as a cron job may have it: xdotool alone gets a UTF-8 locale (DEMO-0551).
+# LC_ALL=C, as a cron job may have it: xdotool gets a UTF-8 locale all the same
+# (DEMO-0551). The terminal has one too, or it could not take the letter in.
 LC_ALL=C ./demoreel record -n "${GATE_RUN}main" -o "$tmp/actions.mp4" -d 12 -s 640x480 \
     -a 'wait 2' -a "type $typed" -a 'key Return' \
-    -- xterm -u8 -e sh -c "read line; printf '%s' \"\$line\" > $tmp/typed.txt;
+    -- env LC_ALL=C.UTF-8 xterm -u8 -e sh -c "read line; printf '%s' \"\$line\" > $tmp/typed.txt;
         xdotool getwindowfocus getwindowname > $tmp/focus.txt 2>/dev/null" >/dev/null
 got=$(cat "$tmp/typed.txt" 2>/dev/null || true)
 [ "$got" = "$typed" ] || {
@@ -14682,10 +14683,10 @@ LEFTOVER
 chmod +x "$tmp/leftover-app"
 ./demoreel record --events -n "${GATE_RUN}main" -o "$tmp/leftover.mp4" -d 0 -s 320x240 \
     -a "wait 4" -a "wait 1" -a "wait 1" -- "$tmp/leftover-app" "$tmp/leftover.started" \
-    2>"$tmp/leftover.err" | awk -v started="$tmp/leftover.started" '
-        /"event": "step"/ { print > started; close(started) }
-        { print }
-    ' >"$tmp/leftover.events" || {
+    2>"$tmp/leftover.err" | while IFS= read -r line; do  # Ubuntu's awk reads a pipe in blocks
+        case $line in *'"event": "step"'*) touch "$tmp/leftover.started" ;; esac
+        printf '%s\n' "$line"
+    done >"$tmp/leftover.events" || {
     echo "a run whose app closed during its steps failed:" >&2; cat "$tmp/leftover.err" >&2; exit 1; }
 [ "$(grep -cF '"event": "step"' "$tmp/leftover.events")" = 1 ] || {
     echo "expected just the first step before the app closed:" >&2
