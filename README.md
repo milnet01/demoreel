@@ -1737,7 +1737,8 @@ commits being pushed rather than your working tree — those are the same only
 when the tree is clean, and an uncommitted fix would turn the run green for
 commits that will go red.
 
-A documentation-only push runs `./ci.sh --docs` instead — the gate-wiring check,
+On GitHub, a push with only documentation changes since the last passing gate runs
+`./ci.sh --docs` instead — the gate-wiring check,
 the flag check, the check that every `--help` example parses, the check that
 the man page names every option, the readability check, and the checks of the
 install lines and the language pages among others. `./ci.sh --docs-glob` is
@@ -1748,9 +1749,11 @@ so a check sitting behind that exit could never fire in the mode it guards.
 
 Neither the hook nor the workflow matches against that glob itself. The hook
 pipes the changed paths into `./ci.sh --docs-mode`, and the workflow asks
-`./ci.sh --github-mode` about the push or pull request it runs for. Each runs whatever comes back, so
-the decision has one home as well as its value. A rename counts as both its old
-name and its new one, so moving code to a `.md` runs the full gate.
+`./ci.sh --github-mode` once for both jobs. On a push, it looks through the
+branch's 100 most recent passing push runs and checks from the first whose
+commit is an ancestor of the push. A push with no usable passing run gets the
+full gate. A pull request still checks from its base commit. A rename counts as
+both its old name and its new one, so moving code to a `.md` runs the full gate.
 
 ## Languages
 

@@ -70,6 +70,11 @@ if [ -n "${1:-}" ]; then
         exit 2
     fi
 fi
+# A broken refusal must fail the probe before it can start another gate.
+if [ "${DEMOREEL_MODE_PROBE:-}" = 1 ]; then
+    echo "an unknown mode reached the gate" >&2
+    exit 1
+fi
 
 # Every step below matches demoreel's English messages, so every step runs in
 # English whatever the developer's locale (docs/specs/DEMO-0060 § 4.8). A step
@@ -1886,7 +1891,10 @@ fi
 # packaging/install.md` otherwise reads as a change to documentation alone.
 docs_mode_between() {
     local changed_paths
-    changed_paths=$(git diff --name-only --no-renames "$1" "$2" 2>/dev/null) || changed_paths=''
+    changed_paths=$(git diff --name-only --no-renames "$1" "$2" 2>/dev/null) || {
+        echo "no resolvable range, so the full gate runs" >&2
+        return 0
+    }
     docs_mode <<<"$changed_paths"
 }
 if [ "${1:-}" = "--docs-mode-between" ]; then
@@ -1894,17 +1902,61 @@ if [ "${1:-}" = "--docs-mode-between" ]; then
     exit 0
 fi
 
-# The decision for a GitHub run, whose event says what range it covers. Both
-# jobs of ci.yml ask this, side by side. A run with no range, such as one
-# started by hand or a branch's first push, gets the full gate.
+github_passed_base() {
+    local runs heads sha
+    if [ -z "${GH_TOKEN:-}" ]; then
+        echo "no GitHub token, so the full gate runs" >&2
+        return 1
+    fi
+    if [ -z "${GITHUB_REPOSITORY:-}" ] || [ -z "${GITHUB_REF_NAME:-}" ]; then
+        echo "no GitHub repository or branch, so the full gate runs" >&2
+        return 1
+    fi
+    # GitHub lists newest first. Bound the lookup even after a branch was rewritten.
+    if ! runs=$(timeout -k 2s 30s gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f branch="$GITHUB_REF_NAME" -f event=push -f status=success -F per_page=100 2>/dev/null); then
+        echo "could not read passing GitHub runs, so the full gate runs" >&2
+        return 1
+    fi
+    if ! heads=$(python3 -c '
+import json, re, sys
+runs = json.load(sys.stdin)["workflow_runs"]
+if not isinstance(runs, list) or len(runs) > 100:
+    sys.exit(1)
+for run in runs:
+    if (run["head_branch"] != sys.argv[1] or run["event"] != "push"
+            or run["status"] != "completed" or run["conclusion"] != "success"
+            or not re.fullmatch(r"[0-9a-f]{40}", run["head_sha"])):
+        sys.exit(1)
+    print(run["head_sha"])
+' "$GITHUB_REF_NAME" <<<"$runs" 2>/dev/null); then
+        echo "unexpected GitHub run data, so the full gate runs" >&2
+        return 1
+    fi
+    while IFS= read -r sha; do
+        if [ -n "$sha" ] && git merge-base --is-ancestor "$sha" "$HEAD_SHA" 2>/dev/null; then
+            printf '%s\n' "$sha"
+            return 0
+        fi
+    done <<<"$heads"
+    echo "no passing GitHub run at an ancestor, so the full gate runs" >&2
+    return 1
+}
+
+# A push's previous tip may never have passed. A pull request still covers
+# its whole diff, and a run started by hand gets the full gate.
 if [ "${1:-}" = "--github-mode" ]; then
+    if [ -z "${HEAD_SHA:-}" ] || ! git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null; then
+        echo "no resolvable range, so the full gate runs" >&2
+        exit 0
+    fi
     case "${EVENT_NAME:-}" in
         pull_request) base=${PR_BASE_SHA:-} ;;
-        push) base=${PUSH_BEFORE_SHA:-} ;;
+        push) base=$(github_passed_base) || exit 0 ;;
         *) base='' ;;
     esac
     if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
-        docs_mode_between "$base" "${HEAD_SHA:?needs HEAD_SHA}"
+        docs_mode_between "$base" "$HEAD_SHA"
     else
         echo "no resolvable range, so the full gate runs" >&2
     fi
@@ -5669,13 +5721,14 @@ CAPPY
     done
     printf 'clip A.mp4 to 1\n  sound s:1.wav\ncard 1 g:1.gif\nclip A.mp4 window 50 to 1\nmusic 12:30.wav\n' > "$ft/s.txt"
     export WATCHED="$ft/log/watched"
-    : > "$WATCHED"
+    echo "COMMAND edit" > "$WATCHED"
     FIN_PATH="$ft/watch:$PATH" run edit s.txt -o "$ft/out/w.mp4"
     expect_ok "a film under watch"
     for name in "poster A.mp4 -t 0.1 -o $ft/out/w.png" "thumbnail A.mp4 -t 0.1 -o $ft/out/w.jpg" \
                 "sheet A.mp4 --at 0.1 -o $ft/out/w.png" "motion A.mp4" \
                 "trim A.mp4 --to 0.5 -o $ft/out/w.mp4" "caption A.mp4 --text x -o $ft/out/w.mp4" \
                 "join A.mp4 B.mp4 -o $ft/out/w.mp4" "card -d 1 --like B.mp4 -o $ft/out/w.mp4"; do
+        echo "COMMAND ${name%% *}" >> "$WATCHED"
         # shellcheck disable=SC2086  # each case is several words
         FIN_PATH="$ft/watch:$PATH" run $name
         expect_ok "$name under watch"
@@ -5684,15 +5737,18 @@ CAPPY
 import sys
 words = open(sys.argv[1], errors="replace").read().split("\n")
 home = sys.argv[2] + "/"
-runs, run = [], []
+runs, run, seen = [], [], {}
 for word in words:
-    if word == "END":
-        runs.append(run)
+    if word.startswith("COMMAND "):
+        command = word.split()[1]
+        seen[command] = 0
+    elif word == "END":
+        runs.append((command, run))
         run = []
     else:
         run.append(word)
-seen = bad = 0
-for run in runs:
+bad = 0
+for command, run in runs:
     since = 0
     for at, word in enumerate(run):
         if word == "-i" and at + 1 < len(run):
@@ -5705,14 +5761,18 @@ for run in runs:
             own = ("/.demoreel-" in name or "/out/" in name or "/.xdg/" in name
                    or not name.startswith(home))
             if not own:
-                seen += 1
+                seen[command] += 1
                 before = run[since:at]
                 for option in ("-protocol_whitelist", "-format_whitelist"):
                     if option not in before:
                         bad += 1
                         print(f"FAIL: {name} was read without {option}: {' '.join(before)[:200]}")
             since = at + 2
-assert seen >= 10, f"control: only {seen} inputs were seen"
+expected = {"edit", "poster", "thumbnail", "sheet", "motion", "trim", "caption", "join", "card"}
+missing = expected - {command for command, count in seen.items() if count}
+if missing:
+    sys.exit(f"control: no file inputs watched for {', '.join(sorted(missing))}")
+assert sum(seen.values()) >= 10, f"control: too few inputs were seen: {seen}"
 sys.exit(1 if bad else 0)
 WATCHPY
     echo "colons, a dash and a % in a name stayed names"
@@ -8014,7 +8074,8 @@ chain_run() {
     GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 PATH="$ct/bin:$PATH" GH_STUB="$ct/gh" \
         OSC_STUB="$ct/osc" chain_obs_checks "$ct/tag"
     PATH="$ct/bin:$PATH" GH_STUB="$ct/gh" chain_attach_checks "$ct/attach"
-    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 chain_hook_checks "$ct/hook"
+    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 PATH="$ct/bin:$PATH" GH_STUB="$ct/gh" \
+        chain_hook_checks "$ct/hook"
 }
 
 # An install from source that fails part way leaves nothing --uninstall misses
@@ -8077,6 +8138,9 @@ chain_stand_ins() {
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$GH_STUB/calls"
 case "$1 $2" in
+"api --method")
+    [ "$*" = "api --method GET repos/example/repo/actions/workflows/ci.yml/runs -f branch=main -f event=push -f status=success -F per_page=100" ] || exit 1
+    cat "$GH_STUB/runs" ;;
 "api users/milnet01/ssh_signing_keys")
     while IFS= read -r key; do
         printf 'milnet01@users.noreply.github.com namespaces="git" %s\n' "$key"
@@ -8236,21 +8300,29 @@ chain_tag_checks() {
     )
     chain_expect_refusal "a tag signed by a key packaging/release-signers does not list" \
         "is not signed by a key in packaging/release-signers" ./ci.sh --verify-tag v1.3.0
-    # A PGP signature is judged by this machine's keyring, whose answer the
-    # stand-in gives: it must not be asked.
+    # The stand-in keyring vouches for both formats, so accepting either means
+    # Git was allowed to ask it.
     printf '#!/bin/sh\ncat >/dev/null\nprintf "\\n[GNUPG:] %%s\\n" NEWSIG "GOODSIG 0123456789ABCDEF x" "VALIDSIG 0123456789ABCDEF0123456789ABCDEF01234567 2026-01-01 0 0 4 0 1 10 00 0123456789ABCDEF0123456789ABCDEF01234567" "TRUST_ULTIMATE 0 pgp"\n' > "$at/gpg-yes"
     chmod +x "$at/gpg-yes"
-    (
-        cd "$repo"
-        git config gpg.program "$at/gpg-yes"
-        printf 'object %s\ntype commit\ntag v1.3.1\ntagger x <x@example.invalid> 0 +0000\n\nm\n-----BEGIN PGP SIGNATURE-----\n\nx\n-----END PGP SIGNATURE-----\n' \
-            "$(git rev-parse HEAD)" | git hash-object -t tag -w --stdin > "$at/pgp-tag"
-        git update-ref refs/tags/v1.3.1 "$(cat "$at/pgp-tag")"
-        git verify-tag v1.3.1 2>/dev/null
-    ) || { echo "FAIL: the stand-in keyring did not vouch, so the next refusal proves nothing" >&2; exit 1; }
-    chain_expect_refusal "a tag a PGP keyring vouches for" \
-        "is not signed by a key in packaging/release-signers" ./ci.sh --verify-tag v1.3.1
-    (cd "$repo" && git config --unset gpg.program && git tag -d v1.3.1 >/dev/null)
+    local format program block
+    chain_set_version "$at" 1.3.1
+    for format in PGP x509; do
+        case $format in
+            PGP) program=gpg.program block='PGP SIGNATURE' ;;
+            x509) program=gpg.x509.program block='SIGNED MESSAGE' ;;
+        esac
+        (
+            cd "$repo"
+            git config "$program" "$at/gpg-yes"
+            printf 'object %s\ntype commit\ntag v1.3.1\ntagger x <x@example.invalid> 0 +0000\n\nm\n-----BEGIN %s-----\n\nx\n-----END %s-----\n' \
+                "$(git rev-parse HEAD)" "$block" "$block" | git hash-object -t tag -w --stdin > "$at/signed-tag"
+            git update-ref refs/tags/v1.3.1 "$(cat "$at/signed-tag")"
+            git verify-tag v1.3.1 2>/dev/null
+        ) || { echo "FAIL: the $format stand-in keyring did not vouch, so the next refusal proves nothing" >&2; exit 1; }
+        chain_expect_refusal "a tag a $format keyring vouches for" \
+            "is not signed by a key in packaging/release-signers" ./ci.sh --verify-tag v1.3.1
+        (cd "$repo" && git config --unset "$program" && git tag -d v1.3.1 >/dev/null)
+    done
     (
         cd "$repo"
         git checkout -q -
@@ -8484,29 +8556,62 @@ chain_hook_checks() {
     git init -q "$at/elsewhere"
     out=$(cd "$repo" && GIT_DIR=$at/elsewhere/.git ./ci.sh --docs-mode-between HEAD~1 HEAD)
     [ "$out" = --docs ] || { echo "FAIL: GIT_DIR sent ci.sh to another repository: \"$out\"" >&2; exit 1; }
-    # What ci.yml's two jobs ask, from the event GitHub describes. HEAD~1 to HEAD
+    # What ci.yml asks from the event GitHub describes. HEAD~1 to HEAD
     # is documentation alone, so any other answer comes from the event. The base
     # that belongs to the other event is one that would give the other answer.
-    local event notes start
+    local notes start unrelated
     notes=$(git -C "$repo" rev-parse HEAD) start=$(git -C "$repo" rev-parse HEAD~2)
     chain_github_mode() {  # event, base, head
         local pr=$2 before=$2 other=$start
         [ "$2" = "$notes~1" ] || other="$notes~1"
         if [ "$1" = pull_request ]; then before=$other; else pr=$other; fi
         (cd "$repo" && EVENT_NAME=$1 PR_BASE_SHA=$pr PUSH_BEFORE_SHA=$before HEAD_SHA=$3 \
-            ./ci.sh --github-mode 2>/dev/null)
+            GH_TOKEN=${4-stub} GITHUB_REPOSITORY=example/repo GITHUB_REF_NAME=main \
+            ./ci.sh --github-mode 2>"$at/mode.err")
     }
-    for event in push pull_request; do
-        out=$(chain_github_mode "$event" "$notes~1" "$notes")
-        [ "$out" = --docs ] || { echo "FAIL: a $event of documentation chose \"$out\"" >&2; exit 1; }
-        out=$(chain_github_mode "$event" "$start" "$notes")
-        [ -z "$out" ] || { echo "FAIL: a $event with code in it chose \"$out\"" >&2; exit 1; }
-        out=$(chain_github_mode "$event" 0000000000000000000000000000000000000000 "$notes")
-        [ -z "$out" ] || { echo "FAIL: a $event with no commit before it chose \"$out\"" >&2; exit 1; }
+    out=$(chain_github_mode pull_request "$notes~1" "$notes")
+    [ "$out" = --docs ] || { echo "FAIL: a pull request of documentation chose \"$out\"" >&2; exit 1; }
+    out=$(chain_github_mode pull_request "$start" "$notes")
+    [ -z "$out" ] || { echo "FAIL: a pull request with code in it chose \"$out\"" >&2; exit 1; }
+    out=$(chain_github_mode pull_request 0000000000000000000000000000000000000000 "$notes")
+    [ -z "$out" ] || { echo "FAIL: a pull request with no base chose \"$out\"" >&2; exit 1; }
+    chain_passing_runs() {
+        local sha comma=''
+        printf '{"workflow_runs":['
+        for sha in "$@"; do
+            printf '%s{"head_sha":"%s","head_branch":"main","event":"push","status":"completed","conclusion":"success"}' "$comma" "$sha"
+            comma=,
+        done
+        printf ']}\n'
+    }
+    chain_passing_runs "$start" > "$GH_STUB/runs"
+    out=$(chain_github_mode push "$notes~1" "$notes")
+    [ -z "$out" ] || { echo "FAIL: documentation after a cancelled code push chose '$out'" >&2; exit 1; }
+    unrelated=$(git -C "$repo" commit-tree "$start^{tree}" -m unrelated)
+    chain_passing_runs "$unrelated" "$(git -C "$repo" rev-parse "$notes~1")" "$start" > "$GH_STUB/runs"
+    out=$(chain_github_mode push "$start" "$notes")
+    [ "$out" = --docs ] || { echo "FAIL: documentation after a passing code push chose '$out'" >&2; exit 1; }
+    local problem token
+    for problem in unrelated missing empty junk failed no-token; do
+        token=stub
+        case $problem in
+            unrelated) chain_passing_runs "$unrelated" > "$GH_STUB/runs" ;;
+            missing) chain_passing_runs 0000000000000000000000000000000000000000 > "$GH_STUB/runs" ;;
+            empty) chain_passing_runs > "$GH_STUB/runs" ;;
+            junk) echo unexpected > "$GH_STUB/runs" ;;
+            failed) rm "$GH_STUB/runs" ;;
+            no-token)
+                token=''
+                chain_passing_runs "$(git -C "$repo" rev-parse "$notes~1")" > "$GH_STUB/runs" ;;
+        esac
+        out=$(chain_github_mode push "$notes~1" "$notes" "$token")
+        if [ -n "$out" ] || ! grep -qF 'so the full gate runs' "$at/mode.err"; then
+            echo "FAIL: GitHub mode with $problem chose '$out' or did not say why" >&2; exit 1
+        fi
     done
     out=$(chain_github_mode workflow_dispatch "$notes~1" "$notes")
     [ -z "$out" ] || { echo "FAIL: a run started by hand chose \"$out\"" >&2; exit 1; }
-    echo "the full gate for a rename, and --docs for documentation"
+    echo "a push covers code since the last passing run, and doubt gets the full gate"
 
     step "the pre-push hook answers for the pushed commits, not the working tree"
     rm -rf "$repo" "$at/origin.git"
@@ -8876,21 +8981,27 @@ chain_attach_checks() {
 #!/usr/bin/env bash
 n=$(( $(cat "$ZR/count" 2>/dev/null || echo 0) + 1 ))
 echo "$n" > "$ZR/count"
+echo refresh >> "$ZR/calls"
 [ "$n" -gt "$ZR_FAILS" ]
 ZYPPERSTUB
     # A stand-in curl answers with the list of snapshots, or as ZR_LIST says.
     cat > "$zr/curl" <<'CURLSTUB'
 #!/usr/bin/env bash
+printf 'curl %s\n' "$*" >> "$ZR/calls"
 printf '%b' "$ZR_LIST"
 CURLSTUB
-    chmod +x "$zr/zypper" "$zr/curl"
+    cat > "$zr/sleep" <<'SLEEPSTUB'
+#!/bin/sh
+printf 'sleep %s\n' "$*" >> "$ZR/calls"
+SLEEPSTUB
+    chmod +x "$zr/zypper" "$zr/curl" "$zr/sleep"
     # This shell has both functions already, so they go first: what is run below
     # is only what the container's script holds.
     local held
     held=$(pkg_container_script | sed -n '/^zypper_[a-z]* ()/,/^}/p')
     unset -f zypper_refresh zypper_snapshot
     eval "$held"
-    local case fails list want_rc want_url base=http://download.opensuse.org
+    local case fails list want_rc want_url want_calls base=http://download.opensuse.org
     for case in "1|20261221\n20261220\n|0|$base/tumbleweed/repo/oss/" \
                 "2|20261221\n20261220\n|0|$base/history/20261221/tumbleweed/repo/oss/" \
                 "2|<html>\n|0|$base/tumbleweed/repo/oss/" \
@@ -8899,13 +9010,25 @@ CURLSTUB
         rm -f "$zr/count"
         printf '[repo-oss]\nbaseurl=%s\n' "$base/tumbleweed/repo/oss/" > "$zr/oss.repo"
         printf '[repo-update]\nbaseurl=%s\n' "$base/update/tumbleweed/" > "$zr/update.repo"
-        rc=0; (PATH="$zr:$PATH" ZR=$zr ZR_FAILS=$fails ZR_LIST=$list ZYPPER_REPOS=$zr \
-               ZYPPER_RETRY_WAIT=0 zypper_refresh) 2>/dev/null || rc=$?
+        rc=0; (unset ZYPPER_RETRY_WAIT
+               PATH="$zr:$PATH" ZR=$zr ZR_FAILS=$fails ZR_LIST=$list ZYPPER_REPOS=$zr \
+               zypper_refresh) 2>/dev/null || rc=$?
         [ "$rc" = "$want_rc" ] && [ "$(cat "$zr/count")" = $((fails < 3 ? fails + 1 : 3)) ] \
             && grep -qxF "baseurl=$want_url" "$zr/oss.repo" \
             && grep -qxF "baseurl=$base/update/tumbleweed/" "$zr/update.repo" || {
             echo "FAIL: $fails failed refreshes, list '$list': exit $rc after" \
                  "$(cat "$zr/count") tries, reading $(tail -n1 "$zr/oss.repo")" >&2; exit 1; }
+        want_calls=$'refresh\nsleep 120\nrefresh'
+        if [ "$fails" -gt 1 ]; then
+            want_calls+=$'\n'"curl -fsSL -m 60 $base/history/list"
+            if [[ $list == '<html>'* ]]; then
+                want_calls+=$'\nsleep 120'
+            fi
+            want_calls+=$'\nrefresh'
+        fi
+        diff -u <(printf '%s\n' "$want_calls") "$zr/calls" >&2 || {
+            echo "FAIL: $fails failed refreshes, list '$list': wrong waits or snapshot lookup" >&2; exit 1; }
+        rm "$zr/calls"
     done
     echo "a refresh is asked three times, the third from a dated snapshot, and three failures stop the container"
 
@@ -8938,19 +9061,23 @@ for line in re.findall(r"^ *(?:- )?run: *(.*)", release, flags=re.M):
          f"a step holding the release job's grants runs something else: {line}")
 need("continue-on-error" not in text, "no step here may continue on error")
 ci = pathlib.Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
-need(ci.count("$(./ci.sh --github-mode)") == 2 and "git diff" not in ci,
-     "both jobs of ci.yml should leave the mode decision to ./ci.sh --github-mode")
-need(not re.search(r"^    needs:", ci, flags=re.M),
+mode_job, _, gate_jobs = ci.partition("\n  ci:\n")
+need(ci.count("$(./ci.sh --github-mode)") == 1 and "$(./ci.sh --github-mode)" in mode_job
+     and "git diff" not in ci and "actions: read" in mode_job and "actions:" not in gate_jobs,
+     "ci.yml should decide the mode once with ./ci.sh --github-mode and scope its Actions grant")
+need(re.findall(r"^    needs: (.*)$", ci, flags=re.M) == ["mode", "mode"],
      "ci.yml's jobs should run beside each other (DEMO-0485)")
+need(gate_jobs.count("    if: ${{ !cancelled() }}\n") == 2,
+     "both gate jobs should still run if the mode job fails")
 need("continue-on-error" not in ci, "no step of ci.yml may continue on error")
 gate_step = ci.partition("- name: Run the gate\n")[2].partition("\n\n")[0]
 need(re.search(r'^        run: \./ci\.sh "\$MODE"$', gate_step, flags=re.M)
-     and re.search(r"^          MODE: \$\{\{ steps\.mode\.outputs\.mode \}\}$", gate_step, flags=re.M)
+     and re.search(r"^          MODE: \$\{\{ needs\.mode\.outputs\.mode \}\}$", gate_step, flags=re.M)
      and not re.search(r"^ *(?:- )?if:", gate_step, flags=re.M),
      "ci.yml's gate step should always run ./ci.sh in the mode that was decided")
 need(re.search(r"^        run: \./ci\.sh --packages$", ci, flags=re.M),
      "ci.yml's packages job should run ./ci.sh --packages")
-need(ci.count("if: steps.mode.outputs.mode != '--docs'") == 2,
+need(ci.count("if: needs.mode.outputs.mode != '--docs'") == 2,
      "the packages job should build nothing on a documentation-only change")
 for path in pathlib.Path(".github/workflows").glob("*.yml"):
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -9259,7 +9386,7 @@ fi
 step "an unknown mode is refused, naming the modes, before any step runs"
 # Before DEMO-0369, ./ci.sh --help ran the full gate.
 for bad in --help --doc docs; do
-    rc=0; out=$("$gate_self" "$bad" 2>"$tmp/mode.err") || rc=$?
+    rc=0; out=$(DEMOREEL_MODE_PROBE=1 timeout -k 2s 5s "$gate_self" "$bad" 2>"$tmp/mode.err") || rc=$?
     [ "$rc" = 2 ] && [ -z "$out" ] && grep -qx -- '  --finishing' "$tmp/mode.err" || {
         echo "FAIL: ./ci.sh $bad: expected exit 2, no step and the list of modes; got exit $rc:" >&2
         cat "$tmp/mode.err" >&2; exit 1; }
@@ -9267,7 +9394,7 @@ done
 # Run from the folder above, by a relative path: the list is read from the
 # script itself, which $0 no longer named after the cd.
 here=${PWD##*/}
-rc=0; out=$(cd .. && "$here/${gate_self##*/}" --help 2>"$tmp/mode.err") || rc=$?
+rc=0; out=$(cd .. && DEMOREEL_MODE_PROBE=1 timeout -k 2s 5s "$here/${gate_self##*/}" --help 2>"$tmp/mode.err") || rc=$?
 [ "$rc" = 2 ] && grep -qx -- '  --finishing' "$tmp/mode.err" || {
     echo "FAIL: ci.sh run by a relative path from the folder above did not list the modes:" >&2
     cat "$tmp/mode.err" >&2; exit 1; }
@@ -9458,7 +9585,7 @@ for name, sub in [("", parser)] + [kv for s in subs for kv in s.choices.items()]
         seen += 1
         value = action.default
         value = f"{value:g}" if isinstance(value, float) else str(value)
-        if not re.match(re.escape(value) + r"\b", named.group(1)):
+        if not re.match(re.escape(value) + r"\b(?!\.[0-9])", named.group(1)):
             wrong.append(f"{name} {action.option_strings}: help says "
                          f"{named.group(1)!r}, default is {action.default!r}")
 if set(d.ACTION_FORMS) != set(d.ACTION_EXAMPLES):
@@ -9795,11 +9922,14 @@ for line in bad:
 sys.exit(1 if bad else 0)
 EOF
 }
-# The control: an unnamed call through a variable must be found.
+# Each form must be found, even when the others still match.
 # shellcheck disable=SC2016  # the variable is the text the check reads
-printf '%s%s\n' '"$dr_path"' ' record -o x.mp4 -- app' > "$tmp/unnamed.sh"
-if default_name_check "$tmp/unnamed.sh" 2>/dev/null; then
-    echo "FAIL: the check passed an unnamed record called through a variable" >&2; exit 1
+printf '%s%s\n' '"$dr_path"' ' record -o x.mp4 -- app' \
+    './demoreel' ' record -o x.mp4 -- app' '["record",' ' "-o", "x.mp4", "--", "app"]' > "$tmp/unnamed.sh"
+rc=0; unnamed=$(default_name_check "$tmp/unnamed.sh" 2>&1) || rc=$?
+if [ "$rc" != 1 ] || [ "$unnamed" != "$(sed 's/^/records under the default name: /' "$tmp/unnamed.sh")" ]; then
+    echo "FAIL: the check did not report all three unnamed recordings (exit $rc):" >&2
+    echo "$unnamed" >&2; exit 1
 fi
 default_name_check ci.sh
 echo "no recording here uses the default name"
@@ -10425,6 +10555,11 @@ late = ", ".join(f"{ms:.0f}" for ms in off)
 print(f"the sound is {late} ms after the picture")
 if abs(statistics.mean(off)) > 40:
     sys.exit(f"sound and picture are {abs(statistics.mean(off)):.0f} ms apart")
+# Allow more than the measured Xvfb spread (4 to 47 ms) and a frame's rounding.
+spread = max(off) - min(off)
+if spread > 100:
+    sys.exit(f"sound and picture offsets span {spread:.0f} ms (limit 100 ms)")
+print(f"sound and picture offsets span {spread:.0f} ms (within 100 ms)")
 PY
 fi
 
@@ -10621,9 +10756,12 @@ esac
     exit 1
 }
 case $got_system in
-    unset|"$caller_system"|*system_bus_socket*)
+    "$caller_system"|*system_bus_socket*)
         echo "the app could reach the system bus: DBUS_SYSTEM_BUS_ADDRESS was '$got_system'" >&2
         exit 1 ;;
+    unix:path=/*) ;;
+    *) echo "the app's system bus was '$got_system', expected a unix:path= address" >&2
+       exit 1 ;;
 esac
 [ ! -e "${got_system#unix:path=}" ] || {
     echo "the app's system bus address $got_system leads somewhere" >&2
@@ -11805,6 +11943,7 @@ entry(piped, "after.desktop", "Exec=after", "Name=After")
 # the folder its entry names.
 entry(kinds, "terminal.desktop", "Exec=top", "Name=Terminal", "Terminal=true")
 entry(kinds, "placed.desktop", "Exec=./game --new", "Name=Placed", "Path=/opt/My Game")
+entry(kinds, "equals.desktop", "Exec=./game=demo --new", "Name=Equals", "Path=/opt/My Game")
 entry(kinds, "colour.desktop", "Exec=colour", "Name=Color", "Name[en_GB]=Colour",
       "Path=relative", "Terminal=false")
 os.mkfifo(os.path.join(piped, "applications", "a-pipe.desktop"))
@@ -11818,7 +11957,7 @@ rows = [
     ({"XDG_DATA_DIRS": f"relative:{share}"}, ["English", "Plain"]),
     ({"XDG_DATA_HOME": "relative"}, ["Plain"]),
     ({"XDG_DATA_HOME": piped}, ["After", "Plain"]),
-    ({"LC_ALL": "en_GB.UTF-8", "XDG_DATA_HOME": kinds}, ["Colour", "Placed", "Plain"]),
+    ({"LC_ALL": "en_GB.UTF-8", "XDG_DATA_HOME": kinds}, ["Colour", "Equals", "Placed", "Plain"]),
 ]
 bad = []
 
@@ -11844,6 +11983,7 @@ for env, want in rows:
         bad.append(f"under {env} the list holds {got}, not {want}")
 apps = dict(d.window_apps({"XDG_DATA_HOME": kinds, "XDG_DATA_DIRS": share, "LC_ALL": "C.UTF-8"}))
 for name, want in (("Placed", ["env", "-C", "/opt/My Game", "./game", "--new"]),
+                   ("Equals", ["./game=demo", "--new"]),
                    ("Color", ["colour"])):
     if apps.get(name) != want:
         bad.append(f"{name} runs {apps.get(name)}, not {want}")
@@ -12097,11 +12237,19 @@ def check_clicks(window):
                        f"with focus on Record: {window.record.hasFocus()}")
 
     # A scripted step: the button, then an example in its menu.
-    shown = []
+    menu = window.add_step.menu()
+    picked = []
+    deadline = time.monotonic() + 5
 
     def pick():
-        menu = window.add_step.menu()
-        shown.append(menu.isVisible())
+        if not menu.isVisible():
+            if time.monotonic() < deadline:
+                QtCore.QTimer.singleShot(20, pick)
+            else:
+                bad.append("the Add a step menu never became visible")
+                menu.close()
+            return
+        picked.append(True)
         at = menu.actionGeometry(menu.actions()[0]).center()
         QtWidgets.QApplication.sendEvent(menu, QtGui.QMouseEvent(
             QtCore.QEvent.Type.MouseMove, QtCore.QPointF(at), QtCore.QPointF(menu.mapToGlobal(at)),
@@ -12110,9 +12258,9 @@ def check_clicks(window):
         click(menu, at)
         menu.close()
 
-    QtCore.QTimer.singleShot(200, pick)  # the menu's own loop runs until it closes
+    menu.aboutToShow.connect(lambda: QtCore.QTimer.singleShot(0, pick))
     click(window.add_step)
-    settle(lambda: bool(shown), 5)
+    settle(lambda: bool(picked), 5)
     if window.step_list() != ["wait 2"]:
         bad.append(f"two clicks on Add a step gave the steps {window.step_list()}")
     task("adding a step", 2)
@@ -12499,7 +12647,20 @@ def check_folder(window):
     # DEMO-0501: a look that never answers says what Record waits for, and
     # holds up no other folder.
     stuck, held = os.path.join(here, "stuck"), threading.Event()
-    os.path.isdir = lambda path: held.wait(30) and False if path == stuck else isdir(path)
+    answers, looks = [], []
+
+    def stuck_isdir(path):
+        looks.append(path)
+        if path == stuck:
+            held.wait(30)
+            return False
+        return isdir(path)
+
+    def answered(path, _):
+        answers.append(path)
+
+    window.folder_checked.connect(answered, QtCore.Qt.ConnectionType.QueuedConnection)
+    os.path.isdir = stuck_isdir
     try:
         window.folder.setText(stuck)
         settle(lambda: window.folder_problem.text() != "", 5)
@@ -12510,9 +12671,21 @@ def check_folder(window):
         settle(window.record.isEnabled, 5)
         if not window.record.isEnabled():
             bad.append("a folder that never answers keeps the next one from being looked at")
+        # An earlier refusal may already have scheduled a retry.
+        window.folder_again.stop()
+        seen = looks.count(here)
+        held.set()
+        settle(lambda: stuck in answers, 5)
+        if stuck not in answers:
+            bad.append("the held folder look did not answer")
+        elif (not window.record.isEnabled() or window.folder_problem.text()
+              or window.folder_looking is not None or window.folder_again.isActive()
+              or looks.count(here) != seen):
+            bad.append("a late answer from the stuck folder changed the current folder's check")
     finally:
         held.set()
         os.path.isdir = isdir
+        window.folder_checked.disconnect(answered)
     # DEMO-0501: a folder made after it was refused is found without typing.
     late = os.path.join(here, "made-late")
     window.folder.setText(late)
@@ -12561,6 +12734,8 @@ def check_apps(window):
 
 def check(*_):
     window = next(w for w in QtWidgets.QApplication.topLevelWidgets() if hasattr(w, "said"))
+    if mode == "folder":
+        os.stat, os.path.isdir, os.path.exists, QtCore.QDir.exists = early_functions
     settle(window.apps.isEnabled)
     if mode == "names":
         check_names(window)
@@ -12600,14 +12775,22 @@ def check(*_):
 looked_early = []
 if mode == "folder":  # DEMO-0501: on a sleeping drive, a look here delays the window
     import threading
-    real_isdir = os.path.isdir
+    videos = QtCore.QStandardPaths.writableLocation(QtCore.QStandardPaths.StandardLocation.MoviesLocation)
+    folders = {videos, os.path.expanduser("~")} - {""}
+    early_functions = os.stat, os.path.isdir, os.path.exists, QtCore.QDir.exists
 
-    def isdir_spied(path):
-        if threading.current_thread() is threading.main_thread():
-            looked_early.append(path)
-        return real_isdir(path)
+    def early_spy(function):
+        def spied(path, *args, **kwargs):
+            if isinstance(path, QtCore.QDir):
+                folder = path.filePath(args[0]) if args else path.path()
+            else:
+                folder = os.fsdecode(path) if not isinstance(path, int) else ""
+            if folder in folders and threading.current_thread() is threading.main_thread():
+                looked_early.append((function.__name__, folder))
+            return function(path, *args, **kwargs)
+        return spied
 
-    os.path.isdir = isdir_spied
+    os.stat, os.path.isdir, os.path.exists, QtCore.QDir.exists = map(early_spy, early_functions)
 ran = []
 
 
@@ -13829,13 +14012,32 @@ step "a run goes on past what used to hang it, and stops where there is no more 
 ./demoreel record -n "${GATE_RUN}main" -o "$tmp/outside.mp4" -d 1 -s 320x240 \
     -a "move 900 900" -a "click 900 900" -- xclock >/dev/null 2>"$tmp/outside.err" || {
     echo "a point outside the frame failed the run:" >&2; cat "$tmp/outside.err" >&2; exit 1; }
-# Steps left over when the app goes are not played to an empty screen.
-started=$SECONDS
-./demoreel record -n "${GATE_RUN}main" -o "$tmp/leftover.mp4" -d 0 -s 320x240 \
-    -a "wait 4" -a "wait 60" -a "wait 60" -- timeout 3 xclock >/dev/null 2>"$tmp/leftover.err" || {
+# Close the clock during the first step, even when opening its window is slow.
+cat > "$tmp/leftover-app" <<'LEFTOVER'
+#!/bin/sh
+xclock &
+clock=$!
+trap 'kill "$clock" 2>/dev/null; wait "$clock" 2>/dev/null' 0
+for _ in $(seq 1 600); do
+    if [ -e "$1" ]; then
+        exit 0
+    fi
+    sleep 0.1
+done
+exit 1
+LEFTOVER
+chmod +x "$tmp/leftover-app"
+./demoreel record --events -n "${GATE_RUN}main" -o "$tmp/leftover.mp4" -d 0 -s 320x240 \
+    -a "wait 4" -a "wait 1" -a "wait 1" -- "$tmp/leftover-app" "$tmp/leftover.started" \
+    2>"$tmp/leftover.err" | awk -v started="$tmp/leftover.started" '
+        /"event": "step"/ { print > started; close(started) }
+        { print }
+    ' >"$tmp/leftover.events" || {
     echo "a run whose app closed during its steps failed:" >&2; cat "$tmp/leftover.err" >&2; exit 1; }
-[ $((SECONDS - started)) -lt 60 ] || {
-    echo "steps were played for $((SECONDS - started)) s after the app had gone" >&2; exit 1; }
+[ "$(grep -cF '"event": "step"' "$tmp/leftover.events")" = 1 ] || {
+    echo "expected just the first step before the app closed:" >&2
+    cat "$tmp/leftover.events" >&2; exit 1; }
+echo "the clock closed during the first step and no leftover steps ran"
 # A pipe that nothing reads ends the run, saying so; one read late is used.
 # A pipe opened without O_NONBLOCK waits for ever, so the whole block is bounded.
 timeout -s KILL 300 python3 - "$tmp" <<'PIPEPY'
@@ -14097,28 +14299,41 @@ import importlib.machinery, importlib.util, sys, types
 loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
 d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
 loader.exec_module(d)
-d.park_pointer = lambda *_: d.die("stopped answering")
+bus = None
+start_private_bus = d.start_private_bus
+
+def start_bus(*args):
+    global bus
+    bus = start_private_bus(*args)
+    return bus
+
+def park(*_):
+    assert bus is not None and bus.proc.poll() is None and bus.socket.is_socket(), \
+        "the private bus was never listening at park_pointer"
+    d.die("stopped answering")
+
+d.start_private_bus = start_bus
+d.park_pointer = park
 try:
     d.launch(types.SimpleNamespace(gpu=False, desktop_bus=False, cursor=False), ["xclock"], 320, 240,
              d.state_dir() / f"{os.environ['GATE_RUN']}park", d.state_dir() / f"{os.environ['GATE_RUN']}park.display.log",
              sys.stderr, None)
-except SystemExit:
-    pass
-(d.state_dir() / f"{os.environ['GATE_RUN']}park.display.log").unlink(missing_ok=True)
+except SystemExit as exc:
+    assert "stopped answering" in str(exc.code), f"did not reach park_pointer: {exc.code}"
+else:
+    raise AssertionError("launch did not report the stuck pointer")
+finally:
+    for log in ("display", "bus"):
+        (d.state_dir() / f"{os.environ['GATE_RUN']}park.{log}.log").unlink(missing_ok=True)
+if bus.proc.poll() is None or bus.socket.exists():
+    bus.end()
+    raise AssertionError("the private bus outlived the failed launch")
 PARKPY
 if server_left "${GATE_RUN}park"; then
     echo "a display that hung before the app started was left running" >&2
     exit 1
 fi
-# DEMO-0371: the app's private bus goes with it. Its environment is the run's.
-for bus in $(pgrep -u "$(id -u)" -x dbus-daemon 2>/dev/null || true); do
-    case $(tr '\0' '\n' <"/proc/$bus/environ" 2>/dev/null) in
-        *"/${GATE_RUN}park."*)
-            echo "a display that hung before the app started left its private bus running" >&2
-            exit 1 ;;
-    esac
-done
-echo "an app that cannot start, or a display that hangs first, ends the display"
+echo "an app that cannot start ends the display, and a stuck pointer also ends its live private bus"
 
 step "record checks the ending before launch and the take after stopping"
 ffmpeg -nostdin -v error -f lavfi -i testsrc2=s=64x48:r=1:d=3 -c:v libx264 -threads 1 -y "$tmp/playable.mkv"
@@ -14367,7 +14582,15 @@ chmod +x "$tmp/nopactl/pactl"
 cat >"$tmp/sandboxed.sh" <<'WRAP'
 #!/bin/sh
 XAUTHORITY=/run/flatpak/Xauthority setsid sleep 7775 &
-echo "$!" >"$0.stray"
+stray=$!
+for _ in $(seq 1 100); do
+    if [ "$(tr '\0' '\n' 2>/dev/null <"/proc/$stray/cmdline")" = "$(printf 'sleep\n7775')" ]; then
+        echo "$stray" >"$0.stray"
+        break
+    fi
+    kill -0 "$stray" 2>/dev/null || break
+    sleep 0.1
+done
 xclock &
 sleep 2
 exit 0
@@ -14404,6 +14627,7 @@ if [ -n "$left" ]; then
     kill -KILL $left
     exit 1
 fi
+echo "the sandboxed stray started and went with the run"
 # DEMO-0392, DEMO-0391, DEMO-0411, in-process: a state path that is not UTF-8,
 # a pidfd past 1023, and a sink named in another pid namespace.
 python3 - <<'SWEEPPY'

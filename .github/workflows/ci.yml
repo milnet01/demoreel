@@ -20,9 +20,43 @@ concurrency:
 # before a pull request merges, and knows them by these names. Rename one here
 # and every pull request waits for a check that never runs.
 jobs:
+  mode:
+    # The two gate jobs use one answer, even if another run finishes between them.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Decide which mode to run
+        id: mode
+        # Values arrive through env so the shell sees data. GitHub also sets
+        # GITHUB_REPOSITORY and GITHUB_REF_NAME for the lookup on a push.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+        run: |
+          set -euo pipefail
+          mode=$(./ci.sh --github-mode)
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "running: ./ci.sh $mode"
+        shell: bash
+
   ci:
     # Pinned, not ubuntu-latest: ci.sh's parity leg runs the same gate locally
     # in this release, and ubuntu-latest moves to a new one without a commit.
+    needs: mode
+    # If the mode job fails, its empty output selects the full gate.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     # A hung job otherwise burns up to six hours. The install and the gate
     # each have their own limit below:
@@ -91,26 +125,6 @@ jobs:
         # locally if the installed ruff is not the one it names.
         run: pipx install "ruff==$(./ci.sh --ruff-version)"
 
-      - name: Decide which mode to run
-        # ci.sh makes the decision, not this file, so the two jobs cannot
-        # decide differently. A range it cannot resolve gets the full gate,
-        # never the docs one.
-        id: mode
-        # Every value arrives through env, so the shell sees data. Expanded as
-        # ${{ }} it would be substituted into the script before the shell runs,
-        # which makes it code -- see the note on the gate step below.
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE_SHA: ${{ github.event.before }}
-          HEAD_SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          mode=$(./ci.sh --github-mode)
-          echo "mode=$mode" >> "$GITHUB_OUTPUT"
-          echo "running: ./ci.sh $mode"
-        shell: bash
-
       - name: Run the gate
         # Every check lives in ci.sh. Nothing is added here, or the local run
         # and this one would stop being the same thing.
@@ -131,7 +145,7 @@ jobs:
         # hang.
         timeout-minutes: 20
         env:
-          MODE: ${{ steps.mode.outputs.mode }}
+          MODE: ${{ needs.mode.outputs.mode }}
         run: ./ci.sh "$MODE"
 
   packages:
@@ -139,9 +153,10 @@ jobs:
     # clean container of every distro it targets
     # (docs/specs/DEMO-0068-linux-packages.md § 4.4). Its own job, so the
     # gate's time limit is not shared, and beside the gate, not after it: it
-    # took 2 minutes of an 11 minute run (DEMO-0485). It decides the mode for
-    # itself, so on a documentation-only change, which ./ci.sh --docs does not
-    # package either, it passes having built nothing.
+    # took 2 minutes of an 11 minute run (DEMO-0485). On a documentation-only
+    # change it passes having built nothing.
+    needs: mode
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -150,21 +165,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Decide which mode to run
-        id: mode
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE_SHA: ${{ github.event.before }}
-          HEAD_SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          mode=$(./ci.sh --github-mode)
-          echo "mode=$mode" >> "$GITHUB_OUTPUT"
-        shell: bash
-
       - name: Install podman
-        if: steps.mode.outputs.mode != '--docs'
+        if: needs.mode.outputs.mode != '--docs'
         # Whether the runner image already carries it is unverified, and
         # installing it again costs seconds.
         timeout-minutes: 15
@@ -173,7 +175,7 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 install --no-install-recommends -y podman
 
       - name: Build and test the packages
-        if: steps.mode.outputs.mode != '--docs'
+        if: needs.mode.outputs.mode != '--docs'
         # The check is ci.sh's; this job only calls it.
         timeout-minutes: 25
         run: ./ci.sh --packages
