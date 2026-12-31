@@ -61,7 +61,7 @@ buttons, `demoreel window` does the same in a window — see
 
 ## What you get
 
-One `.mp4` file. Just the app, filling the frame. Or, with `demoreel shot`, one
+One `.mp4` file by default. Just the app, filling the frame. Or, with `demoreel shot`, one
 `.png` picture of it — see [Taking a picture](#taking-a-picture). A video can
 then be cut, joined to others and given a line of text — see
 [Finishing a recording](#finishing-a-recording).
@@ -990,7 +990,7 @@ you would only find out by watching it.
 
 | Option | What it does |
 |---|---|
-| `-o`, `--output` | Where to write the video. Without it, the file lands in the current folder, named after the app and the time. A link of your own at this path keeps writing to its target, and a `..` after a link goes up from where the link leads, as the system's own tools do. A file of yours replaced keeps its permissions. Another user's link or file on the path is refused, as is anything that is not an ordinary file, and a path holding a line break. |
+| `-o`, `--output` | Where to write the video. Before the app starts, demoreel checks that ffmpeg can write one H.264 video file with that ending (such as `.mp4` or `.mkv`), with AAC sound for `--audio`. Without `-o`, the file lands in the current folder, named after the app and the time. A link of your own at this path keeps writing to its target, and a `..` after a link goes up from where the link leads, as the system's own tools do. A file of yours replaced keeps its permissions. Another user's link or file on the path is refused, as is anything that is not an ordinary file, and a path holding a line break. |
 | `-d`, `--duration` | How many seconds to record, counted from when the scripted steps finish — so a run with `-a` steps lasts longer than this. `-d 0` means "keep going until I say stop, or until the app closes itself, whichever comes first". |
 | `-s`, `--size` | The size of the picture, like `1280x800`. Both numbers must be above zero, and even for a video. |
 | `-r`, `--framerate` | Frames per second, above zero. |

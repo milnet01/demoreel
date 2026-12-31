@@ -319,6 +319,11 @@ def note(msg):
     emit("note", text=said)
 
 
+def print_path(path):
+    """A caller collecting the path needs its own bytes, even on an ASCII stdout."""
+    sys.stdout.buffer.write(os.fsencode(path) + b"\n")
+
+
 # `record --events`: the run's progress as JSON lines on stdout, for a program
 # driving it, such as `demoreel window`. The contract is
 # docs/specs/DEMO-0086-recording-window.md § 4.3. Names and paths never pass
@@ -326,6 +331,7 @@ def note(msg):
 _events_on = False
 _last_time = None
 PR_SET_PDEATHSIG = 1  # linux/prctl.h
+PR_SET_CHILD_SUBREAPER = 36  # linux/prctl.h
 
 
 def start_events():
@@ -877,6 +883,21 @@ def state_dir():
     return d
 
 
+def run_dirs():
+    """The current state directory and, after login, an earlier run's fallback."""
+    current = state_dir()
+    yield current
+    fallback = Path("/tmp") / current.name
+    try:
+        st = os.lstat(fallback)
+    except OSError:
+        return
+    if (stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid()
+            and not current.samefile(fallback)):
+        fallback.chmod(0o700)
+        yield fallback
+
+
 def alive(pid):
     """Whether a process we may signal holds this pid. Another user's counts as
     gone: it is no run of ours."""
@@ -986,17 +1007,36 @@ def claim_name(name):
 
     The lock file is never removed. Unlinking it would let a later run lock a
     fresh inode while an earlier one still holds the old, which is two owners.
-    Returns the open descriptor, which must stay open until the run ends.
+    Returns the open descriptors, which must stay open until the run ends.
     Children do not inherit it: Popen closes descriptors by default, and an
     app left running must not keep the name.
     """
-    fd = os.open(run_file(name, ".lock"), os.O_RDWR | os.O_CREAT, 0o600)
+    # Hold both when the fallback exists: a run there may have started
+    # before login, or may still be on its way to taking its lock.
+    held = []
+    try:
+        for folder in run_dirs():
+            held.append(lock_name(folder, name))
+    except (OSError, SystemExit):
+        for fd in held:
+            os.close(fd)
+        raise
+    return held
+
+
+def lock_name(folder, name):
+    """Take the name's lock in one folder, or report the run holding it."""
+    path = folder / f"{name}.lock"
+    try:
+        fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    except OSError as exc:
+        die(tr("could not write to {path}: {reason}.", path=path, reason=exc.strerror))
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         os.close(fd)
         try:
-            entry = json.loads(run_file(name, ".json").read_text())
+            entry = json.loads((folder / f"{name}.json").read_text())
         except (OSError, ValueError):
             entry = None
         # The holder writes its state file a moment after it takes the lock.
@@ -1879,12 +1919,13 @@ ENCODER = [
 ]
 # And the sound, for record --audio.
 AUDIO_ENCODER = ["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"]
+PICTURE_QUEUE_BYTES = 256 * 1024 * 1024
 _input_queue = None
 
 
-def input_queue():
-    """A deep queue for each input of record --audio, where this ffmpeg takes
-    one, so neither input drops packets while ffmpeg reads the other.
+def input_queue(packet_bytes=0):
+    """A queue for each input of record --audio, where this ffmpeg takes one.
+    A packet of x11grab is a whole uncompressed frame, so 1024 took gigabytes.
 
     ffmpeg 9.1 made -thread_queue_size an output option alone and refuses it
     before an input, so the recording never starts. Its help then says "on
@@ -1900,8 +1941,13 @@ def input_queue():
         except (OSError, subprocess.TimeoutExpired):
             told = ""
         takes = re.search(r"^-thread_queue_size\s.*\bfrom the demuxer", told, re.MULTILINE)
-        _input_queue = ["-thread_queue_size", "1024"] if takes else []
-    return _input_queue
+        _input_queue = bool(takes)
+    if not _input_queue:
+        return []
+    packets = 1024
+    if packet_bytes:
+        packets = max(1, min(packets, PICTURE_QUEUE_BYTES // packet_bytes))
+    return ["-thread_queue_size", str(packets)]
 
 
 def start_ffmpeg(env, display, width, height, framerate, part, logfile, cursor,
@@ -1921,7 +1967,7 @@ def start_ffmpeg(env, display, width, height, framerate, part, logfile, cursor,
     cmd = [
         "ffmpeg", "-hide_banner", "-loglevel", "level+info", "-nostats",
         "-progress", "pipe:1", "-stats_period", "0.05",
-        *(input_queue() if monitor else []),
+        *(input_queue(width * height * 4) if monitor else []),
         "-f", "x11grab", "-framerate", str(framerate),
         "-draw_mouse", "1" if cursor else "0",
         "-video_size", f"{width}x{height}", "-i", f"{display}.0",
@@ -1978,6 +2024,34 @@ def start_ffmpeg(env, display, width, height, framerate, part, logfile, cursor,
             pass
     threading.Thread(target=drain, daemon=True).start()
     return proc, log, lag
+
+
+def check_video_ending(output, audio, folder):
+    """Try the recording's streams in the container ffmpeg picks for the name.
+
+    One frame even works with a .png ending, and two were too few for ffprobe
+    to recognise a .ts. A folder of its own catches a playlist and its pieces.
+    """
+    with tempfile.TemporaryDirectory(dir=folder) as work:
+        sample = Path(work) / ("sample" + output.suffix)
+        with contextlib.suppress(subprocess.SubprocessError):
+            subprocess.run(
+                ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi",
+                 "-i", "color=s=16x16:d=1",
+                 *(["-f", "lavfi", "-i", "anullsrc=d=1"] if audio else []),
+                 "-map", "0:v", *(["-map", "1:a"] if audio else []),
+                 *ENCODER, *(AUDIO_ENCODER if audio else []), str(sample)],
+                # Its own session: a terminal's Ctrl+C would fail the file name.
+                capture_output=True, timeout=CALL_TIMEOUT, check=True, start_new_session=True)
+            if list(Path(work).iterdir()) == [sample]:
+                codecs = subprocess.run(
+                    ["ffprobe", "-v", "error", "-show_entries", "stream=codec_name",
+                     "-of", "csv=p=0", str(sample)], capture_output=True,
+                    timeout=CALL_TIMEOUT, check=True, start_new_session=True).stdout.splitlines()
+                if b"h264" in codecs and (not audio or b"aac" in codecs):
+                    return
+    die(tr("ffmpeg cannot write this recording to {name}. Try a name ending in .mp4.",
+           name=output.name))
 
 
 def new_part(output, suffix=None, kind="part"):
@@ -2275,18 +2349,25 @@ def display_is_blank(env, display, width, height):
         width, height, env=env))
 
 
-def video_is_blank(output, at, width, height):
-    """True if the finished video is one flat colour at `at` seconds in, or in
-    its last half second when `at` is None.
+def video_is_blank(output, at, width, height, framerate):
+    """True if the finished video is one flat colour at `at` seconds in, or on
+    its last frame when `at` is None.
 
     display_is_blank reads the X side, and on record --gpu the video comes from
     the compositor instead, so a recorder writing black under a drawn display
     would pass it. This asks the file the same question, at the moments the
     display was asked, with the same test. Raises SampleError, as that does.
     """
-    seek = ["-sseof", "-0.5"] if at is None else ["-ss", f"{at:.3f}"]
-    return frame_is_flat(grey_frame([*seek, "-i", str(output)], width, height,
-                                    path=output))
+    if at is None:
+        # At one frame a second no frame starts in the last half second. Put
+        # the last frame first, bounding reverse even if the file cannot seek.
+        tail = max(0.5, 2 / framerate)
+        source = ["-sseof", str(-tail), "-i", str(output), "-vf", f"trim=duration={tail},reverse"]
+    else:
+        # The frame on screen then began up to one frame's time before, and at a
+        # slow rate it can be the last there is.
+        source = ["-ss", f"{max(0, at - 1 / framerate):.3f}", "-i", str(output)]
+    return frame_is_flat(grey_frame(source, width, height, path=output))
 
 
 def dominant_fraction(frame):
@@ -2357,16 +2438,16 @@ def wait_until_drawn(env, display, width, height, timeout):
 
 
 def stop_recorder(proc, part):
-    """Ask the recorder to finish so the file gets its index written; a killed
+    """Ask the recorder to finish and say whether it stopped cleanly. A killed
     recorder leaves an mp4 that most players refuse to open. ffmpeg takes `q`
     on its stdin, wf-recorder takes SIGINT. To put the index first ffmpeg writes
     the whole file again, so its time grows with the file, as finish_part's does."""
     if proc.poll() is not None:
-        return
+        return False
     if _display_gone.is_set():  # no video to save, and it cannot finish
         proc.kill()
         proc.wait()
-        return
+        return False
     try:
         if proc.args[0] == "wf-recorder":
             proc.send_signal(signal.SIGINT)
@@ -2381,7 +2462,8 @@ def stop_recorder(proc, part):
     except OSError:
         size = 0
     try:
-        proc.wait(timeout=15 + size / SLOWEST_COPY)
+        # ffmpeg exits 0 on q. wf-recorder catches SIGINT and exits 0 too.
+        return proc.wait(timeout=15 + size / SLOWEST_COPY) == 0
     except subprocess.TimeoutExpired:
         proc.terminate()
         try:
@@ -2389,6 +2471,7 @@ def stop_recorder(proc, part):
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait()
+        return False
 
 
 def signal_group(proc, sig):
@@ -2400,8 +2483,15 @@ def signal_group(proc, sig):
     any of them lives, so once the leader has been reaped a process holding that
     pid is a stranger who was given a free number, and its group is not ours.
     """
-    if proc.poll() is not None and proc_stat(proc.pid, 3) is not None:
-        return False
+    if proc.poll() is not None:
+        if proc_stat(proc.pid, 3) is not None:
+            return False
+        # Adopted zombies keep the group alive. Only reap this group, and
+        # only once Popen has collected its leader's status.
+        if not sig:
+            with contextlib.suppress(ChildProcessError):
+                while os.waitpid(-proc.pid, os.WNOHANG)[0]:
+                    pass
     try:
         os.killpg(proc.pid, sig)
     except ProcessLookupError:
@@ -2430,6 +2520,7 @@ def end_process(proc):
 # of its own, /run/flatpak/Xauthority, and passes this one through (measured
 # 2026-12-08), so a Flatpak's strays carry it with no private sink (DEMO-0382).
 RUN_MARK = "DEMOREEL_RUN"
+STRAY_PASSES = 4  # allow for restarts, but not an endless chain
 
 
 def end_strays(auth, sound):
@@ -2451,6 +2542,15 @@ def end_strays(auth, sound):
              RUN_MARK.encode() + b"=" + os.fsencode(auth)}
     if sound is not None:
         marks.add(f"PULSE_SINK={sound.sink}".encode())
+    for _ in range(STRAY_PASSES):
+        held = find_strays(marks)
+        if not held:
+            break
+        end_held(held)
+
+
+def find_strays(marks):
+    """Pidfds of live strays, including orphans adopted by this run."""
     held = []
     for entry in os.scandir("/proc"):
         if not entry.name.isdigit() or int(entry.name) == os.getpid():
@@ -2462,14 +2562,25 @@ def end_strays(auth, sound):
         except OSError:
             continue  # gone already
         try:
-            environ = Path(entry.path, "environ").read_bytes().split(b"\0")
+            ours = marks.intersection(Path(entry.path, "environ").read_bytes().split(b"\0"))
+        except PermissionError:
+            # ssh-agent hides its environment. With the run's direct children
+            # waited for, only an adopted orphan can still be our child.
+            try:
+                ours = os.waitid(os.P_PIDFD, fd, os.WEXITED | os.WNOHANG | os.WNOWAIT) is None
+            except OSError:
+                ours = False  # not our child, or the kernel cannot tell
         except OSError:
-            environ = []  # gone, or bwrap's, which ends with its child
-        if marks.intersection(environ):
+            ours = False  # gone
+        if ours:
             held.append(fd)
         else:
             os.close(fd)
+    return held
 
+
+def end_held(held):
+    """End the processes held by these pidfds, then close the descriptors."""
     # A pidfd reads as ready once its process has exited. poll, not select:
     # select refuses a descriptor past 1023 (DEMO-0391).
     watcher = select.poll()
@@ -2480,7 +2591,7 @@ def end_strays(auth, sound):
         return len(watcher.poll(0)) == len(held)
 
     for sig in (signal.SIGTERM, signal.SIGKILL):
-        if not held or poll(ended, 0):
+        if poll(ended, 0):
             break
         for fd in held:
             with contextlib.suppress(ProcessLookupError):
@@ -3484,6 +3595,9 @@ def launch(a, command, width, height, base, displaylog, appout, sound):
     first sees it. Nothing is left running if the app cannot be started, the
     sink included.
     """
+    # Orphans then belong to this run until teardown, even in a new session
+    # with an unreadable environment. Where refused, the run's marks still work.
+    ctypes.CDLL(None).prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)
     if a.gpu:
         server, display, auth, wayland = start_gpu_display(width, height, base,
                                                            displaylog)
@@ -3635,8 +3749,8 @@ class Checks:
     None means the end of the video.
     moved: how the window stopped filling the frame, said once.
     put_back: whether the window was sized to the frame again mid-run.
-    stopped_early: whether the recorder or the display ended before the run
-    asked them to, so the video stops short of what was asked for.
+    stopped_early: whether the recorder or display ended early, or the recorder
+    failed while finishing, so the video may stop short of what was asked for.
     """
 
     def __init__(self, window=None):
@@ -3857,7 +3971,7 @@ def video_fault(a, output, video, logpath, width, height, checks):
     if a.gpu:
         for when, at in checks.sampled:
             try:
-                flat = video_is_blank(video, at, width, height)
+                flat = video_is_blank(video, at, width, height, a.framerate)
             except SampleError as exc:
                 why = str(exc)
                 return lambda kept: (
@@ -4005,6 +4119,8 @@ def cmd_record(a):
             if a.audio and not has_pulse_input():
                 die(tr("--audio needs an ffmpeg that can read from a sound server, "
                        "and this one has no pulse input."))
+        if a.output:
+            check_video_ending(output, a.audio, statefile.parent)
         sound = private_sound(a.audio, a.name)
         server, app, display, auth, env, wayland, bus = launch(
             a, command, width, height, state_dir() / a.name, displaylog, appout,
@@ -4032,9 +4148,7 @@ def cmd_record(a):
         # on its own. A display that died takes the app with it, which looks
         # like an app that closed, so that is asked too, and last: the app can
         # see the connection go before the server can be seen to have ended.
-        early = recorder.poll() is not None
-        stop_recorder(recorder, part)
-        checks.stopped_early = early or server.poll() is not None
+        checks.stopped_early = not stop_recorder(recorder, part) or server.poll() is not None
         check_at_end(env, app, window, display, width, height, checks)
         ran_through = True
     finally:
@@ -4054,8 +4168,10 @@ def cmd_record(a):
     vouch_for(a, output, part, logpath, width, height, checks)
     try:
         output = move_into_place(part, output)
-    except SystemExit:
-        keep_failed_take(part, output)
+    except SystemExit as exc:
+        kept = keep_failed_take(part, output)
+        if kept is not None and kept != part:
+            die(refusal_text(exc) + "\n  " + tr("This run's video is in {path}.", path=kept))
         raise
     if a.audio:
         level = loudest(output)
@@ -4079,7 +4195,7 @@ def cmd_record(a):
     if a.events:
         emit("done", path=str(output))
     else:
-        print(output)
+        print_path(output)
 
 
 def take_picture(env, display, width, height, cursor, output, gpu):
@@ -4244,7 +4360,7 @@ def cmd_shot(a):
     if failed:
         die(f"{failed}\n  " + tr("Its display log is kept in {folder}", folder=rundir))
     shutil.rmtree(rundir, ignore_errors=True)
-    print(output)
+    print_path(output)
 
 
 def cmd_check(a):
@@ -4399,13 +4515,13 @@ def live_runs():
     delete the file it has just written.
     """
     live = []
-    for f in sorted(state_dir().glob("*.json")):
+    for f in sorted(file for folder in run_dirs() for file in folder.glob("*.json")):
         try:
             entry = json.loads(f.read_text())
         except (OSError, ValueError):
             continue  # gone since the glob, or not ours to read
         if isinstance(entry, dict) and is_our_run(entry):
-            live.append(entry)
+            live.append(dict(entry, statefile=f))
     return live
 
 
@@ -4442,7 +4558,7 @@ def cmd_stop(a):
     if not finished:
         die(tr("the recording failed after it was stopped, so there is no "
                "video to hand back.\n  Its own error message says why."))
-    print(finished)
+    print_path(finished)
 
 
 def wait_for_video(entry):
@@ -4461,7 +4577,7 @@ def wait_for_video(entry):
     # it, which may be the same script that is waiting on this stop.
     poll(lambda: not is_our_run(entry) or proc_stat(pid, 3) == "Z", None)
     try:
-        final = json.loads(run_file(entry["name"], ".json").read_text())
+        final = json.loads(entry["statefile"].read_text())
     except (OSError, ValueError):
         return None
     if (isinstance(final, dict) and final.get("pid") == pid
@@ -4483,7 +4599,6 @@ def wait_until_recording(entry):
     either starts recording or exits. A run that exits first is reported as
     such, since there is no path to print.
     """
-    statefile = run_file(entry["name"], ".json")
     pid = entry["pid"]
     # A file written by 0.1.x has no "recording" key, and existed only once
     # that run was already recording.
@@ -4496,7 +4611,7 @@ def wait_until_recording(entry):
         # wait_for_video.
         over = not is_our_run(entry) or proc_stat(pid, 3) == "Z"
         try:
-            current = json.loads(statefile.read_text())
+            current = json.loads(entry["statefile"].read_text())
         except (OSError, ValueError):
             current = {}
         # Same pid, or a new run that took the name after this one died would
@@ -4505,6 +4620,7 @@ def wait_until_recording(entry):
                 or (over and not current.get("recording", True))):
             die(tr("the recording ended before it started recording, so there "
                    "is no video to stop."))
+        current["statefile"] = entry["statefile"]
         return current if current.get("recording", True) else None
     return poll(recording, None)
 
@@ -8677,7 +8793,7 @@ def make_film(scenes, raw_output, size=None, rate=None, also_read=(), music=None
             leftover.unlink(missing_ok=True)
         shutil.rmtree(workdir, ignore_errors=True)
     summarise(output)
-    print(output)
+    print_path(output)
 
 
 # The most of an edit script that is read. A list of scenes is a few kilobytes.
@@ -8955,7 +9071,7 @@ def cmd_poster(a):
     finally:
         hold_signals()
         part.unlink(missing_ok=True)
-    print(output)
+    print_path(output)
 
 
 # A YouTube thumbnail is 16:9 at 1280x720, and YouTube takes one of at most
@@ -9016,7 +9132,7 @@ def cmd_thumbnail(a):
                    "at most 2 MB. The same frame as a .jpg is smaller.",
                    size=f"{size / 1_000_000:.1f}"))
         output = move_into_place(part, output)
-    print(output)
+    print_path(output)
 
 
 def title_filter(words, workdir):
@@ -9193,7 +9309,7 @@ def cmd_sheet(a):
             die(tr("could not put the frames together into one picture.")
                 + (f"\n  {said}" if said else ""))
         output = move_into_place(part, output)
-    print(output)
+    print_path(output)
 
 
 def finishing_problems():
@@ -9630,8 +9746,6 @@ def main():
     # The language is chosen before the parser exists: argparse translates its
     # group titles as the parser is built (§ 4.6).
     use_languages(chosen_languages(os.environ))
-    # The path on stdout is the file's own bytes, whether or not they are UTF-8.
-    sys.stdout.reconfigure(errors="surrogateescape")
     # An inherited WAYLAND_SOCKET names a connection libwayland takes ahead
     # of WAYLAND_DISPLAY, and winit when that is empty. Every process demoreel
     # starts must go without it: with it, a winit app aborted at start and

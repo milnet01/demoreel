@@ -9706,6 +9706,28 @@ grep -q 'was blank at the end' "$tmp/blank.err" || {
 [ -s "$tmp/blank.mp4" ] || { echo "the partial video was not left on disk" >&2; exit 1; }
 echo "a blank recording exits non-zero, prints no path, and leaves its file"
 
+step "record --audio bounds the raw picture queue and keeps the sound queue"
+python3 - "$tmp/queue.log" <<'QUEUEPY'
+import importlib.machinery, importlib.util, sys
+from unittest.mock import Mock
+loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+# ffmpeg 6.1.1 takes the option before an input, 9.1 refuses it there.
+d.subprocess.run = Mock(return_value=Mock(stdout="-thread_queue_size <int> from the demuxer"))
+d.subprocess.Popen = Mock(side_effect=InterruptedError)
+for width, height in ((1600, 1000), (3840, 2160)):
+    try:
+        d.start_ffmpeg({}, ":private", width, height, 30, "part", sys.argv[1], False, "monitor")
+    except InterruptedError:
+        d.subprocess.Popen.call_args.kwargs["stderr"].close()
+    cmd = d.subprocess.Popen.call_args.args[0]
+    picture, sound = [int(cmd[i+1]) for i, word in enumerate(cmd) if word == "-thread_queue_size"]
+    size = picture * width * height * 4
+    assert 0 < size <= 256 * 1024**2 and sound == 1024, f"{width}x{height}: {size} bytes, sound {sound}"
+print("queues: at most 256 MiB of pictures and 1024 sound packets")
+QUEUEPY
+
 step "no sound server: record goes on, record --audio stops"
 # DEMO-0106 INV-7. Every run gives its app a private sound output. Where none
 # can be made, a run without --audio goes on with a note, since a run that is
@@ -10787,6 +10809,25 @@ for words in 'stopped answering' 'GPU display did not start' 'GPU display did no
         echo "gpu_stalled does not know '$words'" >&2; exit 1; }
 done
 echo "again on a busy card, at most 3 times; once on a free card, on another failure and without --gpu"
+
+step "the --gpu checks read the frame on screen at one frame a second"
+ffmpeg -nostdin -v error -f lavfi -i testsrc2=s=64x48:r=1:d=4 \
+    -vf 'drawbox=color=black:t=fill:enable=lt(n\,3)' -c:v libx264 -threads 1 -y "$tmp/slow.mp4"
+python3 - "$tmp/slow.mp4" <<'SLOWPY'
+import importlib.machinery, importlib.util, sys, types
+from pathlib import Path
+loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+video = Path(sys.argv[1])
+checks = d.Checks()
+# At 3.6 no later frame starts, and the one on screen is the last.
+checks.sampled = [("halfway", 3.6), ("at the end", None)]
+args = types.SimpleNamespace(gpu=True, framerate=1)
+fault = d.video_fault(args, video, video, None, 64, 48, checks)
+assert fault is None, fault(video.name)
+print("one fps: the last frame alone is drawn and passes, on screen halfway or at the end")
+SLOWPY
 
 step "the --gpu backend records an app that needs the card"
 # DEMO-0006. Xvfb has no DRI, so a GPU app records black on it whatever flags it
@@ -13825,6 +13866,70 @@ for bus in $(pgrep -u "$(id -u)" -x dbus-daemon 2>/dev/null || true); do
 done
 echo "an app that cannot start, or a display that hangs first, ends the display"
 
+step "record checks the ending before launch and the take after stopping"
+ffmpeg -nostdin -v error -f lavfi -i testsrc2=s=64x48:r=1:d=3 -c:v libx264 -threads 1 -y "$tmp/playable.mkv"
+for case_name in ending flush killed sync; do
+    XDG_RUNTIME_DIR="$tmp/take-state" python3 - "$tmp" "$case_name" <<'TAKEPY'
+import contextlib, errno, importlib.machinery, importlib.util, io, os, subprocess, sys
+from pathlib import Path
+from unittest.mock import Mock
+loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+top, case = Path(sys.argv[1]), sys.argv[2]
+parser = d.build_parser()
+def record(name):
+    args = parser.parse_args(["record", "-n", os.environ["GATE_RUN"] + name,
+                              "-o", str(top / name), "--", "xclock"])
+    d.cmd_record(args)
+
+d.private_sound = Mock(return_value=None)
+if case == "ending":
+    d.launch = Mock(side_effect=RuntimeError("launched"))
+    late = []
+    for name in ("no-ending", "bad.unknown", "bad.gif", "bad.webm", "bad.mp3", "bad.png"):
+        try:
+            record(name)
+        except RuntimeError:
+            late.append(name)
+        except SystemExit as exc:
+            assert name in str(exc.code) and ".mp4" in str(exc.code), exc.code
+    assert not late, f"reached launch with {late}"
+    print("ending: refused all six before launch")
+    sys.exit()
+
+# A readable video alone cannot say whether the last frames made it.
+d.launch = Mock(return_value=(Mock(poll=lambda: None), None, ":private", None, {}, None, None))
+d.place_window = d.settle = d.run_countdown = d.check_at_end = d.end_run = Mock()
+take = (top / "playable.mkv").read_bytes()
+def start(a, env, display, wayland, width, height, part, log, sound):
+    part.write_bytes(take)
+    end = {"flush": "exit 1", "killed": "kill -KILL $$", "sync": "exit 0"}[case]
+    proc = subprocess.Popen(["sh", "-c", 'read -r key || [ "$key" = q ] || exit 2; ' + end],
+                            stdin=subprocess.PIPE)
+    return proc, None, 0
+d.start_recorder = start
+if case == "sync":
+    d.sync_part = Mock(side_effect=OSError(errno.ENOSPC, "disk full"))
+output = top / (case + ".mkv")
+out, err = io.TextIOWrapper(io.BytesIO()), io.StringIO()
+with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+    try:
+        record(output.name)
+    except SystemExit as exc:
+        said = err.getvalue() + str(exc.code)
+    else:
+        raise AssertionError(f"{case}: reported success with a cut .mkv")
+assert output.read_bytes() == take and not out.tell(), (case, said)
+if case == "sync":
+    assert "disk full" in said and f"video is in {output}" in said, "sync: kept video not reported"
+    print("sync: named the kept video and the write failure")
+else:
+    assert "recorder stopped early" in said, (case, said)
+    print(f"{case}: refused the cut .mkv and kept it")
+TAKEPY
+done
+
 step "a recorder killed mid-run fails the run"
 # DEMO-0116. A killed ffmpeg leaves an mp4 with no index. The file is there
 # and not empty, and the run used to print its path and exit 0.
@@ -13942,6 +14047,60 @@ d.end_process(done)
 assert not signalled, f"signalled a reused group: {signalled}"
 print("a run's children go with it, and a reused number is left alone")
 REUSEPY
+
+step "a replacement and an app child with an unreadable environment go too"
+for stray_kind in replacement unreadable; do
+    python3 - "$tmp" "$stray_kind" <<'ORPHANPY'
+import importlib.machinery, importlib.util, os, select, sys, types
+from pathlib import Path
+loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+base, kind = Path(sys.argv[1]) / "orphan", sys.argv[2]
+d.start_xvfb = lambda *args: (None, ":private", base)
+d.park_pointer = lambda *args: None
+args = types.SimpleNamespace(gpu=False, desktop_bus=True, cursor=False)
+# The orphan holds the output pipe open. Closing its input releases it even
+# when the check fails.
+child = """
+import ctypes, os, signal, sys
+if os.fork():
+    os._exit(0)
+os.setsid()
+if sys.argv[1] == "unreadable":
+    assert ctypes.CDLL(None).prctl(4, 0, 0, 0, 0) == 0  # PR_SET_DUMPABLE
+else:
+    def replace(*args):
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        if os.fork():
+            os._exit(0)
+    signal.signal(signal.SIGTERM, replace)
+print(os.getpid(), flush=True)
+os.read(0, 1)
+"""
+reader, release = os.pipe()
+os.dup2(reader, 0)
+report, writer = os.pipe()
+with os.fdopen(writer, "wb") as out:
+    _, app, _, auth, _, _, _ = d.launch(args, [sys.executable, "-c", child, kind],
+                                        64, 48, base, None, out, None)
+try:
+    app.wait(timeout=10)
+    pid = int(os.read(report, 128))
+    if kind == "unreadable":
+        try:
+            Path(f"/proc/{pid}/environ").read_bytes()
+        except PermissionError:
+            pass
+        else:
+            sys.exit("control: the orphan's environment was readable")
+    d.end_run(app, None, None, None, auth)
+    assert select.select([report], [], [], 0)[0], f"{kind}: a detached child survived"
+finally:
+    os.close(release)
+print(f"{kind}: no detached child survived")
+ORPHANPY
+done
 
 step "a sandboxed app's strays go with it, and teardown takes any path, descriptor and namespace"
 # DEMO-0382. Inside a Flatpak XAUTHORITY is /run/flatpak/Xauthority, so a stray
@@ -14425,6 +14584,16 @@ else:
 print("a refused signal is reported as a run that is no longer ours")
 REFUSEDPY
 
+step "a finished path keeps its bytes on an ASCII stdout"
+ffmpeg -nostdin -v error -f lavfi -i testsrc2=s=64x48:d=1 -c:v libx264 -threads 1 -y "$tmp/bytes.mp4"
+bytes_path="$tmp/$(printf 'b\303\251\377.png')"
+if ! PYTHONUTF8=1 PYTHONIOENCODING=ascii ./demoreel poster "$tmp/bytes.mp4" -t 0 -o "$bytes_path" \
+        >"$tmp/bytes.out" 2>"$tmp/bytes.err" || [ "$(cat "$tmp/bytes.out")" != "$bytes_path" ]; then
+    cat "$tmp/bytes.err" >&2
+    echo "ASCII stdout lost the file name's bytes" >&2; exit 1
+fi
+echo "ASCII stdout delivered the file name byte for byte"
+
 step "a path that cannot be written is said, not a traceback"
 # DEMO-0094. -o or --app-log under a folder that cannot be made ended in a
 # Python traceback from mkdir or open.
@@ -14550,7 +14719,8 @@ try:
     except SystemExit as exc:
         named = str(exc.code)
 finally:
-    os.close(held)
+    for fd in held:
+        os.close(fd)
 if "(pid" in second.stderr or f"(pid {os.getpid()})" not in named:
     sys.exit(f"over an earlier run's state file, whose pid was {gone.pid}, a run said:\n"
              f"{second.stderr}and over the holder's own, {os.getpid()}:\n{named}")
@@ -14762,6 +14932,59 @@ else
     done
     echo "$flatpak_app drew on the private display with no flags, and with the three"
 fi
+
+step "stop and the name lock find a run begun before login"
+python3 - "$tmp" <<'LOGINPY'
+import contextlib, importlib.machinery, importlib.util, io, os, sys, types
+from pathlib import Path
+loader = importlib.machinery.SourceFileLoader("demoreel", "./demoreel")
+d = importlib.util.module_from_spec(importlib.util.spec_from_loader("demoreel", loader))
+loader.exec_module(d)
+top = Path(sys.argv[1])
+fallback, login = top / "fallback", top / "login"
+d.Path = lambda path: fallback if path == "/tmp" else Path(path)
+os.environ["XDG_RUNTIME_DIR"] = str(fallback)
+name = os.environ["GATE_RUN"] + "login"
+held = d.claim_name(name)
+file = d.run_file(name, ".json")
+entry = dict(pid=os.getpid(), starttime=d.proc_starttime(os.getpid()), name=name,
+             recording=False, output="before.mp4")
+d.write_state(file, entry)
+os.environ["XDG_RUNTIME_DIR"] = str(login)
+failures = []
+try:
+    d.claim_name(name)
+    failures.append("claimed twice")
+except SystemExit as exc:
+    assert "already running" in str(exc.code), exc.code
+d.claim_name(name + "second")
+os.environ["XDG_RUNTIME_DIR"] = str(fallback)
+try:
+    d.claim_name(name + "second")
+    failures.append("claimed twice in reverse order")
+except SystemExit as exc:
+    assert "already running" in str(exc.code), exc.code
+os.environ["XDG_RUNTIME_DIR"] = str(login)
+if not d.live_runs():
+    failures.append("missing from live runs")
+assert not failures, failures
+# The first read sees startup. Both later reads must use that same folder.
+live = d.live_runs()
+d.live_runs = lambda: live
+d.write_state(file, dict(entry, recording=True))
+def finish(pid, sig):
+    if sig:
+        assert pid == entry["pid"] and sig == d.signal.SIGUSR1, (pid, sig)
+        d.write_state(file, dict(entry, recording=True, result="ok", output="finished.mp4"))
+        d.is_our_run = lambda entry: False
+d.os.kill = finish
+out = io.TextIOWrapper(io.BytesIO())
+with contextlib.redirect_stdout(out):
+    d.cmd_stop(types.SimpleNamespace(name=name))
+out.flush()
+assert out.buffer.getvalue() == b"finished.mp4\n", out.buffer.getvalue()
+print("login: name held, run listed, stop read the final path")
+LOGINPY
 
 step "a session without XDG_RUNTIME_DIR finds a run that has it"
 # DEMO-0094. cron, or SSH without PAM, has no XDG_RUNTIME_DIR, and looked in

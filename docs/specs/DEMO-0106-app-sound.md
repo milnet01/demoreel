@@ -120,9 +120,11 @@ second input and the audio encoder:
 -c:a aac -b:a 192k -ar 48000 -ac 2
 ```
 
-Where this ffmpeg takes `-thread_queue_size` before an input, both inputs get it,
-the x11grab one too, so neither drops packets while the other is read. ffmpeg 9.1
-refuses it there, so `input_queue` leaves it out and ffmpeg's own queue serves.
+Where ffmpeg takes `-thread_queue_size` before an input, the sound queue holds
+1024 packets. Each x11grab packet is a raw frame at four bytes per pixel, so
+its queue holds as many whole frames as fit in 256 MiB, at least one and at
+most 1024. Both queues let one input wait while the other is read. ffmpeg 9.1
+refuses the option there, so `input_queue` leaves it out and ffmpeg's own queue serves.
 
 `--gpu --audio` adds `--audio=<sink>.monitor -C aac` to
 `start_wf_recorder`, as one argument: `man wf-recorder` gives the device as
