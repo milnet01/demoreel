@@ -119,16 +119,15 @@ class StopRequest:
 
 
 # Fill missing standard descriptors in order before the stop pipe can take them.
-if __name__ == "__main__":
-    if sys.stdin is None:
-        sys.stdin = open(os.devnull)  # noqa: SIM115 - lives to exit
-        os.set_inheritable(sys.stdin.fileno(), True)
-    if sys.stdout is None:
-        sys.stdout = open(os.devnull, "w")  # noqa: SIM115 - lives to exit
-        os.set_inheritable(sys.stdout.fileno(), True)
-    if sys.stderr is None:
-        sys.stderr = open(os.devnull, "w")  # noqa: SIM115 - lives to exit
-        os.set_inheritable(sys.stderr.fileno(), True)
+if sys.stdin is None:
+    sys.stdin = open(os.devnull)  # noqa: SIM115 - lives to exit
+    os.set_inheritable(sys.stdin.fileno(), True)
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w")  # noqa: SIM115 - lives to exit
+    os.set_inheritable(sys.stdout.fileno(), True)
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w")  # noqa: SIM115 - lives to exit
+    os.set_inheritable(sys.stderr.fileno(), True)
 
 _stop = StopRequest()
 
