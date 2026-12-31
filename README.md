@@ -1377,78 +1377,59 @@ Four requirements follow, and they are requirements rather than preferences:
   the compositor picks it, and demoreel reads back the name it picked.
   Everything a recording writes is keyed to its name, so simultaneous
   recordings need different `-n` values.
-- **Never asks you anything.** No prompts, no dialogs, no "pick a window" step.
-  A session runs it, waits, and gets a file. Anything needing a human click is a
-  design error here — that is exactly what made the existing tools unusable.
+- **Never asks you anything.** No command prompts, opens a dialog or has a "pick
+  a window" step. Only the window may ask the person at it. A session runs it,
+  waits, and gets a file. Anything needing a human click is a design error here
+  — that is exactly what made the existing tools unusable. Filming your real
+  screen, once that is built, is the one exception: the desktop may ask your
+  permission first.
 
 It also cleans up after every run, including failures. A leftover private screen
 holds its slot and slowly spoils the pool for later sessions.
 
 ## What it will never do
 
-**This is a small tool and it stays a small tool.** The temptation is to grow it
-into a general recording suite. If a job needs more than "record this app doing
-these few things, and make that recording fit to publish", that job wants OBS
-and a video editor.
+demoreel began as a small recorder. It is growing into a full video editor, for
+any video and not only its own recordings, and 2.0.0 is that editor.
+[ROADMAP.md](ROADMAP.md) lists what is planned. What works today is in
+[Finishing a recording](#finishing-a-recording).
 
-Permanently out of scope:
+A feature is built only when it is on the roadmap. Every editing feature works
+from a command or a script, so an AI can do whatever a person can. By 2.0.0
+each works in the window too.
 
-- No webcam. Nothing follows or highlights the cursor; the one mark allowed is
-  a ring at a moment and place a script names.
+These limits stay, whatever is added:
 
-- No editing beyond finishing a recording and making a short trailer from it.
-  demoreel may do these things, and no others:
-  - cut the ends off a video, measure it, and take a frame from it, or several
-    frames side by side with their times;
-  - keep only one rectangle of a picture or a clip, the one you name;
-  - play scenes one after another, and change one scene into the next with a
-    fade or any other transition ffmpeg has ready-made, such as a dissolve,
-    a wipe or a slide;
-  - play a clip faster or slower, or hold one of its frames still;
-  - push in slowly on a scene, or zoom smoothly in on one point of it, the
-    view drifting towards that point as it closes in;
-  - show a clip in a smaller window, with rounded corners and a soft shadow;
-  - give a clip's window or a card a plain or slowly moving coloured
-    background, or one of the drawn backgrounds `edit` names;
-  - play several videos of one length side by side as slices of one frame,
-    frame for frame, with borders and a label on each, and slide smoothly from
-    one set of slices to another;
-  - draw a ring that grows and fades at a moment and place the script names,
-    to show a click;
-  - show a picture, still or animated, on a card, and let it grow slightly as
-    it fades in;
-  - put text on or between scenes, in one line or several, styled and placed
-    as the script says, standing still or sliding and fading in;
-  - keep a clip's sound, lay one music track under a film at levels the
-    script sets, and play a sound file at a moment the script names.
-
-  A script is a list of scenes in order, plus lines such as `music` that
-  are not scenes, and nothing more. No clip is laid over
-  another picture, except one clip's window over its background. Two clips
-  are on screen together only while one scene changes into the next, or as the
-  slices above. It does not
-  pan or rotate, beyond the zoom above, and nothing on screen moves
-  or changes over time except in the ways listed above. Nothing is ever removed from a video automatically.
-  What is built so far is in [Finishing a recording](#finishing-a-recording).
-- No background service, no config file — options go on
-  the command line. An `edit` script describes one film, and a `--steps` file lists
-  scripted steps; neither holds settings for demoreel, and neither is read
-  unless you name it.
-- No plugins, no per-app profiles.
-- No third kind of private screen. The ordinary one covers ordinary apps and
+- **It never films your real screen or a window on it, your webcam or your
+  microphone unless you ask for that one by name, in that run.** In the window,
+  that means choosing it again for each recording. A recording is of one app on
+  a private display, and that stays the default. The window will say plainly
+  that the real screen is about to be filmed. Filming the screen does not record
+  the computer's sound: that needs asking for by name too, and `--audio` is only
+  ever the recorded app's own. None of the three is built yet.
+- **It never cuts anything out of a film on its own.** It may look for cuts and
+  suggest them. A cut is made only when you accept it, or when your command or
+  script asks for it.
+- **It never leaves a program running in the background.** Work you started,
+  such as saving a film, may go on while you do something else, and ends when
+  it is done. None of it will outlast the window: closing it while a film is
+  being saved will ask whether to finish or cancel.
+- **No settings file changes what a command does.** Options go on the command
+  line. An `edit` script describes one film, and a `--steps` file lists scripted
+  steps. A saved project will describe one film too. None of them holds settings
+  for demoreel, and none is read unless you name it. The window may offer back a
+  project's unsaved work after a crash, and opens it only if you say yes. It
+  will also remember what you choose in it, such as a keyboard shortcut, but
+  never a choice to film your real screen, webcam or microphone. No command will
+  read what it remembers. The one planned exception is your yes to a usage log,
+  which is off until you turn it on.
+- **No per-app profiles.** demoreel knows nothing about any one app; you pass
+  the command to run. The one planned exception is a web address: demoreel will
+  open a browser on the private display for it, with an empty profile.
+- **No third kind of private screen.** The ordinary one covers ordinary apps and
   `--gpu` covers the ones needing the card. The second was added because the
   first demonstrably could not do the job for Vulkan, not because more choices
   are interesting.
-- No recording of your real screen. That is the entire thing it exists to avoid,
-  and adding it back would make every other decision here pointless.
-
-The test is that list, not how long the file is. A change earns its place if it
-makes "record this app doing these few things" work somewhere it did not. A
-single picture is the same job, stopped at one frame, which is why `shot` is
-here. The finishing commands are here because every video made for a website
-needed the same few steps afterwards, typed by hand each time. The trailer
-effects are here because a trailer for a website needed each of them. A new
-one earns its place only if it is on the list above.
 
 ## Things that catch you out
 

@@ -60,7 +60,7 @@ Any change that breaks one of these is wrong, even if it makes the tool simpler:
 - **Callable from any Claude Code session, in any project.** Absolute paths;
   nothing the tool needs is found relative to the caller's working directory;
   nothing about any specific app hardcoded — the caller passes the command to
-  run. Paths the caller passes are the deliberate exception: a relative `-o` or
+  run, except the browser DEMO-0522 will open for a web address. Paths the caller passes are the deliberate exception: a relative `-o` or
   `--app-log` resolves against their directory, and an `-o`-less run writes its
   file there.
 - **Concurrency-safe.** Two sessions may record simultaneously. `Xvfb
@@ -70,51 +70,56 @@ Any change that breaks one of these is wrong, even if it makes the tool simpler:
   backend keeps the same property twice over: Xwayland reports its number
   through its own `-displayfd`, and `cage` picks its own Wayland socket name,
   which demoreel reads back from the environment `cage` gives its child. Never
-  pass either one a name or number chosen in advance. The display number is
-  only half of it: every
-  file a run writes under the state directory is keyed off `--name`, which
-  defaults to `default`. A run holds an `flock` on `<name>.lock` for its whole
-  life (`claim_name`), and that lock — not the state file — is the duplicate
-  check. Checking the state file and writing it later let two runs started
-  together both record, one of them unreachable by `demoreel stop`
-  (DEMO-0011). Never replace the lock with a check on the state file, never
-  unlink the lock file, and never collapse the per-name paths to a fixed
-  filename.
-- **Non-interactive.** No prompts, no portal dialogs, no "pick a window" step.
-  Needing a human click is what made Kooha and OBS unusable here.
+  pass either one a name or number chosen in advance. The display number is only
+  half of it: every file a recording writes under the state directory is keyed
+  off `--name`, which defaults to `default`. A `shot` and the finishing commands
+  take no name; what they write there goes in a uniquely named folder. A
+  recording holds an `flock` on `<name>.lock` for its whole life (`claim_name`),
+  and that lock — not the state file — is the duplicate check. Checking the
+  state file and writing it later let two runs started together both record, one
+  of them unreachable by `demoreel stop` (DEMO-0011). Never replace the lock
+  with a check on the state file, never unlink the lock file, and never collapse
+  the per-name paths to a fixed filename.
+- **Non-interactive.** No command prompts, opens a portal dialog or has a "pick
+  a window" step. Only the window may ask the person at it. Needing a human
+  click is what made Kooha and OBS unusable here. The one exception is recording
+  the user's own screen, once that is built: the desktop may ask for permission
+  first.
 - **Cleanup on every exit path, including failure.** A leaked `Xvfb` holds its
   display number and poisons the pool for later runs.
 
 ## Scope ceiling
 
-The ceiling is what the tool *does*, not how long it is. Permanently out of
-scope: webcam, highlighting the cursor (a ring a script places is on the
-list), a daemon, a config file format, plugins, per-app profiles, and recording the real screen. Anything
-needing more than "record this app doing these few things, and make that
-recording fit to publish" wants OBS and a video editor instead.
+demoreel is growing into a full video editor, 2.0.0, for any video.
+`README.md` § What it will never do holds the limits that stay. Read it before
+adding a feature: a change that breaks one of them is out of scope.
 
-**Editing stops at finishing a recording and making a short trailer from
-it.** `README.md` § What it will never do holds the list of what editing may
-do, and nothing off it is built. Still out: a clip laid over another picture,
-except one clip's window over its background; two clips on screen together
-outside a transition or a split scene's slices; pan and rotate beyond the list's zoom; animating
-a setting over time in general; and anything removed from a video
-automatically. An `edit` script is a
-list of scenes for one film. It is not a config file: it holds no settings
-for demoreel and is read only when named.
+- **Build only what is on the roadmap.** An idea that is not there is filed and
+  put to the user, not built.
+- **Every editing feature works without the window**, from a command or a
+  script, so an AI can do all a person can.
+- **The editor waits for its spec.** Nothing of its timeline, project file or
+  plug-in system is built before DEMO-0142's spec is accepted.
+- **The real screen, a webcam and a microphone are each recorded only when the
+  caller names that one in that run.** In the window, that means choosing it
+  again for each recording. A window on the real screen counts as the real
+  screen. Never make one a default, a choice remembered from last time, a
+  fallback for a failed recording, or something another option turns on.
 
-**Do not report or reason about the line count.** Judge a change by whether it
-earns its place against the list above, and say nothing about length.
+**Do not report or reason about the line count.** Judge a change by the limits
+above, and say nothing about length.
 
-**Sound is in scope, and only ever by the caller's choice.** An app's own
-sound goes into a video only with `--audio`, and no recorded app's sound
-reaches the user's speakers: `docs/specs/DEMO-0106-app-sound.md` is the
-contract. A clip's sound kept through the finishing commands, and music under
-a film, are `docs/specs/DEMO-0177-film-music.md`.
+**Sound is in scope, and only ever by the caller's choice.** An app's own sound
+goes into a video only with `--audio`. The rest of the computer's sound needs a
+name of its own: neither `--audio` nor filming the screen turns it on. A
+recorded app plays to a private output, not the user's speakers, wherever one
+can be made: `docs/specs/DEMO-0106-app-sound.md` is the contract. A clip's sound
+kept through the finishing commands, and music under a film, are
+`docs/specs/DEMO-0177-film-music.md`.
 
-**There are two display backends and there is not a third.** `Xvfb` has no DRI,
-so a GPU app records black on it, and no flag changes that. That is what `--gpu`
-exists for, and `Xvfb` remains the default.
+**There are two private display backends and there is not a third.** `Xvfb` has
+no DRI, so a GPU app records black on it, and no flag changes that. That is what
+`--gpu` exists for, and `Xvfb` remains the default.
 
 
 ## Rules that load with the code
